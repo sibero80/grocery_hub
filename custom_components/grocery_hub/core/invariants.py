@@ -248,13 +248,54 @@ def validate_cart_mutation_gate(
             merchant_id=merchant_id,
         )
 
-    planned_skus = {(item.sku, item.qty) for item in merchant_plan.items}
-    requested_skus = {(item.sku, item.qty) for item in items_to_add}
-    if not requested_skus.issubset(planned_skus):
-        raise PlanApprovalRequiredError(
-            "INV-2 violation: requested add_to_cart items are not authorized by approved plan",
-            merchant_id=merchant_id,
-        )
+    planned_by_key: dict[tuple[str, str | None], int] = {}
+    planned_by_sku: dict[str, int] = {}
+    planned_sellers_by_sku: dict[str, set[str | None]] = {}
+    for item in merchant_plan.items:
+        key = (item.sku, item.seller)
+        planned_by_key[key] = planned_by_key.get(key, 0) + item.qty
+        planned_by_sku[item.sku] = planned_by_sku.get(item.sku, 0) + item.qty
+        planned_sellers_by_sku.setdefault(item.sku, set()).add(item.seller)
+
+    requested_by_key: dict[tuple[str, str | None], int] = {}
+    requested_by_sku: dict[str, int] = {}
+    for req in items_to_add:
+        if req.sku not in planned_by_sku:
+            raise PlanApprovalRequiredError(
+                f"INV-2 violation: SKU {req.sku!r} is not authorized by approved plan",
+                merchant_id=merchant_id,
+            )
+        allowed_sellers = planned_sellers_by_sku[req.sku]
+        if (
+            req.seller is not None
+            and allowed_sellers != {None}
+            and req.seller not in allowed_sellers
+        ):
+            raise PlanApprovalRequiredError(
+                f"INV-2 violation: seller {req.seller!r} for SKU {req.sku!r} "
+                "is not authorized by approved plan",
+                merchant_id=merchant_id,
+            )
+        requested_by_sku[req.sku] = requested_by_sku.get(req.sku, 0) + req.qty
+        if req.seller is not None and (req.sku, req.seller) in planned_by_key:
+            key = (req.sku, req.seller)
+            requested_by_key[key] = requested_by_key.get(key, 0) + req.qty
+
+    for sku, req_qty in requested_by_sku.items():
+        if req_qty > planned_by_sku[sku]:
+            raise PlanApprovalRequiredError(
+                f"INV-2 violation: requested qty {req_qty} for SKU {sku!r} exceeds "
+                f"approved qty {planned_by_sku[sku]}",
+                merchant_id=merchant_id,
+            )
+
+    for (sku, seller), req_qty in requested_by_key.items():
+        if req_qty > planned_by_key[(sku, seller)]:
+            raise PlanApprovalRequiredError(
+                f"INV-2 violation: requested qty {req_qty} for SKU {sku!r} "
+                f"(seller {seller!r}) exceeds approved qty {planned_by_key[(sku, seller)]}",
+                merchant_id=merchant_id,
+            )
 
 
 def is_live_tests_enabled() -> bool:

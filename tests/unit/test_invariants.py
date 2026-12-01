@@ -221,6 +221,98 @@ async def test_inv2_dual_approval_gates_cart_mutation(
     assert [(i.sku, i.qty) for i in restored.items] == [("1002", 1)]
 
 
+async def test_inv2_rejects_duplicate_qty_bypass_and_allows_split_demands(
+    mock_adapter: MockMerchantAdapter,
+    sample_purchase_plan: PurchasePlan,
+    sample_approval: PlanApproval,
+    include_policy: CartPolicyChoice,
+    now_utc: datetime,
+) -> None:
+    from custom_components.grocery_hub.core.models import (
+        MerchantPlan,
+        PlanItem,
+        compute_basket_hash,
+    )
+
+    # Duplicate QtySku entries summing to 4 > approved qty 2 must fail
+    with pytest.raises(PlanApprovalRequiredError, match="exceeds approved qty"):
+        await execute_guarded_add_to_cart(
+            mock_adapter,
+            items=[QtySku(sku="1001", qty=2, seller="1"), QtySku(sku="1001", qty=2, seller="1")],
+            plan=sample_purchase_plan,
+            policy_choice=include_policy,
+            plan_approval=sample_approval,
+        )
+
+    # Wrong seller must fail
+    with pytest.raises(PlanApprovalRequiredError, match="seller"):
+        await execute_guarded_add_to_cart(
+            mock_adapter,
+            items=[QtySku(sku="1001", qty=1, seller="999")],
+            plan=sample_purchase_plan,
+            policy_choice=include_policy,
+            plan_approval=sample_approval,
+        )
+
+    # Split-demand PlanItems (1 + 2 = 3) must accept aggregated QtySku(qty=3)
+    split_items = (
+        PlanItem(
+            demand_id="d1",
+            sku="1001",
+            name="Leche Alquería Deslactosada 1L",
+            qty=1,
+            unit_price=520_000,
+            line_total=520_000,
+            match_level="exact_sku",
+            substitution=False,
+            observed_at=now_utc,
+            seller="1",
+        ),
+        PlanItem(
+            demand_id="d2",
+            sku="1001",
+            name="Leche Alquería Deslactosada 1L",
+            qty=2,
+            unit_price=520_000,
+            line_total=1_040_000,
+            match_level="exact_sku",
+            substitution=False,
+            observed_at=now_utc,
+            seller="1",
+        ),
+    )
+    mp = MerchantPlan(
+        merchant="mock_exito",
+        subtotal=1_560_000,
+        shipping_fee=600_000,
+        items=split_items,
+    )
+    b_hash = compute_basket_hash((mp,))
+    split_plan = PurchasePlan(
+        quote_id="quote-split",
+        generated_at=now_utc,
+        total=2_160_000,
+        basket_hash=b_hash,
+        max_total=2_160_000,
+        per_merchant=(mp,),
+    )
+    split_approval = PlanApproval(
+        quote_id="quote-split",
+        basket_hash=b_hash,
+        max_total=2_160_000,
+        approved_at=now_utc,
+    )
+
+    cart = await execute_guarded_add_to_cart(
+        mock_adapter,
+        items=[QtySku(sku="1001", qty=3, seller="1")],
+        plan=split_plan,
+        policy_choice=include_policy,
+        plan_approval=split_approval,
+    )
+    assert [(i.sku, i.qty) for i in cart.items] == [("1001", 3)]
+
+
 def test_inv5_login_attempt_guard() -> None:
     guard = invariants.LoginAttemptGuard()
     guard.check_allowed("exito")

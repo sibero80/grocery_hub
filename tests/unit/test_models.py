@@ -64,22 +64,56 @@ def test_address_redacts_street_in_repr_and_hashes_deterministically() -> None:
     addr1 = Address(
         postal_code="050021",
         country="col",
+        state="Antioquia",
         city="Medellín",
         neighborhood="El Poblado",
         street="Calle 10 # 43E-25 Apto 401",
+        lat=6.2088,
+        lon=-75.5651,
     )
     addr2 = Address(
         postal_code=" 050021 ",
         country="COL",
+        state="antioquia",
         city="medellín",
         neighborhood="el poblado",
         street="calle 10 # 43e-25 apto 401",
+        lat=6.2088,
+        lon=-75.5651,
+    )
+    addr3 = Address(
+        postal_code="050021",
+        country="COL",
+        state="Antioquia",
+        city="Medellín",
+        neighborhood="El Poblado",
+        street="Calle 10 # 43E-25 Apto 401",
+        lat=6.25,
+        lon=-75.5651,
     )
     assert "Calle 10" not in repr(addr1)
+    assert "6.2088" not in repr(addr1)
+    assert "-75.5651" not in repr(addr1)
     assert "***REDACTED***" in repr(addr1)
     assert addr1.address_hash() == addr2.address_hash()
-    assert "street" not in addr1.to_public_dict()
-    assert addr1.to_public_dict()["postal_code"] == "050021"
+    assert addr1.address_hash() != addr3.address_hash()
+    assert addr1.geo_coordinates_vtex() == [-75.5651, 6.2088]
+    public = addr1.to_public_dict()
+    assert "street" not in public
+    assert "lat" not in public
+    assert "lon" not in public
+    assert public["postal_code"] == "050021"
+    assert public["state"] == "Antioquia"
+    assert Address.from_dict(
+        {
+            "postal_code": "050021",
+            "country": "COL",
+            "state": "Antioquia",
+            "city": "Medellín",
+            "lat": 6.2088,
+            "lon": -75.5651,
+        }
+    ).geo_coordinates_vtex() == [-75.5651, 6.2088]
 
 
 def test_compute_basket_hash_is_order_independent(now_utc: datetime) -> None:

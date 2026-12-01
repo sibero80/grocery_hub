@@ -55,9 +55,20 @@ SENSITIVE_PARAM_NAMES: Final[frozenset[str]] = frozenset(
 
 SENSITIVE_JSON_KEYS: Final[frozenset[str]] = (
     SENSITIVE_HEADER_NAMES
-    | SENSITIVE_PARAM_NAMES
     | frozenset(
         {
+            "token",
+            "access_token",
+            "refresh_token",
+            "id_token",
+            "auth_token",
+            "api_key",
+            "apikey",
+            "secret",
+            "password",
+            "passwd",
+            "session_id",
+            "sessionid",
             "cookies",
             "card_number",
             "cardnumber",
@@ -66,6 +77,19 @@ SENSITIVE_JSON_KEYS: Final[frozenset[str]] = (
             "cvc",
         }
     )
+)
+
+PRODUCT_ID_JSON_KEYS: Final[frozenset[str]] = frozenset(
+    {
+        "ean",
+        "barcode",
+        "gtin",
+        "sku",
+        "itemid",
+        "productid",
+        "refid",
+        "referenceid",
+    }
 )
 
 ADDRESS_JSON_KEYS: Final[frozenset[str]] = frozenset(
@@ -130,11 +154,32 @@ def _scrub_har_nv_pair(
     return result
 
 
+def _scrub_extra_secrets_only(
+    value: Any,  # noqa: ANN401
+    secrets_tuple: tuple[RedactedSecret, ...],
+) -> Any:  # noqa: ANN401
+    """Scrub only explicit secret strings from preserved fields like postalCode or EAN."""
+    if isinstance(value, str):
+        result = value
+        for secret in sorted((s.reveal() for s in secrets_tuple), key=len, reverse=True):
+            if len(secret) >= 4 and secret in result:
+                result = result.replace(secret, REDACTED_PLACEHOLDER)
+        return result
+    if isinstance(value, list):
+        return [_scrub_extra_secrets_only(item, secrets_tuple) for item in value]
+    if isinstance(value, Mapping):
+        return {
+            str(k): _scrub_extra_secrets_only(v, secrets_tuple)
+            for k, v in value.items()
+        }
+    return value
+
+
 def scrub_json_data(
     data: Any,  # noqa: ANN401
     extra_secrets: Iterable[str | RedactedSecret] = (),
 ) -> Any:  # noqa: ANN401
-    """Recursively scrub parsed JSON/HAR data while preserving postal codes."""
+    """Recursively scrub parsed JSON/HAR data while preserving postal codes and product IDs."""
     secrets_tuple = tuple(
         s if isinstance(s, RedactedSecret) else RedactedSecret(s) for s in extra_secrets
     )
@@ -151,9 +196,9 @@ def scrub_json_data(
             key_str = str(raw_key)
             key_lower = key_str.strip().lower()
 
-            if key_lower in PRESERVED_LOCATION_KEYS:
-                # Preserve postal codes per §16, only scrub explicit extra secrets if matched.
-                scrubbed[key_str] = value
+            if key_lower in PRESERVED_LOCATION_KEYS or key_lower in PRODUCT_ID_JSON_KEYS:
+                # Preserve postal codes (§16) and product IDs (EAN/SKU), still scrubbing secrets.
+                scrubbed[key_str] = _scrub_extra_secrets_only(value, secrets_tuple)
                 continue
 
             if key_lower == "headers" and isinstance(value, list):

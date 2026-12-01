@@ -56,10 +56,21 @@ _CO_STREET_RE = re.compile(
     r"(?:\s*(?:Apto\.?|Apartamento|Casa|Int\.?|Interior|Torre|Piso|Of\.?|Local)\s*[A-Za-z0-9-]+)*"
 )
 _CARD_GROUPED_RE = re.compile(r"(?<!\d)\d{4}(?:[\s-]\d{4}){3}(?!\d)")
-_CARD_DIGITS_RE = re.compile(r"(?<!\d)(\d{13,19})(?!\d)")
+_CARD_DIGITS_RE = re.compile(
+    r"(?<!\d)("
+    r"4\d{12}(?:\d{3}|\d{6})?|"  # Visa 13, 16, 19
+    r"(?:5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12})|"  # Mastercard 16
+    r"3[47]\d{13}|"  # Amex 15
+    r"3(?:0[0-5]|[68]\d)\d{11,13}|"  # Diners 14-16
+    r"6(?:011|5\d{2}|4[4-9]\d)\d{12,15}|"  # Discover 16-19
+    r"(?:352[89]|35[3-8]\d)\d{12,15}|"  # JCB 16-19
+    r"62\d{14,17}"  # UnionPay 16-19
+    r")(?!\d)"
+)
 _PRODUCT_CODE_CONTEXT_RE = re.compile(
     r"(?i)(?:ean|barcode|gtin|sku|itemId|productId|refId)\s*[\"':=]\s*[\"']?$"
 )
+_URL_VERSION_CONTEXT_RE = re.compile(r"(?i)[?&](?:v|ver|version|ts|t|cb)=$")
 
 
 class RedactedSecret:
@@ -235,12 +246,13 @@ def _passes_luhn(digits: str) -> bool:
 
 
 def _redact_card_match(match: re.Match[str], full_text: str) -> str:
-    """Redact card-like digit runs that pass Luhn, avoiding labeled EAN/SKU fields."""
+    """Redact card-like digit runs that pass Luhn, avoiding product codes and URL versions."""
     digits = match.group(1)
-    if len(digits) == 13:
-        prefix = full_text[max(0, match.start() - 32) : match.start()]
-        if _PRODUCT_CODE_CONTEXT_RE.search(prefix):
-            return digits
+    prefix = full_text[max(0, match.start() - 32) : match.start()]
+    if _URL_VERSION_CONTEXT_RE.search(prefix):
+        return digits
+    if len(digits) == 13 and _PRODUCT_CODE_CONTEXT_RE.search(prefix):
+        return digits
     if _passes_luhn(digits):
         return "[CARD_REDACTED]"
     return digits

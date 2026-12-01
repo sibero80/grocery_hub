@@ -456,21 +456,47 @@ class Address:
 
     postal_code: str
     country: str = "COL"
+    state: str | None = None
     city: str | None = None
     neighborhood: str | None = None
     street: str | None = None
+    lat: float | None = None
+    lon: float | None = None
 
     def __post_init__(self) -> None:
         if not self.postal_code.strip():
             raise ValueError("Address.postal_code must be non-empty")
+        if self.lat is not None:
+            if isinstance(self.lat, bool) or not isinstance(self.lat, int | float):
+                raise TypeError(f"Address.lat must be float, got {type(self.lat).__name__}")
+            lat_f = float(self.lat)
+            if not -90.0 <= lat_f <= 90.0:
+                raise ValueError(f"Address.lat out of range [-90, 90]: {lat_f}")
+            object.__setattr__(self, "lat", lat_f)
+        if self.lon is not None:
+            if isinstance(self.lon, bool) or not isinstance(self.lon, int | float):
+                raise TypeError(f"Address.lon must be float, got {type(self.lon).__name__}")
+            lon_f = float(self.lon)
+            if not -180.0 <= lon_f <= 180.0:
+                raise ValueError(f"Address.lon out of range [-180, 180]: {lon_f}")
+            object.__setattr__(self, "lon", lon_f)
 
     def __repr__(self) -> str:
-        # INV-3 / §16: Never leak street-level personal address in logs/reprs.
+        # INV-3 / §16: Never leak street-level address or exact coordinates in logs/reprs.
         street_repr = "***REDACTED***" if self.street else None
+        lat_repr = "***REDACTED***" if self.lat is not None else None
+        lon_repr = "***REDACTED***" if self.lon is not None else None
         return (
             f"Address(postal_code={self.postal_code!r}, country={self.country!r}, "
-            f"city={self.city!r}, neighborhood={self.neighborhood!r}, street={street_repr!r})"
+            f"state={self.state!r}, city={self.city!r}, neighborhood={self.neighborhood!r}, "
+            f"street={street_repr!r}, lat={lat_repr!r}, lon={lon_repr!r})"
         )
+
+    def geo_coordinates_vtex(self) -> list[float] | None:
+        """Return [lon, lat] order expected by VTEX regions/simulation APIs, if set."""
+        if self.lat is None or self.lon is None:
+            return None
+        return [self.lon, self.lat]
 
     def address_hash(self) -> str:
         """Return a stable SHA-256 hash for cache keys without storing raw PII (§16)."""
@@ -478,9 +504,12 @@ class Address:
             {
                 "country": self.country.strip().upper(),
                 "postal_code": self.postal_code.strip(),
+                "state": (self.state or "").strip().lower(),
                 "city": (self.city or "").strip().lower(),
                 "neighborhood": (self.neighborhood or "").strip().lower(),
                 "street": (self.street or "").strip().lower(),
+                "lat": f"{self.lat:.6f}" if self.lat is not None else "",
+                "lon": f"{self.lon:.6f}" if self.lon is not None else "",
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -488,10 +517,11 @@ class Address:
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def to_public_dict(self) -> dict[str, Any]:
-        """Serialize non-street location fields safe for diagnostics/logs."""
+        """Serialize non-street/non-coordinate location fields safe for diagnostics/logs."""
         return {
             "postal_code": self.postal_code,
             "country": self.country,
+            "state": self.state,
             "city": self.city,
             "neighborhood": self.neighborhood,
             "address_hash": self.address_hash(),
@@ -503,9 +533,12 @@ class Address:
         return cls(
             postal_code=str(data["postal_code"]),
             country=str(data.get("country", "COL")),
+            state=data.get("state"),
             city=data.get("city"),
             neighborhood=data.get("neighborhood"),
             street=data.get("street"),
+            lat=data.get("lat"),
+            lon=data.get("lon"),
         )
 
 

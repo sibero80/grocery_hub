@@ -109,6 +109,27 @@ def test_redact_text_preserves_cop_prices_postal_codes_and_ean() -> None:
     assert "7702001053216" in cleaned
 
 
+def test_scrub_json_preserves_vtex_fields_eans_and_image_versions() -> None:
+    vtex_sample = {
+        "ean": "7700304855339",
+        "referenceId": [{"Key": "RefId", "Value": "7700304855339"}],
+        "messages": [{"code": "cannotBeDelivered", "text": "Item cannot be delivered"}],
+        "imageUrl": "https://d1tiendas.vteximg.com.br/arquivos/ids/123/img.jpg?v=639294918798900000",
+        "postalCode": "050021",
+        "card_unformatted": "4532015112830366",
+    }
+    scrubbed = scrub.scrub_json_data(vtex_sample)
+    assert scrubbed["ean"] == "7700304855339"
+    assert scrubbed["referenceId"] == [{"Key": "RefId", "Value": "7700304855339"}]
+    assert scrubbed["messages"][0]["code"] == "cannotBeDelivered"
+    assert (
+        scrubbed["imageUrl"]
+        == "https://d1tiendas.vteximg.com.br/arquivos/ids/123/img.jpg?v=639294918798900000"
+    )
+    assert scrubbed["postalCode"] == "050021"
+    assert scrubbed["card_unformatted"] == "[CARD_REDACTED]"
+
+
 def test_scrub_har_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     secrets_file = tmp_path / "login.secret"
     secrets_file.write_text("custom_secret_phrase_xyz\n", encoding="utf-8")
