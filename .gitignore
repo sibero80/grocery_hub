@@ -1,0 +1,30 @@
+# Secrets & local inputs (INV-3 — never commit)
+login
+sites
+prompt
+.env
+.env.*
+*.har
+*.secret
+*.secret.*
+sessions/
+
+# Databases & runtime data
+*.db
+*.sqlite
+*.sqlite3
+
+# Python & tooling caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+build/
+dist/
