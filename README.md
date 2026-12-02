@@ -105,14 +105,6 @@ Grocery Hub enforces strict runtime invariants in `custom_components/grocery_hub
 
 ---
 
-## Éxito Cloudflare Note
-
-Empirical probes confirmed that automated plain-HTTP requests, replayed `cf_clearance` cookies, and headless CDP (`HeadlessChrome`) to `www.exito.com` currently receive **`HTTP 403` Cloudflare Managed Challenge** (`cf-mitigated: challenge`).
-
-Per **INV-4** and **INV-5**, Grocery Hub **never bypasses or solves** Cloudflare/Turnstile/CAPTCHA challenges: when challenged, the Éxito adapter halts immediately, trips its circuit breaker, and raises an `auth_failed` Home Assistant Repair issue. Automated price polling works best with **Tiendas D1**, **Euro Supermercados**, and **La Vaquita**; documented Cloudflare-free options for Éxito history (DIAN UBL 2.1 XML invoice parsing and user-assisted browser capture) are described in [`research/exito/alternatives.md`](research/exito/alternatives.md).
-
----
-
 ## Architecture & Development
 
 - `custom_components/grocery_hub/core/` — Pure-Python domain core (models, integer-centavo money, invariants, rate limiter, Grocy client, unit parser, matcher, optimizer, planner, SQLite store, merchant adapters).
