@@ -72,6 +72,6 @@ Checkout, payment, and Placetopay patterns are documented in [denylist.txt](deny
 
 ## 5. Open Questions / Escalation (§19)
 
-1. **Residential IP vs. datacenter IP**: Does `https://www.exito.com/api/io/_v/api/intelligent-search/product_search/?query=leche` succeed directly over `aiohttp` from the owner's Home Assistant residential IP, or does Cloudflare challenge all non-browser TLS fingerprints regardless of IP?
+1. **Residential IP vs. datacenter IP (`[V]` Answered 2026-12-02)**: A single polite read-only `GET https://www.exito.com/` executed from inside the owner's Home Assistant residential network (`f5588468-ha-opencode`) also returned `HTTP 403` (`cf-mitigated: challenge`, `server: cloudflare`, `cf-ray: a63a4dcb09973352-MIA`, `<title>Just a moment...</title>`), and stopped immediately per §19. Plain-HTTP `urllib`/`aiohttp` requests without a browser session are challenged regardless of residential IP.
 2. **Session-broker viability**: If the owner manually completes any Cloudflare challenge / login in a visible browser (or via `playwright-browser` when not blocked) and exports cookies (`cf_clearance` + VTEX auth cookies) for the session-broker pattern (§4), do subsequent `aiohttp` requests with matching `User-Agent` pass Cloudflare?
 3. **WP0-B coordination**: Check `research/ha-env/README.md` (`@ha-discovery`) to see whether the owner's HA `playwright-browser` container can reach `exito.com` without triggering Cloudflare Turnstile, or whether manual owner cookie/HAR capture in a normal desktop browser is needed to finish WP0 Recon for `exito.com`.
