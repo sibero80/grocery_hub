@@ -1,0 +1,347 @@
+{
+  "endpoint": "GET /api/io/_v/api/intelligent-search/product_search/?query=leche%20deslactosada%201l&count=10&locale=es-CO",
+  "status": 200,
+  "recordsFiltered": 311,
+  "products": [
+    {
+      "productId": "13559",
+      "productName": "LECHE UHT DESLACTOSADA EUROMAX x 900ML",
+      "productReference": "84906",
+      "brand": "Euromax",
+      "brandId": 623,
+      "linkText": "leche-uht-deslactosada-euromax-x-900ml-66b",
+      "link": "/leche-uht-deslactosada-euromax-x-900ml-66b/p",
+      "categories": [
+        "/Mercado/Lacteos/Leches liquidas/",
+        "/Mercado/Lacteos/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 3590,
+          "lowPrice": 3590
+        },
+        "listPrice": {
+          "highPrice": 3590,
+          "lowPrice": 3590
+        }
+      },
+      "items": [
+        {
+          "itemId": "21891",
+          "name": "LECHE UHT DESLACTOSADA EUROMAX x 900ML",
+          "nameComplete": "LECHE UHT DESLACTOSADA EUROMAX x 900ML",
+          "ean": "7708322173442",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "84906"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [],
+                "Price": 3590,
+                "ListPrice": 3590,
+                "spotPrice": 3590,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 3590,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:40:59Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "1086",
+      "productName": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+      "productReference": "12355",
+      "brand": "Alpina",
+      "brandId": 56,
+      "linkText": "leche--alpina-uht-deslactosada--x-1000ml-f40",
+      "link": "/leche--alpina-uht-deslactosada--x-1000ml-f40/p",
+      "categories": [
+        "/Mercado/Lacteos/Leches liquidas/",
+        "/Mercado/Lacteos/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 8790,
+          "lowPrice": 8790
+        },
+        "listPrice": {
+          "highPrice": 8790,
+          "lowPrice": 8790
+        }
+      },
+      "items": [
+        {
+          "itemId": "9648",
+          "name": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+          "nameComplete": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+          "ean": "7702001045310",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "12355"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [],
+                "Price": 8790,
+                "ListPrice": 8790,
+                "spotPrice": 8790,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 8790,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:45:29Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "31279",
+      "productName": "LECHE DESLACTOSADA ALQUERIA BOLS *1000ML",
+      "productReference": "36635",
+      "brand": "Alqueria",
+      "brandId": 60,
+      "linkText": "leche-deslactosada-alqueria-bols--1000ml-8d4",
+      "link": "/leche-deslactosada-alqueria-bols--1000ml-8d4/p",
+      "categories": [
+        "/Mercado/Lacteos/Leches liquidas/",
+        "/Mercado/Lacteos/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 5590,
+          "lowPrice": 5590
+        },
+        "listPrice": {
+          "highPrice": 5590,
+          "lowPrice": 5590
+        }
+      },
+      "items": [
+        {
+          "itemId": "30785",
+          "name": "LECHE DESLACTOSADA ALQUERIA BOLS *1000ML",
+          "nameComplete": "LECHE DESLACTOSADA ALQUERIA BOLS *1000ML",
+          "ean": "7702177024041",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "36635"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [],
+                "Price": 5590,
+                "ListPrice": 5590,
+                "spotPrice": 5590,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 5590,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:45:29Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "20114",
+      "productName": "LECHE POLVO DESLACTOSADA COLANTAx380GR",
+      "productReference": "13376",
+      "brand": "Colanta",
+      "brandId": 369,
+      "linkText": "leche-polvo-deslactosada-colantax380gr-724",
+      "link": "/leche-polvo-deslactosada-colantax380gr-724/p",
+      "categories": [
+        "/Mercado/Gran consumo/Leches procesadas/",
+        "/Mercado/Gran consumo/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 18890,
+          "lowPrice": 18890
+        },
+        "listPrice": {
+          "highPrice": 18890,
+          "lowPrice": 18890
+        }
+      },
+      "items": [
+        {
+          "itemId": "4105",
+          "name": "LECHE POLVO DESLACTOSADA COLANTAx380GR",
+          "nameComplete": "LECHE POLVO DESLACTOSADA COLANTAx380GR",
+          "ean": "7702129004589",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "13376"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [],
+                "Price": 18890,
+                "ListPrice": 18890,
+                "spotPrice": 18890,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 18890,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:45:29Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "4349",
+      "productName": "LECHE DESLACTOSADA ALQUERIA *1300 ML",
+      "productReference": "45144",
+      "brand": "Alqueria",
+      "brandId": 60,
+      "linkText": "leche-deslactosada-alqueria--1300-ml-726",
+      "link": "/leche-deslactosada-alqueria--1300-ml-726/p",
+      "categories": [
+        "/Mercado/Lacteos/Leches liquidas/",
+        "/Mercado/Lacteos/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 7490,
+          "lowPrice": 7490
+        },
+        "listPrice": {
+          "highPrice": 7490,
+          "lowPrice": 7490
+        }
+      },
+      "items": [
+        {
+          "itemId": "12863",
+          "name": "LECHE DESLACTOSADA ALQUERIA *1300 ML",
+          "nameComplete": "LECHE DESLACTOSADA ALQUERIA *1300 ML",
+          "ean": "7702177009642",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "45144"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [],
+                "Price": 7490,
+                "ListPrice": 7490,
+                "spotPrice": 7490,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 7490,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:45:29Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

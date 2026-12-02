@@ -1,0 +1,29 @@
+# Checkout, payment, and order-placement URL denylist for vaquitaexpress.com.co (INV-1)
+# Loaded as regex patterns by core/invariants.py::load_denylist_file()
+# Must NOT block read-only /checkout/cart/, /rest/V1/domiciles/*, /rest/V1/orders, /graphql, or search.
+
+^https?://[^/]+/checkout(?:/(?:#|$|\?)|#|$|\?)
+/checkout/onepage/
+/checkout/index/
+/multishipping/checkout/
+
+# Magento 2 REST checkout, shipping-submission, payment, and order-creation endpoints
+/rest/(?:[^/]+/)?[vV]1/(?:guest-)?carts/[^/]+/payment-information
+/rest/(?:[^/]+/)?[vV]1/(?:guest-)?carts/[^/]+/selected-payment-method
+/rest/(?:[^/]+/)?[vV]1/(?:guest-)?carts/[^/]+/shipping-information
+/rest/(?:[^/]+/)?[vV]1/(?:guest-)?carts/[^/]+/order
+/rest/(?:[^/]+/)?[vV]1/orders/create
+
+# Checkout payment gateways (configured in Magento 2 frontend + Colombian gateways)
+/paypal/(?:express|payflowexpress)/
+/braintree/(?:paypal|googlepay)/
+/amazon_payment/
+/klarna/
+placetopay
+(?:payu|wompi|mercadopago|epayco|pse\.com\.co)
+
+# Generic / GraphQL order-placement mutation names
+(?:^|[/?#&=._-])place[-_]?order\b
+(?:^|[/?#&=._-])setPaymentMethodOnCart\b
+(?:^|[/?#&=._-])create(?:Braintree|Klarna|Payflow|Paypal)[^/?#&\s]*
+/(?:payments?|pagar|finalizar[-_]?compra|confirm[-_]?order|checkout/pay)(?:/|\?|$)

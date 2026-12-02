@@ -1,0 +1,119 @@
+{
+  "endpoint": "POST /api/checkout/pub/orderForms/simulation",
+  "request": {
+    "items": [
+      {
+        "id": "21891",
+        "quantity": 1,
+        "seller": "1"
+      }
+    ],
+    "postalCode": "11001",
+    "geoCoordinates": [
+      -74.0721,
+      4.711
+    ],
+    "country": "COL"
+  },
+  "status": 200,
+  "response": {
+    "items": [
+      {
+        "id": "21891",
+        "requestIndex": 0,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1"
+        ],
+        "tax": 0,
+        "priceValidUntil": null,
+        "price": null,
+        "listPrice": null,
+        "rewardValue": 0,
+        "sellingPrice": null,
+        "offerings": [],
+        "priceTags": [],
+        "measurementUnit": "und",
+        "unitMultiplier": 1.0,
+        "parentItemIndex": null,
+        "parentAssemblyBinding": null,
+        "availability": "withoutPriceFulfillment",
+        "catalogProvider": "vrn:vtex.catalog-api-proxy:-:eurosuper:master:/proxy/authenticated/catalog/pvt/sku/stockkeepingunitbyid/21891",
+        "priceDefinition": null,
+        "priceTable": null
+      }
+    ],
+    "ratesAndBenefitsData": null,
+    "paymentData": {
+      "installmentOptions": [],
+      "paymentSystems": [],
+      "payments": [],
+      "giftCards": [],
+      "giftCardMessages": [],
+      "availableAccounts": [],
+      "availableTokens": [],
+      "availableAssociations": {}
+    },
+    "selectableGifts": [],
+    "marketingData": null,
+    "postalCode": "11001",
+    "country": "COL",
+    "logisticsInfo": [
+      {
+        "itemIndex": 0,
+        "addressId": null,
+        "selectedSla": null,
+        "selectedDeliveryChannel": null,
+        "quantity": 1,
+        "shipsTo": [],
+        "slas": [],
+        "deliveryChannels": [
+          {
+            "id": "delivery"
+          }
+        ]
+      }
+    ],
+    "messages": [
+      {
+        "code": "***REDACTED***",
+        "text": "El ítem LECHE UHT DESLACTOSADA EUROMAX x 900ML no está disponible",
+        "status": "error",
+        "fields": {
+          "ean": "7708322173442",
+          "itemIndex": "0",
+          "skuName": "LECHE UHT DESLACTOSADA EUROMAX x 900ML"
+        }
+      }
+    ],
+    "purchaseConditions": {
+      "itemPurchaseConditions": [
+        {
+          "id": "21891",
+          "seller": "1",
+          "sellerChain": [
+            "1"
+          ],
+          "slas": [],
+          "price": null,
+          "listPrice": null
+        }
+      ]
+    },
+    "pickupPoints": [],
+    "subscriptionData": null,
+    "totals": [],
+    "itemMetadata": null,
+    "sellers": [
+      {
+        "id": "1",
+        "name": "Euro supermercados (Inversiones euro)",
+        "logo": null,
+        "minimumOrderValue": 2000000
+      }
+    ],
+    "allowMultipleDeliveries": true,
+    "minimumOrderValue": 2000000
+  }
+}

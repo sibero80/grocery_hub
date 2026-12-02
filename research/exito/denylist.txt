@@ -1,0 +1,27 @@
+# Denylist of checkout, payment, and order-placement URL patterns for exito.com (INV-1)
+# Status: UNVERIFIED against live checkout flows (WP0 halted at Cloudflare challenge per §19).
+# Derived from VTEX checkout/transaction conventions and Placetopay (specs.md §3.1, §6.2).
+# Note: Read-only GET /api/checkout/pub/orderForm, POST /api/checkout/pub/orderForms/simulation,
+# and GET /api/checkout/pub/regions are intentionally NOT matched here.
+
+# VTEX Checkout UI routes
+^https?://([^/]+\.)?exito\.com/checkout(/|#|\?|$)
+
+# VTEX Checkout order placement & transaction APIs
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/orderForm/[^/]+/transaction
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/orderForm/[^/]+/attachments/paymentData
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/orders(/|\?|$)
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/gatewayCallback
+^https?://([^/]+\.)?exito\.com/api/checkout/pvt/
+placeOrder
+startTransaction
+sendPayments
+
+# VTEX Payments APIs
+^https?://([^/]+\.)?exito\.com/api/payments/
+
+# Placetopay hosted payment gateway (specs.md §3.1)
+placetopay\.com
+placetopay\.co
+checkout\.placetopay
+redirection\.placetopay

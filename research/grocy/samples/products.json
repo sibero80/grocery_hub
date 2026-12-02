@@ -1,0 +1,51 @@
+{
+  "_meta": {
+    "endpoint": "GET /api/objects/products",
+    "status": "PARTIAL_VERIFIED_VIA_HA_ENTITY_ATTRIBUTES",
+    "note": "Scrubbed sample reconstructed from shopping_list_with_grocy HA entity attributes and parser. Additional Grocy columns (e.g. description, picture_file_name, row_created_timestamp, enable_tare_weight_handling) may exist on raw response and are UNVERIFIED."
+  },
+  "sample": [
+    {
+      "id": 4,
+      "name": "<PRODUCT_1>",
+      "parent_product_id": null,
+      "location_id": 2,
+      "default_consume_location_id": null,
+      "product_group_id": 1,
+      "qu_id_purchase": 8,
+      "qu_id_stock": 8,
+      "qu_id_consume": 8,
+      "qu_id_price": 8,
+      "min_stock_amount": 1,
+      "quick_consume_amount": 0.2668,
+      "default_best_before_days": 30,
+      "default_best_before_days_after_open": 0,
+      "default_best_before_days_after_freezing": 0,
+      "default_best_before_days_after_thawing": 0,
+      "cumulate_min_stock_amount_of_sub_products": 1,
+      "due_type": 1,
+      "should_not_be_frozen": 1,
+      "treat_opened_as_out_of_stock": 0,
+      "move_on_open": 0,
+      "no_own_stock": 0,
+      "calories": 0,
+      "userfields": {}
+    },
+    {
+      "id": 7,
+      "name": "<PRODUCT_2>",
+      "parent_product_id": null,
+      "location_id": 1,
+      "product_group_id": 2,
+      "qu_id_purchase": 11,
+      "qu_id_stock": 10,
+      "min_stock_amount": 50,
+      "quick_consume_amount": 1,
+      "default_best_before_days": 6,
+      "treat_opened_as_out_of_stock": 1,
+      "should_not_be_frozen": 0,
+      "calories": null,
+      "userfields": {}
+    }
+  ]
+}

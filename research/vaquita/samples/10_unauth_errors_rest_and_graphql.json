@@ -1,0 +1,35 @@
+{
+  "rest_products_401": {
+    "message": "The consumer isn't authorized to access %resources.",
+    "parameters": {
+      "resources": "Magento_Catalog::products"
+    }
+  },
+  "rest_orders_401": {
+    "status": 401,
+    "body": {
+      "message": "The consumer isn't authorized to access %resources.",
+      "parameters": {
+        "resources": "Magento_Sales::actions_view"
+      }
+    }
+  },
+  "graphql_customer_unauth": [
+    {
+      "message": "The current customer isn't authorized.",
+      "extensions": {
+        "category": "graphql-authorization"
+      },
+      "locations": [
+        {
+          "line": 5,
+          "column": 3
+        }
+      ],
+      "path": [
+        "cust_unauth"
+      ]
+    }
+  ],
+  "headers_redacted": true
+}

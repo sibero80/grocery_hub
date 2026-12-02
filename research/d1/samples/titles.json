@@ -1,0 +1,1208 @@
+[
+  {
+    "sku": "717",
+    "product_id": "717",
+    "ean": "7709760447546",
+    "name": "Leche Deslactosada Tetrapak UHT Latti 900 Ml",
+    "brand": "LATTI",
+    "price_cop": 3750,
+    "list_price_cop": 3750,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Deslactosada/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "818",
+    "product_id": "818",
+    "ean": "7700304855339",
+    "name": "Leche Deslactosada Bolsa UHT Latti 900 Ml",
+    "brand": "LATTI",
+    "price_cop": 3200,
+    "list_price_cop": 3200,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Deslactosada/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "677",
+    "product_id": "677",
+    "ean": "7703032107572",
+    "name": "Leche Deslactosada Descremada Tetrapak 900 Ml",
+    "brand": "LATTI",
+    "price_cop": 3950,
+    "list_price_cop": 3950,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Deslactosada/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "1637",
+    "product_id": "1638",
+    "ean": "7700304836918",
+    "name": "Leche en Polvo Deslactosada Latti X 350 Gr",
+    "brand": "LATTI",
+    "price_cop": 10800,
+    "list_price_cop": 10800,
+    "pum_unit": "Gr",
+    "pum_value": "350",
+    "categories": [
+      "/Lacteos y huevos/Leches/Polvo/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "892",
+    "product_id": "892",
+    "ean": "7707361719802",
+    "name": "Leche Entera Bolsa UHT Latti 900 Ml",
+    "brand": "LATTI",
+    "price_cop": 3090,
+    "list_price_cop": 3090,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "262",
+    "product_id": "262",
+    "ean": "7709760447539",
+    "name": "Leche Entera Tetrapak UHT Latti 900 Ml",
+    "brand": "LATTI",
+    "price_cop": 3550,
+    "list_price_cop": 3550,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "722",
+    "product_id": "722",
+    "ean": "7700304904204",
+    "name": "Leche en Polvo Entera Latti 1000 Grs",
+    "brand": "LATTI",
+    "price_cop": 20900,
+    "list_price_cop": 20900,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Lacteos y huevos/Leches/Polvo/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "868",
+    "product_id": "868",
+    "ean": "7700304814220",
+    "name": "Leche en Polvo Entera Latti 350 Grs",
+    "brand": "LATTI",
+    "price_cop": 8300,
+    "list_price_cop": 8300,
+    "pum_unit": "Gr",
+    "pum_value": "350",
+    "categories": [
+      "/Lacteos y huevos/Leches/Polvo/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "816",
+    "product_id": "816",
+    "ean": "778",
+    "name": "Leche Equilibrio Tetrapak Uhtlatti 900 Ml",
+    "brand": "LATTI",
+    "price_cop": 3350,
+    "list_price_cop": 3350,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Especializada/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "772",
+    "product_id": "772",
+    "ean": "7700304935079",
+    "name": "Leche Súper Cremosa Latti X900 Ml",
+    "brand": "LATTI",
+    "price_cop": 4700,
+    "list_price_cop": 4700,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Lacteos y huevos/Leches/Especializada/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "808",
+    "product_id": "808",
+    "ean": "7702001170722",
+    "name": "Leche Saborizada Alpin Pack X3 185 Ml",
+    "brand": "ALPIN",
+    "price_cop": 10150,
+    "list_price_cop": 10150,
+    "pum_unit": "Ml",
+    "pum_value": "185",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "897",
+    "product_id": "897",
+    "ean": "7700304992485",
+    "name": "Leche Chocolate Tpak Latti 3 Un 600 Ml",
+    "brand": "LATTI",
+    "price_cop": 4900,
+    "list_price_cop": 4900,
+    "pum_unit": "Ml",
+    "pum_value": "600",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "1090",
+    "product_id": "1090",
+    "ean": "7700304867943",
+    "name": "Leche Sabor Fresa Tpak Latti 3 Un 600 Ml",
+    "brand": "LATTI",
+    "price_cop": 4900,
+    "list_price_cop": 4900,
+    "pum_unit": "Ml",
+    "pum_value": "600",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "146",
+    "product_id": "146",
+    "ean": "7700304744268",
+    "name": "Leche Chocolate Latti Bolsa X200 Ml",
+    "brand": "LATTI",
+    "price_cop": 1490,
+    "list_price_cop": 1490,
+    "pum_unit": "Ml",
+    "pum_value": "200",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "645",
+    "product_id": "645",
+    "ean": "7700304871384",
+    "name": "Leche Entera Tetra Pak Latti 200 Ml",
+    "brand": "LATTI",
+    "price_cop": 1250,
+    "list_price_cop": 1250,
+    "pum_unit": "Ml",
+    "pum_value": "200",
+    "categories": [
+      "/Lacteos y huevos/Leches/Entera/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "1253",
+    "product_id": "1253",
+    "ean": "7700304692408",
+    "name": "Leche en Polvo Descremada Latti X 350 Gr",
+    "brand": "LATTI",
+    "price_cop": 9800,
+    "list_price_cop": 9800,
+    "pum_unit": "Gr",
+    "pum_value": "350",
+    "categories": [
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "139",
+    "product_id": "139",
+    "ean": "7700304895366",
+    "name": "Leche en Polvo Azucarada Latti X 350 Gr",
+    "brand": "LATTI",
+    "price_cop": 8490,
+    "list_price_cop": 8490,
+    "pum_unit": "Gr",
+    "pum_value": "350",
+    "categories": [
+      "/Lacteos y huevos/Leches/Polvo/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "1677",
+    "product_id": "1678",
+    "ean": "7702024075011",
+    "name": "Leche Condensada la Lechera X 320 G",
+    "brand": "LA LECHERA",
+    "price_cop": 7990,
+    "list_price_cop": 7990,
+    "pum_unit": "Gr",
+    "pum_value": "320",
+    "categories": [
+      "/Lacteos y huevos/Leches/Especializada/",
+      "/Lacteos y huevos/Leches/",
+      "/Lacteos y huevos/"
+    ]
+  },
+  {
+    "sku": "228",
+    "product_id": "228",
+    "ean": "7708276719697",
+    "name": "Jabón de Barra Líquido Brilla King 1 L",
+    "brand": "BRILLA KING",
+    "price_cop": 5400,
+    "list_price_cop": 5400,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "13",
+    "product_id": "13",
+    "ean": "7700304792788",
+    "name": "Vinagre de Limpieza Brilla King 1 L",
+    "brand": "BRILLA KING",
+    "price_cop": 3950,
+    "list_price_cop": 3950,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "260",
+    "product_id": "260",
+    "ean": "7700304764655",
+    "name": "Limpiador Citronella Brilla King 1 L",
+    "brand": "BRILLA KING",
+    "price_cop": 2450,
+    "list_price_cop": 2450,
+    "pum_unit": "Lt",
+    "pum_value": "1",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de superficies y cocina/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1092",
+    "product_id": "1092",
+    "ean": "7702511000014",
+    "name": "Arroz Diana 500 G",
+    "brand": "DIANA",
+    "price_cop": 1990,
+    "list_price_cop": 1990,
+    "pum_unit": "Gr",
+    "pum_value": "500",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "477",
+    "product_id": "477",
+    "ean": "7700304659432",
+    "name": "Arroz Premium Albar 1000 Grs",
+    "brand": "ALBAR",
+    "price_cop": 4100,
+    "list_price_cop": 4100,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "565",
+    "product_id": "565",
+    "ean": "7700304944743",
+    "name": "Arroz Estándar Albar 2500 G",
+    "brand": "ALBAR",
+    "price_cop": 8600,
+    "list_price_cop": 8600,
+    "pum_unit": "Gr",
+    "pum_value": "2500",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "498",
+    "product_id": "498",
+    "ean": "7700304487707",
+    "name": "Arroz Achocolatado Fiocco 320 Grs",
+    "brand": "FIOCCO",
+    "price_cop": 6490,
+    "list_price_cop": 6490,
+    "pum_unit": "Gr",
+    "pum_value": "320",
+    "categories": [
+      "/Despensa/Cereales/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1379",
+    "product_id": "1379",
+    "ean": "7700304878796",
+    "name": "Arroz Estándar Albar 500 Grs",
+    "brand": "ALBAR",
+    "price_cop": 1750,
+    "list_price_cop": 1750,
+    "pum_unit": "Gr",
+    "pum_value": "500",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1286",
+    "product_id": "1286",
+    "ean": "7702511003695",
+    "name": "Arroz Integral Diana 1.000 G",
+    "brand": "DIANA",
+    "price_cop": 4500,
+    "list_price_cop": 4500,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1466",
+    "product_id": "1466",
+    "ean": "7700304985838",
+    "name": "Arroz Económico Albar 450 Grs",
+    "brand": "ALBAR",
+    "price_cop": 1450,
+    "list_price_cop": 1450,
+    "pum_unit": "Gr",
+    "pum_value": "450",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1029",
+    "product_id": "1029",
+    "ean": "7702511002391",
+    "name": "Arroz Sabor A Coco Diana 1.000 G",
+    "brand": "DIANA",
+    "price_cop": 6490,
+    "list_price_cop": 6490,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "2457",
+    "product_id": "2453",
+    "ean": "7700304314591",
+    "name": "Arroz  Extra Gourmet Albar 1000 Gr",
+    "brand": "ALBAR",
+    "price_cop": 8900,
+    "list_price_cop": 8900,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Despensa/Cereales/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1311",
+    "product_id": "1311",
+    "ean": "7700304901838",
+    "name": "Arroz Premium Albar 2500 G",
+    "brand": "ALBAR",
+    "price_cop": 0,
+    "list_price_cop": 0,
+    "pum_unit": "Gr",
+    "pum_value": "2500",
+    "categories": [
+      "/Despensa/Granos azucar y panela/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "708",
+    "product_id": "708",
+    "ean": "7700304609383",
+    "name": "Aceite Oliva Extravir Castell D F 500 Ml",
+    "brand": "CASTELL DE FERRO",
+    "price_cop": 16950,
+    "list_price_cop": 16950,
+    "pum_unit": "Ml",
+    "pum_value": "500",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Oliva/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "398",
+    "product_id": "398",
+    "ean": "7700304984527",
+    "name": "Aceite Vegetal Imatá 3.000 Ml",
+    "brand": "IMATA",
+    "price_cop": 19490,
+    "list_price_cop": 19490,
+    "pum_unit": "Ml",
+    "pum_value": "3000",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Vegetal/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "399",
+    "product_id": "399",
+    "ean": "7700304752935",
+    "name": "Aceite Vegetal Imatá 900 Ml",
+    "brand": "IMATA",
+    "price_cop": 6750,
+    "list_price_cop": 6750,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Vegetal/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1120",
+    "product_id": "1120",
+    "ean": "7700304775071",
+    "name": "Aceite de Girasol Don Olio 2000 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 17490,
+    "list_price_cop": 17490,
+    "pum_unit": "Ml",
+    "pum_value": "2000",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Girasol/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "604",
+    "product_id": "604",
+    "ean": "7700304949700",
+    "name": "Aceite de Girasol Don Olio 900 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 7990,
+    "list_price_cop": 7990,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Girasol/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "406",
+    "product_id": "406",
+    "ean": "7700304720675",
+    "name": "Aceite Oliva Extravir Castell D F 1000 Ml",
+    "brand": "CASTELL DE FERRO",
+    "price_cop": 32450,
+    "list_price_cop": 32450,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Oliva/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1101",
+    "product_id": "1101",
+    "ean": "7700304927098",
+    "name": "Aceite de Coco Virgen Natri 210",
+    "brand": "NATRI",
+    "price_cop": 8850,
+    "list_price_cop": 8850,
+    "pum_unit": "Ml",
+    "pum_value": "210",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Coco/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "597",
+    "product_id": "597",
+    "ean": "7700304773428",
+    "name": "Aceite de Canola Don Olio 900 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 9990,
+    "list_price_cop": 9990,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Canola/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "693",
+    "product_id": "693",
+    "ean": "7702141654335",
+    "name": "Aceite de Soya Don Olio 3000 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 21950,
+    "list_price_cop": 21950,
+    "pum_unit": "Ml",
+    "pum_value": "3000",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Vegetal/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "92",
+    "product_id": "92",
+    "ean": "7700304283743",
+    "name": "Aceite de Aguacate Natri 230 Ml",
+    "brand": "NATRI",
+    "price_cop": 14950,
+    "list_price_cop": 14950,
+    "pum_unit": "Ml",
+    "pum_value": "230",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Aguacate/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1118",
+    "product_id": "1118",
+    "ean": "7700304833252",
+    "name": "Aceite Canola Familiar Don Olio 2000 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 19500,
+    "list_price_cop": 19500,
+    "pum_unit": "Ml",
+    "pum_value": "2000",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Canola/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1478",
+    "product_id": "1478",
+    "ean": "",
+    "name": "Aceite de Canola y Oliva Don Olio 900 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 17500,
+    "list_price_cop": 17500,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Canola/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1041",
+    "product_id": "1041",
+    "ean": "7702141282002",
+    "name": "Aceite de Soya Don Olio 900 Ml",
+    "brand": "DON OLIO",
+    "price_cop": 7890,
+    "list_price_cop": 7890,
+    "pum_unit": "Ml",
+    "pum_value": "900",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Vegetal/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "810",
+    "product_id": "810",
+    "ean": "7700304624577",
+    "name": "Aceite Little Angels 180 Ml",
+    "brand": "LITTLE ANGELS",
+    "price_cop": 8850,
+    "list_price_cop": 8850,
+    "pum_unit": "Ml",
+    "pum_value": "180",
+    "categories": [
+      "/Infantil/Cuidado del bebé/",
+      "/Infantil/"
+    ]
+  },
+  {
+    "sku": "2339",
+    "product_id": "2339",
+    "ean": "7700304180318",
+    "name": "Aceite Corporal Natural Feeling 120 Ml",
+    "brand": "NATURAL FEELING",
+    "price_cop": 10950,
+    "list_price_cop": 10950,
+    "pum_unit": "Ml",
+    "pum_value": "120",
+    "categories": [
+      "/Cuidado personal y belleza/Cuidado corporal/",
+      "/Cuidado personal y belleza/"
+    ]
+  },
+  {
+    "sku": "96",
+    "product_id": "96",
+    "ean": "7700304260249",
+    "name": "Aceite Imata 420 Ml",
+    "brand": "IMATA",
+    "price_cop": 3990,
+    "list_price_cop": 3990,
+    "pum_unit": "Ml",
+    "pum_value": "420",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Vegetal/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1137",
+    "product_id": "1137",
+    "ean": "7700304399567",
+    "name": "Barra Esparcible Don Olio 125 G",
+    "brand": "DON OLIO",
+    "price_cop": 1400,
+    "list_price_cop": 1400,
+    "pum_unit": "Gr",
+    "pum_value": "125",
+    "categories": [
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "840",
+    "product_id": "840",
+    "ean": "7700304763269",
+    "name": "Atún en Aceite Carlo Forte 170 G Neto",
+    "brand": "CARLO FORTE",
+    "price_cop": 5400,
+    "list_price_cop": 5400,
+    "pum_unit": "Gr",
+    "pum_value": "110,5",
+    "categories": [
+      "/Despensa/Enlatados y envasados/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1146",
+    "product_id": "1146",
+    "ean": "7700304714643",
+    "name": "Esparcible Vegetal Don Olio 500 G",
+    "brand": "DON OLIO",
+    "price_cop": 7450,
+    "list_price_cop": 7450,
+    "pum_unit": "Gr",
+    "pum_value": "500",
+    "categories": [
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1299",
+    "product_id": "1299",
+    "ean": "8719200453142",
+    "name": "Esparcible Multiusos Rama 250 G",
+    "brand": "RAMA",
+    "price_cop": 4550,
+    "list_price_cop": 4550,
+    "pum_unit": "Gr",
+    "pum_value": "250",
+    "categories": [
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1490",
+    "product_id": "1490",
+    "ean": "7700304101580",
+    "name": "Duo Pack Atún Aceite Carlo Forte 160 G",
+    "brand": "CARLO FORTE",
+    "price_cop": 6990,
+    "list_price_cop": 6990,
+    "pum_unit": "Gr",
+    "pum_value": "104",
+    "categories": [
+      "/Despensa/Enlatados y envasados/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1338",
+    "product_id": "1338",
+    "ean": "7700304718948",
+    "name": "Atún Aceite de Oliva Carlo Forte 160 G",
+    "brand": "CARLO FORTE",
+    "price_cop": 7490,
+    "list_price_cop": 7490,
+    "pum_unit": "Gr",
+    "pum_value": "104",
+    "categories": [
+      "/Despensa/Enlatados y envasados/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1481",
+    "product_id": "1481",
+    "ean": "7700304387458",
+    "name": "Esparcible Vegetal 4 en 1 Don Olio 250 G",
+    "brand": "DON OLIO",
+    "price_cop": 3990,
+    "list_price_cop": 3990,
+    "pum_unit": "Gr",
+    "pum_value": "250",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Vegetal/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "925",
+    "product_id": "925",
+    "ean": "7700304968794",
+    "name": "Esparcible de Canola Don Olio 250 G",
+    "brand": "DON OLIO",
+    "price_cop": 4600,
+    "list_price_cop": 4600,
+    "pum_unit": "Gr",
+    "pum_value": "250",
+    "categories": [
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1480",
+    "product_id": "1480",
+    "ean": "7700304245697",
+    "name": "Esparcible con Oliva Don Olio 250 G",
+    "brand": "DON OLIO",
+    "price_cop": 4490,
+    "list_price_cop": 4490,
+    "pum_unit": "Gr",
+    "pum_value": "250",
+    "categories": [
+      "/Despensa/Margarinas y aceites/Oliva/",
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1482",
+    "product_id": "1482",
+    "ean": "7700304572632",
+    "name": "Esparcible Ajo y Especias Don Olio 250 G",
+    "brand": "DON OLIO",
+    "price_cop": 5490,
+    "list_price_cop": 5490,
+    "pum_unit": "Gr",
+    "pum_value": "250",
+    "categories": [
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "1479",
+    "product_id": "1479",
+    "ean": "7700304789443",
+    "name": "Spray Sabor A Mantequilla Don Olio 180 G",
+    "brand": "DON OLIO",
+    "price_cop": 9990,
+    "list_price_cop": 9990,
+    "pum_unit": "Gr",
+    "pum_value": "180",
+    "categories": [
+      "/Despensa/Margarinas y aceites/",
+      "/Despensa/"
+    ]
+  },
+  {
+    "sku": "2321",
+    "product_id": "2321",
+    "ean": "",
+    "name": "Olla Separadora de Aceite",
+    "brand": "RED FLAG",
+    "price_cop": 14900,
+    "list_price_cop": 14900,
+    "pum_unit": "Und",
+    "pum_value": "1",
+    "categories": [
+      "/Extraordinario de Temporada/"
+    ]
+  },
+  {
+    "sku": "1665",
+    "product_id": "1666",
+    "ean": "7700304509829",
+    "name": "Dispensador de Aceite Red Flag X1 U",
+    "brand": "RED FLAG",
+    "price_cop": 9900,
+    "list_price_cop": 9900,
+    "pum_unit": "Und",
+    "pum_value": "1",
+    "categories": [
+      "/Hogar/Cocina y mesa/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "222",
+    "product_id": "222",
+    "ean": "7700304755011",
+    "name": "Detergente Líquido Bonaropa 3 Litros",
+    "brand": "BONAROPA",
+    "price_cop": 13900,
+    "list_price_cop": 13900,
+    "pum_unit": "Ml",
+    "pum_value": "3000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "940",
+    "product_id": "940",
+    "ean": "7700304940301",
+    "name": "Detergente Multiusos Bonaropa 2800 Grs",
+    "brand": "BONAROPA",
+    "price_cop": 10850,
+    "list_price_cop": 10850,
+    "pum_unit": "Gr",
+    "pum_value": "2800",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1363",
+    "product_id": "1363",
+    "ean": "7700304525782",
+    "name": "Detergente Líquido Bonaropa 1000 Ml",
+    "brand": "BONAROPA",
+    "price_cop": 5750,
+    "list_price_cop": 5750,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1109",
+    "product_id": "1109",
+    "ean": "7700304803361",
+    "name": "Detergente Prendas Oscuras Bonaropa 1 Lt",
+    "brand": "BONAROPA",
+    "price_cop": 7600,
+    "list_price_cop": 7600,
+    "pum_unit": "Lt",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "278",
+    "product_id": "278",
+    "ean": "7700304675302",
+    "name": "Detergente Ropa Delicad Bonaropa 1000 Ml",
+    "brand": "BONAROPA",
+    "price_cop": 6600,
+    "list_price_cop": 6600,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1221",
+    "product_id": "1221",
+    "ean": "7700304746767",
+    "name": "Detergente Liquido Multiusos Bonaropa 1 L",
+    "brand": "BONAROPA",
+    "price_cop": 4650,
+    "list_price_cop": 4650,
+    "pum_unit": "Lt",
+    "pum_value": "1",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "601",
+    "product_id": "601",
+    "ean": "7700304997633",
+    "name": "Detergente Multiusos Bonaropa 900 Gr",
+    "brand": "BONAROPA",
+    "price_cop": 3750,
+    "list_price_cop": 3750,
+    "pum_unit": "Gr",
+    "pum_value": "900",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "293",
+    "product_id": "293",
+    "ean": "7700304988532",
+    "name": "Detergente Polvo Bonaropa Floral 1000 Gr",
+    "brand": "BONAROPA",
+    "price_cop": 4990,
+    "list_price_cop": 4990,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1154",
+    "product_id": "1154",
+    "ean": "7708276719017",
+    "name": "Detergente Oxígeno Xtra Advance 3 Kg",
+    "brand": "BONAROPA",
+    "price_cop": 22250,
+    "list_price_cop": 22250,
+    "pum_unit": "Gr",
+    "pum_value": "3000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "981",
+    "product_id": "981",
+    "ean": "7700304826100",
+    "name": "Detergente Polvo Bonaropa Floral 3000 Gr",
+    "brand": "BONAROPA",
+    "price_cop": 14600,
+    "list_price_cop": 14600,
+    "pum_unit": "Gr",
+    "pum_value": "3000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1108",
+    "product_id": "1108",
+    "ean": "7700304534746",
+    "name": "Detergente Líquido Bonaropa Baby 1000 Ml",
+    "brand": "BONAROPA BABY",
+    "price_cop": 9800,
+    "list_price_cop": 9800,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "612",
+    "product_id": "612",
+    "ean": "7700304526208",
+    "name": "Detergente Liquido Xtra Tech 1 L",
+    "brand": "BONAROPA",
+    "price_cop": 7650,
+    "list_price_cop": 7650,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1614",
+    "product_id": "1615",
+    "ean": "7700304994892",
+    "name": "Detergente Ultrablancos Xtra Advance 1 Kg",
+    "brand": "BONAROPA",
+    "price_cop": 7950,
+    "list_price_cop": 7950,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "2355",
+    "product_id": "2351",
+    "ean": "7700304537273",
+    "name": "Detergente Multiusos Bonaropa 1000 Gr",
+    "brand": "BONAROPA",
+    "price_cop": 4150,
+    "list_price_cop": 4150,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "998",
+    "product_id": "998",
+    "ean": "7700304363087",
+    "name": "Detergente Oxígeno Xtra Tech 1100 Gr",
+    "brand": "BONAROPA",
+    "price_cop": 8200,
+    "list_price_cop": 8200,
+    "pum_unit": "Gr",
+    "pum_value": "1100",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "1703",
+    "product_id": "1704",
+    "ean": "17700304754370",
+    "name": "Detergente Líquido Bonaropa Ecoplanet 1 L",
+    "brand": "BONAROPA",
+    "price_cop": 7900,
+    "list_price_cop": 7900,
+    "pum_unit": "Ml",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Cuidado de la ropa/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  },
+  {
+    "sku": "2362",
+    "product_id": "2358",
+    "ean": "7700304896295",
+    "name": "Detergente Oxigeno Xtra Advance 1000 Gr",
+    "brand": "BONAROPA",
+    "price_cop": 7450,
+    "list_price_cop": 7450,
+    "pum_unit": "Gr",
+    "pum_value": "1000",
+    "categories": [
+      "/Hogar/Aseo y limpieza/Organización aseo y lavandería/",
+      "/Hogar/Aseo y limpieza/",
+      "/Hogar/"
+    ]
+  }
+]

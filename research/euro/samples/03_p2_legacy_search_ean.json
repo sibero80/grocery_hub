@@ -1,0 +1,1025 @@
+{
+  "endpoint": "GET /api/catalog_system/pub/products/search?fq=alternateIds_Ean:7702001045310",
+  "status": 200,
+  "products": [
+    {
+      "productId": "1086",
+      "productName": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+      "brand": "Alpina",
+      "brandId": 56,
+      "brandImageUrl": null,
+      "linkText": "leche--alpina-uht-deslactosada--x-1000ml-f40",
+      "productReference": "12355",
+      "productReferenceCode": "12355",
+      "categoryId": "277",
+      "productTitle": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+      "metaTagDescription": "LECHE  ALPINA UHT DE",
+      "releaseDate": "2025-06-07T03:45:00Z",
+      "clusterHighlights": {},
+      "productClusters": {
+        "151": "COMPRAS FRONTERA",
+        "153": "COMPRAS MAYORISTA",
+        "154": "COMPRAS SALOMON",
+        "157": "COMPRAS BELLO",
+        "159": "COMPRAS ITAGUI",
+        "160": "COMPRAS TERRACINA",
+        "161": "COMPRAS MIXY",
+        "162": "COMPRAS SABANETA",
+        "163": "COMPRAS BERNAL",
+        "164": "COMPRAS LLANOGRANDE",
+        "165": "COMPRAS ARKADIA",
+        "166": "COMPRAS PALMAS",
+        "168": "COMPRAS MONTERIA",
+        "203": "PORTAFOLIO LECHES UHT LOS LUNES",
+        "281": "DESCUENTO EMPLEADOS",
+        "364": "Destacados",
+        "368": "Ofertas",
+        "442": "cb"
+      },
+      "searchableClusters": {
+        "364": "Destacados",
+        "368": "Ofertas",
+        "442": "cb"
+      },
+      "categories": [
+        "/Mercado/Lacteos/Leches liquidas/",
+        "/Mercado/Lacteos/",
+        "/Mercado/"
+      ],
+      "categoriesIds": [
+        "/1/165/277/",
+        "/1/165/",
+        "/1/"
+      ],
+      "link": "https://www.eurosupermercados.com.co/leche--alpina-uht-deslactosada--x-1000ml-f40/p",
+      "Subcategoría": [
+        "LECHES UHT"
+      ],
+      "Subsegmento": [
+        "LECHE UHT CAJA"
+      ],
+      "Segmento": [
+        "LECHE DESLACTOSADA"
+      ],
+      "Cantidad": [
+        "1000"
+      ],
+      "Unidad de Medida": [
+        "ML"
+      ],
+      "Especificaciones": [
+        "Subcategoría",
+        "Subsegmento",
+        "Segmento",
+        "Cantidad",
+        "Unidad de Medida"
+      ],
+      "allSpecifications": [
+        "Subcategoría",
+        "Subsegmento",
+        "Segmento",
+        "Cantidad",
+        "Unidad de Medida"
+      ],
+      "allSpecificationsGroups": [
+        "Especificaciones"
+      ],
+      "description": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+      "items": [
+        {
+          "itemId": "9648",
+          "name": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+          "nameComplete": "LECHE  ALPINA UHT DESLACTOSADA  x 1000ML",
+          "complementName": "LECHE  ALPINA UHT DE",
+          "ean": "7702001045310",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "12355"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1.0,
+          "modalType": null,
+          "isKit": false,
+          "images": [
+            {
+              "imageId": "184368",
+              "imageLabel": "",
+              "imageTag": "<img src=\"~/arquivos/ids/184368-#width#-#height#/7702001045310.png?v=[CARD_REDACTED]\" width=\"#width#\" height=\"#height#\" alt=\"\" id=\"\" />",
+              "imageUrl": "https://eurosuper.vteximg.com.br/arquivos/ids/184368/7702001045310.png?v=[CARD_REDACTED]",
+              "imageText": null,
+              "imageLastModified": "2024-05-27T21:26:01.2300000Z"
+            },
+            {
+              "imageId": "158831",
+              "imageLabel": "",
+              "imageTag": "<img src=\"~/arquivos/ids/158831-#width#-#height#/7702001045310.jpg?v=638236909787730000\" width=\"#width#\" height=\"#height#\" alt=\"\" id=\"\" />",
+              "imageUrl": "https://eurosuper.vteximg.com.br/arquivos/ids/158831/7702001045310.jpg?v=638236909787730000",
+              "imageText": null,
+              "imageLastModified": "2023-06-30T03:02:58.7730000Z"
+            }
+          ],
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "addToCartLink": "https://www.eurosupermercados.com.co/checkout/cart/add?sku=9648&qty=1&seller=1&sc=1&price=879000&cv=_&sc=1",
+              "sellerDefault": true,
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {
+                  "0": {
+                    "DeliverySlaPerTypes": [],
+                    "Region": null
+                  }
+                },
+                "Installments": [
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express à vista"
+                  },
+                  {
+                    "Value": 4395.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 2 vezes sem juros"
+                  },
+                  {
+                    "Value": 2930.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 3 vezes sem juros"
+                  },
+                  {
+                    "Value": 2198.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 4 vezes sem juros"
+                  },
+                  {
+                    "Value": 1758.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 5 vezes sem juros"
+                  },
+                  {
+                    "Value": 1465.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 6 vezes sem juros"
+                  },
+                  {
+                    "Value": 1256.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 7 vezes sem juros"
+                  },
+                  {
+                    "Value": 1099.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 8 vezes sem juros"
+                  },
+                  {
+                    "Value": 977.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 9 vezes sem juros"
+                  },
+                  {
+                    "Value": 879.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 10 vezes sem juros"
+                  },
+                  {
+                    "Value": 800.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 11 vezes sem juros"
+                  },
+                  {
+                    "Value": 733.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "American Express",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "American Express 12 vezes sem juros"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa à vista"
+                  },
+                  {
+                    "Value": 4395.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 2 vezes sem juros"
+                  },
+                  {
+                    "Value": 2930.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 3 vezes sem juros"
+                  },
+                  {
+                    "Value": 2198.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 4 vezes sem juros"
+                  },
+                  {
+                    "Value": 1758.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 5 vezes sem juros"
+                  },
+                  {
+                    "Value": 1465.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 6 vezes sem juros"
+                  },
+                  {
+                    "Value": 1256.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 7 vezes sem juros"
+                  },
+                  {
+                    "Value": 1099.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 8 vezes sem juros"
+                  },
+                  {
+                    "Value": 977.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 9 vezes sem juros"
+                  },
+                  {
+                    "Value": 879.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 10 vezes sem juros"
+                  },
+                  {
+                    "Value": 800.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 11 vezes sem juros"
+                  },
+                  {
+                    "Value": 733.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa 12 vezes sem juros"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners à vista"
+                  },
+                  {
+                    "Value": 4395.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 2 vezes sem juros"
+                  },
+                  {
+                    "Value": 2930.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 3 vezes sem juros"
+                  },
+                  {
+                    "Value": 2198.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 4 vezes sem juros"
+                  },
+                  {
+                    "Value": 1758.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 5 vezes sem juros"
+                  },
+                  {
+                    "Value": 1465.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 6 vezes sem juros"
+                  },
+                  {
+                    "Value": 1256.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 7 vezes sem juros"
+                  },
+                  {
+                    "Value": 1099.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 8 vezes sem juros"
+                  },
+                  {
+                    "Value": 977.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 9 vezes sem juros"
+                  },
+                  {
+                    "Value": 879.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 10 vezes sem juros"
+                  },
+                  {
+                    "Value": 800.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 11 vezes sem juros"
+                  },
+                  {
+                    "Value": 733.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "Diners",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Diners 12 vezes sem juros"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard à vista"
+                  },
+                  {
+                    "Value": 4395.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 2 vezes sem juros"
+                  },
+                  {
+                    "Value": 2930.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 3 vezes sem juros"
+                  },
+                  {
+                    "Value": 2198.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 4 vezes sem juros"
+                  },
+                  {
+                    "Value": 1758.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 5 vezes sem juros"
+                  },
+                  {
+                    "Value": 1465.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 6 vezes sem juros"
+                  },
+                  {
+                    "Value": 1256.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 7 vezes sem juros"
+                  },
+                  {
+                    "Value": 1099.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 8 vezes sem juros"
+                  },
+                  {
+                    "Value": 977.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 9 vezes sem juros"
+                  },
+                  {
+                    "Value": 879.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 10 vezes sem juros"
+                  },
+                  {
+                    "Value": 800.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 11 vezes sem juros"
+                  },
+                  {
+                    "Value": 733.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard 12 vezes sem juros"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "SisteCredito",
+                    "PaymentSystemGroupName": "SisteCreditoPaymentGroup",
+                    "Name": "SisteCredito à vista"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Contra entrega",
+                    "PaymentSystemGroupName": "custom201PaymentGroupPaymentGroup",
+                    "Name": "Contra entrega à vista"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro à vista"
+                  },
+                  {
+                    "Value": 4395.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 2 vezes sem juros"
+                  },
+                  {
+                    "Value": 2930.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 3 vezes sem juros"
+                  },
+                  {
+                    "Value": 2198.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 4 vezes sem juros"
+                  },
+                  {
+                    "Value": 1758.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 5 vezes sem juros"
+                  },
+                  {
+                    "Value": 1465.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 6 vezes sem juros"
+                  },
+                  {
+                    "Value": 1256.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 7 vezes sem juros"
+                  },
+                  {
+                    "Value": 1099.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 8 vezes sem juros"
+                  },
+                  {
+                    "Value": 977.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 9 vezes sem juros"
+                  },
+                  {
+                    "Value": 879.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 10 vezes sem juros"
+                  },
+                  {
+                    "Value": 800.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 11 vezes sem juros"
+                  },
+                  {
+                    "Value": 733.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "Tarjeta Euro",
+                    "PaymentSystemGroupName": "customPrivate_501PaymentGroup",
+                    "Name": "Tarjeta Euro 12 vezes sem juros"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "PSE",
+                    "PaymentSystemGroupName": "PSEPaymentGroup",
+                    "Name": "PSE à vista"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Nequi",
+                    "PaymentSystemGroupName": "NequiPaymentGroup",
+                    "Name": "Nequi à vista"
+                  },
+                  {
+                    "Value": 8790.0,
+                    "InterestRate": 0.0,
+                    "TotalValuePlusInterestRate": 8790.0,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Vale",
+                    "PaymentSystemGroupName": "giftCardPaymentGroup",
+                    "Name": "Vale à vista"
+                  }
+                ],
+                "DiscountHighLight": [],
+                "GiftSkuIds": [],
+                "Teasers": [],
+                "PromotionTeasers": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "Price": 8790.0,
+                "ListPrice": 8790.0,
+                "PriceWithoutDiscount": 8790.0,
+                "FullSellingPrice": 8790.0,
+                "PriceToken": "[TOKEN_REDACTED]",
+                "RewardValue": 0.0,
+                "PriceValidUntil": "2027-11-27T00:00:00Z",
+                "AvailableQuantity": 99999,
+                "IsAvailable": true,
+                "Tax": 0.0,
+                "DeliverySlaSamples": [
+                  {
+                    "DeliverySlaPerTypes": [],
+                    "Region": null
+                  }
+                ],
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "_",
+                "PaymentOptions": {
+                  "installmentOptions_sample": [
+                    {
+                      "paymentSystem": "1",
+                      "bin": null,
+                      "paymentName": "American Express",
+                      "paymentGroupName": "creditCardPaymentGroup",
+                      "value": 879000,
+                      "installments": [
+                        {
+                          "count": 1,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 879000,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 1,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 879000,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 2,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 439500,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 2,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 439500,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 3,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 293000,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 3,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 293000,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 4,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 219800,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 4,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 219800,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 5,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 175800,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 5,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 175800,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 6,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 146500,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 6,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 146500,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 7,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 125600,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 7,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 125600,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 8,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 109900,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 8,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 109900,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 9,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 97700,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 9,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 97700,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 10,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 87900,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 10,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 87900,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 11,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 80000,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 11,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 80000,
+                              "total": 879000
+                            }
+                          ]
+                        },
+                        {
+                          "count": 12,
+                          "hasInterestRate": false,
+                          "interestRate": 0,
+                          "value": 73300,
+                          "total": 879000,
+                          "sellerMerchantInstallments": [
+                            {
+                              "id": "EUROSUPERLLANOGRANDE",
+                              "count": 12,
+                              "hasInterestRate": false,
+                              "interestRate": 0,
+                              "value": 73300,
+                              "total": 879000
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "paymentSystems": [
+                    {
+                      "id": 701,
+                      "name": "PSE",
+                      "groupName": "PSEPaymentGroup"
+                    },
+                    {
+                      "id": 1,
+                      "name": "American Express",
+                      "groupName": "creditCardPaymentGroup"
+                    },
+                    {
+                      "id": 2,
+                      "name": "Visa",
+                      "groupName": "creditCardPaymentGroup"
+                    },
+                    {
+                      "id": 3,
+                      "name": "Diners",
+                      "groupName": "creditCardPaymentGroup"
+                    },
+                    {
+                      "id": 4,
+                      "name": "Mastercard",
+                      "groupName": "creditCardPaymentGroup"
+                    },
+                    {
+                      "id": 501,
+                      "name": "Tarjeta Euro",
+                      "groupName": "customPrivate_501PaymentGroup"
+                    },
+                    {
+                      "id": 118,
+                      "name": "SisteCredito",
+                      "groupName": "SisteCreditoPaymentGroup"
+                    },
+                    {
+                      "id": 705,
+                      "name": "Nequi",
+                      "groupName": "NequiPaymentGroup"
+                    },
+                    {
+                      "id": 201,
+                      "name": "Contra entrega",
+                      "groupName": "custom201PaymentGroupPaymentGroup"
+                    },
+                    {
+                      "id": 16,
+                      "name": "Vale",
+                      "groupName": "giftCardPaymentGroup"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "Videos": [],
+          "estimatedDateArrival": null
+        }
+      ]
+    }
+  ]
+}

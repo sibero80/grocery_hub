@@ -1,0 +1,61 @@
+{
+  "endpoint": "POST https://vaquitaexpress.com.co/graphql",
+  "ean_search_7702177024041": {
+    "total_count": 1,
+    "items": [
+      {
+        "id": 47086,
+        "sku": "7702177024041UN",
+        "name": "Leche Alqueria 1000Ml Deslactosada Facil",
+        "stock_status": "IN_STOCK",
+        "url_key": "leche-alqueria-1000ml-deslactosada-facil",
+        "special_price": null,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 5850,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 5850,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 0,
+              "percent_off": 0
+            }
+          }
+        },
+        "weight": null
+      }
+    ]
+  },
+  "promo_sku_9002490100490FOU": {
+    "items": [
+      {
+        "id": 31196,
+        "sku": "9002490100490FOU",
+        "name": "Bebida Energizante Red Bull Energy Lata x 250ml x 4 Unidades",
+        "stock_status": "IN_STOCK",
+        "url_key": "bebida-energizante-red-bull-energy-lata-x-250ml-x-4-unidades",
+        "special_price": 26160,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 32700,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 26160,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 6540,
+              "percent_off": 20
+            }
+          }
+        }
+      }
+    ]
+  }
+}

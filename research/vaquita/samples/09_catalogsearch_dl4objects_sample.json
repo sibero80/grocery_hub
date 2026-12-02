@@ -1,0 +1,117 @@
+{
+  "endpoint": "GET https://vaquitaexpress.com.co/catalogsearch/result/?q=leche%20deslactosada%201l",
+  "total_results_reported": 148,
+  "items_per_page": 48,
+  "dl4Objects_items_sample_10": [
+    {
+      "item_name": "Leche Alqueria 1000Ml Deslactosada Facil",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702177024041UN",
+      "price": 5850,
+      "item_brand": "ALQUERIA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 1
+    },
+    {
+      "item_name": "Leche Alpina Deslactosada Bolsa x 1100ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702001045556UN",
+      "price": 7200,
+      "item_brand": "alpina",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 2
+    },
+    {
+      "item_name": "Leche Alpina Deslactosada Tetra x 1000ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702001045310UN",
+      "price": 8200,
+      "item_brand": "alpina",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 3
+    },
+    {
+      "item_name": "Leche Alqueria 1000Ml Deslactosada Facil Sixpack",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702177024034SIX",
+      "price": 34750,
+      "item_brand": "ALQUERIA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 4
+    },
+    {
+      "item_name": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702129003407UN",
+      "price": 5800,
+      "item_brand": "COLANTA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 5
+    },
+    {
+      "item_name": "Leche Colanta Deslactosada Semidescremada Bolsa x 1000ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702129004978UN",
+      "price": 5400,
+      "item_brand": "COLANTA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 6
+    },
+    {
+      "item_name": "Leche Colanta Deslactosada Semidescremada Tetra x 1000ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702129004275UN",
+      "price": 5750,
+      "item_brand": "COLANTA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 7
+    },
+    {
+      "item_name": "Leche Alquería Deslactosada Semidescremada Bolsa x 1300ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702177009642UN",
+      "price": 7250,
+      "item_brand": "ALQUERIA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 8
+    },
+    {
+      "item_name": "Leche Alquería Deslactosada Semidescremada Bolsa x 1100ml",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702177007341UN",
+      "price": 6100,
+      "item_brand": "ALQUERIA",
+      "item_category": "Lácteos, Huevos y Refrigerados",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 9
+    },
+    {
+      "item_name": "Leche En Polvo Colanta Deslactosada Semidescremada x 380gr",
+      "affiliation": "La Vaquita - Tienda Virtual La Vaquita - Español",
+      "item_id": "7702129004589UN",
+      "price": 16150,
+      "item_brand": "COLANTA",
+      "item_category": "Despensa",
+      "item_list_name": "Search Result",
+      "item_list_id": "search_result",
+      "index": 10
+    }
+  ]
+}

@@ -1,0 +1,492 @@
+{
+  "endpoint": "POST /api/checkout/pub/orderForms/simulation",
+  "request": {
+    "items": [
+      {
+        "id": "21891",
+        "quantity": 1,
+        "seller": "1"
+      },
+      {
+        "id": "19826",
+        "quantity": 1,
+        "seller": "1"
+      }
+    ],
+    "postalCode": "05001",
+    "geoCoordinates": [
+      -75.56513,
+      6.199684
+    ],
+    "country": "COL"
+  },
+  "status": 200,
+  "response": {
+    "items": [
+      {
+        "id": "21891",
+        "requestIndex": 0,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1",
+          "eurosuperlainferior"
+        ],
+        "tax": 0,
+        "priceValidUntil": "2027-12-01T22:48:47Z",
+        "price": 359000,
+        "listPrice": 359000,
+        "rewardValue": 0,
+        "sellingPrice": 359000,
+        "offerings": [],
+        "priceTags": [],
+        "measurementUnit": "und",
+        "unitMultiplier": 1.0,
+        "parentItemIndex": null,
+        "parentAssemblyBinding": null,
+        "availability": "available",
+        "catalogProvider": "vrn:vtex.catalog-api-proxy:-:eurosuper:master:/proxy/authenticated/catalog/pvt/sku/stockkeepingunitbyid/21891",
+        "priceDefinition": {
+          "calculatedSellingPrice": 359000,
+          "total": 359000,
+          "sellingPrices": [
+            {
+              "value": 359000,
+              "quantity": 1
+            }
+          ],
+          "reason": null,
+          "pricePerUnit": 359000
+        },
+        "priceTable": null
+      },
+      {
+        "id": "19826",
+        "requestIndex": 1,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1",
+          "eurosuperlainferior"
+        ],
+        "tax": 0,
+        "priceValidUntil": "2027-12-01T22:49:51Z",
+        "price": 1725000,
+        "listPrice": 1725000,
+        "rewardValue": 0,
+        "sellingPrice": 1293700,
+        "offerings": [],
+        "priceTags": [
+          {
+            "name": "discount@price-5f5ef6ad-70a0-4c5b-8c48-c89d071afbb8#212be77f-2e22-460c-a396-e2c0d84d2819",
+            "value": -431300,
+            "rawValue": -4313.0,
+            "isPercentual": false,
+            "identifier": null,
+            "owner": "eurosuper",
+            "sourceSystem": null
+          }
+        ],
+        "measurementUnit": "und",
+        "unitMultiplier": 1.0,
+        "parentItemIndex": null,
+        "parentAssemblyBinding": null,
+        "availability": "cannotBeDelivered",
+        "catalogProvider": "vrn:vtex.catalog-api-proxy:-:eurosuper:master:/proxy/authenticated/catalog/pvt/sku/stockkeepingunitbyid/19826",
+        "priceDefinition": {
+          "calculatedSellingPrice": 1293700,
+          "total": 1293700,
+          "sellingPrices": [
+            {
+              "value": 1293700,
+              "quantity": 1
+            }
+          ],
+          "reason": null,
+          "pricePerUnit": 1293700
+        },
+        "priceTable": null
+      }
+    ],
+    "ratesAndBenefitsData": {
+      "rateAndBenefitsIdentifiers": [
+        {
+          "id": "5f5ef6ad-70a0-4c5b-8c48-c89d071afbb8",
+          "name": "Ahorro de quincena navidad 25% del 28 de niv al 8 de dic 25%",
+          "featured": true,
+          "description": "",
+          "matchedParameters": {
+            "productCluster@CatalogSystem": "770|inclusive"
+          },
+          "additionalInfo": null,
+          "triggeredBy": null,
+          "isCupomDiscount": null
+        }
+      ],
+      "teaser": [],
+      "campaigns": []
+    },
+    "paymentData": {
+      "paymentSystems": [
+        {
+          "id": 701,
+          "name": "PSE",
+          "groupName": "PSEPaymentGroup"
+        },
+        {
+          "id": 1,
+          "name": "American Express",
+          "groupName": "creditCardPaymentGroup"
+        },
+        {
+          "id": 2,
+          "name": "Visa",
+          "groupName": "creditCardPaymentGroup"
+        },
+        {
+          "id": 3,
+          "name": "Diners",
+          "groupName": "creditCardPaymentGroup"
+        },
+        {
+          "id": 4,
+          "name": "Mastercard",
+          "groupName": "creditCardPaymentGroup"
+        },
+        {
+          "id": 501,
+          "name": "Tarjeta Euro",
+          "groupName": "customPrivate_501PaymentGroup"
+        },
+        {
+          "id": 118,
+          "name": "SisteCredito",
+          "groupName": "SisteCreditoPaymentGroup"
+        },
+        {
+          "id": 871,
+          "name": "PidekyEscala",
+          "groupName": "PidekyEscalaPaymentGroup"
+        },
+        {
+          "id": 705,
+          "name": "Nequi",
+          "groupName": "NequiPaymentGroup"
+        },
+        {
+          "id": 201,
+          "name": "Contra entrega",
+          "groupName": "custom201PaymentGroupPaymentGroup"
+        },
+        {
+          "id": 16,
+          "name": "Vale",
+          "groupName": "giftCardPaymentGroup"
+        }
+      ]
+    },
+    "selectableGifts": [],
+    "marketingData": null,
+    "postalCode": "05001",
+    "country": "COL",
+    "logisticsInfo": [
+      {
+        "itemIndex": 0,
+        "addressId": null,
+        "selectedSla": null,
+        "selectedDeliveryChannel": null,
+        "quantity": 1,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": [
+          {
+            "id": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+            "deliveryChannel": "pickup-in-point",
+            "name": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+            "deliveryIds": [
+              {
+                "courierId": "1f0949d",
+                "warehouseId": "SALGE",
+                "dockId": "1",
+                "courierName": "RT La Inferior",
+                "quantity": 1,
+                "kitItemDetails": []
+              }
+            ],
+            "shippingEstimate": "1bd",
+            "shippingEstimateDate": "2026-12-02T08:00:00-05:00",
+            "lockTTL": null,
+            "availableDeliveryWindows": [],
+            "deliveryWindow": null,
+            "price": 0,
+            "listPrice": 0,
+            "tax": 0,
+            "pickupStoreInfo": {
+              "isPickupStore": true,
+              "friendlyName": "La Inferior",
+              "address": {
+                "addressType": "pickup",
+                "receiverName": null,
+                "addressId": "322f43fe-a57e-4cd4-b88f-e495a5847777",
+                "isDisposable": true,
+                "postalCode": "05001",
+                "city": "Medellín",
+                "state": "Antioquia",
+                "country": "COL",
+                "street": "[ADDRESS_REDACTED]",
+                "number": "32-12",
+                "neighborhood": "El Poblado",
+                "complement": null,
+                "reference": null,
+                "geoCoordinates": [
+                  -75.5651298,
+                  6.1996837
+                ]
+              },
+              "additionalInfo": "",
+              "dockId": null
+            },
+            "pickupPointId": "eurosuperlainferior_322f43fe-a57e-4cd4-b88f-e495a5847777",
+            "pickupDistance": 3.988228e-05,
+            "polygonName": "Medellin",
+            "transitTime": "0bd"
+          },
+          {
+            "id": "Entrega Normal",
+            "deliveryChannel": "delivery",
+            "name": "Entrega Normal",
+            "deliveryIds": [
+              {
+                "courierId": "1",
+                "warehouseId": "SALGE",
+                "dockId": "1",
+                "courierName": "ED La Inferior",
+                "quantity": 1,
+                "kitItemDetails": []
+              }
+            ],
+            "shippingEstimate": "19h",
+            "shippingEstimateDate": "2026-12-02T12:00:00-05:00",
+            "lockTTL": null,
+            "availableDeliveryWindows": [],
+            "deliveryWindow": null,
+            "price": 1090000,
+            "listPrice": 1090000,
+            "tax": 0,
+            "pickupStoreInfo": {
+              "isPickupStore": false,
+              "friendlyName": null,
+              "address": null,
+              "additionalInfo": null,
+              "dockId": null
+            },
+            "pickupPointId": null,
+            "pickupDistance": null,
+            "polygonName": "Medellin",
+            "transitTime": "4h"
+          }
+        ],
+        "deliveryChannels": [
+          {
+            "id": "delivery"
+          },
+          {
+            "id": "pickup-in-point"
+          }
+        ]
+      },
+      {
+        "itemIndex": 1,
+        "addressId": null,
+        "selectedSla": null,
+        "selectedDeliveryChannel": null,
+        "quantity": 1,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": [],
+        "deliveryChannels": [
+          {
+            "id": "delivery"
+          },
+          {
+            "id": "pickup-in-point"
+          }
+        ]
+      }
+    ],
+    "messages": [
+      {
+        "code": "***REDACTED***",
+        "text": "El ítem ARROZ DONA PEPA  x 3000GR no pudo ser enviado para las coordenadas seleccionadas",
+        "status": "error",
+        "fields": {
+          "ean": "7702231300036",
+          "itemIndex": "1",
+          "skuName": "ARROZ DONA PEPA  x 3000GR"
+        }
+      }
+    ],
+    "purchaseConditions": {
+      "itemPurchaseConditions": [
+        {
+          "id": "21891",
+          "seller": "1",
+          "sellerChain": [
+            "1",
+            "eurosuperlainferior"
+          ],
+          "slas": [
+            {
+              "id": "Entrega Normal",
+              "deliveryChannel": "delivery",
+              "name": "Entrega Normal",
+              "deliveryIds": [
+                {
+                  "courierId": "1",
+                  "warehouseId": "SALGE",
+                  "dockId": "1",
+                  "courierName": "ED La Inferior",
+                  "quantity": 1,
+                  "kitItemDetails": []
+                }
+              ],
+              "shippingEstimate": "19h",
+              "shippingEstimateDate": "2026-12-02T12:00:00-05:00",
+              "lockTTL": null,
+              "availableDeliveryWindows": [],
+              "deliveryWindow": null,
+              "price": 1090000,
+              "listPrice": 1090000,
+              "tax": 0,
+              "pickupStoreInfo": {
+                "isPickupStore": false,
+                "friendlyName": null,
+                "address": null,
+                "additionalInfo": null,
+                "dockId": null
+              },
+              "pickupPointId": null,
+              "pickupDistance": null,
+              "polygonName": "Medellin",
+              "transitTime": "4h"
+            },
+            {
+              "id": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+              "deliveryChannel": "pickup-in-point",
+              "name": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+              "deliveryIds": [
+                {
+                  "courierId": "1f0949d",
+                  "warehouseId": "SALGE",
+                  "dockId": "1",
+                  "courierName": "RT La Inferior",
+                  "quantity": 1,
+                  "kitItemDetails": []
+                }
+              ],
+              "shippingEstimate": "1bd",
+              "shippingEstimateDate": "2026-12-02T08:00:00-05:00",
+              "lockTTL": null,
+              "availableDeliveryWindows": [],
+              "deliveryWindow": null,
+              "price": 0,
+              "listPrice": 0,
+              "tax": 0,
+              "pickupStoreInfo": {
+                "isPickupStore": true,
+                "friendlyName": "La Inferior",
+                "address": {
+                  "addressType": "pickup",
+                  "receiverName": null,
+                  "addressId": "322f43fe-a57e-4cd4-b88f-e495a5847777",
+                  "isDisposable": true,
+                  "postalCode": "05001",
+                  "city": "Medellín",
+                  "state": "Antioquia",
+                  "country": "COL",
+                  "street": "[ADDRESS_REDACTED]",
+                  "number": "32-12",
+                  "neighborhood": "El Poblado",
+                  "complement": null,
+                  "reference": null,
+                  "geoCoordinates": [
+                    -75.5651298,
+                    6.1996837
+                  ]
+                },
+                "additionalInfo": "",
+                "dockId": null
+              },
+              "pickupPointId": "eurosuperlainferior_322f43fe-a57e-4cd4-b88f-e495a5847777",
+              "pickupDistance": 3.988228e-05,
+              "polygonName": "Medellin",
+              "transitTime": "0bd"
+            }
+          ],
+          "price": 359000,
+          "listPrice": 359000
+        },
+        {
+          "id": "19826",
+          "seller": "1",
+          "sellerChain": [
+            "1",
+            "eurosuperlainferior"
+          ],
+          "slas": [],
+          "price": 1725000,
+          "listPrice": 1725000
+        }
+      ]
+    },
+    "pickupPoints": [
+      {
+        "friendlyName": "La Inferior",
+        "address": {
+          "addressType": "pickup",
+          "receiverName": null,
+          "addressId": "322f43fe-a57e-4cd4-b88f-e495a5847777",
+          "isDisposable": true,
+          "postalCode": "05001",
+          "city": "Medellín",
+          "state": "Antioquia",
+          "country": "COL",
+          "street": "[ADDRESS_REDACTED]",
+          "number": "32-12",
+          "neighborhood": "El Poblado",
+          "complement": null,
+          "reference": null,
+          "geoCoordinates": [
+            -75.5651298,
+            6.1996837
+          ]
+        },
+        "additionalInfo": "",
+        "id": "eurosuperlainferior_322f43fe-a57e-4cd4-b88f-e495a5847777",
+        "isActive": null,
+        "businessHours": []
+      }
+    ],
+    "subscriptionData": null,
+    "totals": [
+      {
+        "id": "Items",
+        "name": "Total de los items",
+        "value": 359000
+      }
+    ],
+    "itemMetadata": null,
+    "sellers": [
+      {
+        "id": "1",
+        "name": "Euro supermercados (Inversiones euro)",
+        "logo": null,
+        "minimumOrderValue": 2000000
+      }
+    ],
+    "allowMultipleDeliveries": true,
+    "minimumOrderValue": 2000000
+  }
+}

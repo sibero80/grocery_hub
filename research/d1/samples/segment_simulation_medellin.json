@@ -1,0 +1,159 @@
+{
+  "sellers": [
+    {
+      "id": "d1ats12109cc",
+      "bagSku": "1243",
+      "storeId": "12109",
+      "detail": {
+        "logisticInfo": {
+          "itemIndex": 0,
+          "addressId": null,
+          "selectedSla": null,
+          "selectedDeliveryChannel": null,
+          "quantity": 1,
+          "shipsTo": [
+            "COL"
+          ],
+          "slas": [
+            {
+              "id": "Entrega Programada kit",
+              "deliveryChannel": "delivery",
+              "name": "Entrega Programada kit",
+              "deliveryIds": [
+                {
+                  "courierId": "18b9461",
+                  "warehouseId": "12109",
+                  "dockId": "15f527e",
+                  "courierName": "Entrega Programada kit MedSur",
+                  "quantity": 1,
+                  "kitItemDetails": []
+                }
+              ],
+              "shippingEstimate": "1d",
+              "shippingEstimateDate": null,
+              "lockTTL": null,
+              "availableDeliveryWindows": [],
+              "deliveryWindow": null,
+              "price": 0,
+              "listPrice": 0,
+              "tax": 0,
+              "pickupStoreInfo": {
+                "isPickupStore": false,
+                "friendlyName": null,
+                "address": null,
+                "additionalInfo": null,
+                "dockId": null
+              },
+              "pickupPointId": null,
+              "pickupDistance": null,
+              "polygonName": "Medellin-Sur",
+              "transitTime": "1d"
+            },
+            {
+              "id": "Entrega Programada",
+              "deliveryChannel": "delivery",
+              "name": "Entrega Programada",
+              "deliveryIds": [
+                {
+                  "courierId": "1",
+                  "warehouseId": "12109",
+                  "dockId": "1",
+                  "courierName": "Envío Programado Medellín Sur",
+                  "quantity": 1,
+                  "kitItemDetails": []
+                }
+              ],
+              "shippingEstimate": "1bd",
+              "shippingEstimateDate": null,
+              "lockTTL": null,
+              "availableDeliveryWindows": [],
+              "deliveryWindow": null,
+              "price": 1580000,
+              "listPrice": 1580000,
+              "tax": 0,
+              "pickupStoreInfo": {
+                "isPickupStore": false,
+                "friendlyName": null,
+                "address": null,
+                "additionalInfo": null,
+                "dockId": null
+              },
+              "pickupPointId": null,
+              "pickupDistance": null,
+              "polygonName": "Medellin-Sur",
+              "transitTime": "1bd"
+            }
+          ],
+          "deliveryChannels": [
+            {
+              "id": "delivery"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d1nacional",
+      "bagSku": "1243",
+      "storeId": "12522",
+      "detail": {
+        "logisticInfo": {
+          "itemIndex": 0,
+          "addressId": null,
+          "selectedSla": null,
+          "selectedDeliveryChannel": null,
+          "quantity": 1,
+          "shipsTo": [
+            "COL"
+          ],
+          "slas": [
+            {
+              "id": "Entrega Programada Nacional",
+              "deliveryChannel": "delivery",
+              "name": "Entrega Programada Nacional",
+              "deliveryIds": [
+                {
+                  "courierId": "1d59568",
+                  "warehouseId": "12522",
+                  "dockId": "16d251f",
+                  "courierName": "Entrega Programada Nacional",
+                  "quantity": 1,
+                  "kitItemDetails": []
+                }
+              ],
+              "shippingEstimate": "1d",
+              "shippingEstimateDate": null,
+              "lockTTL": null,
+              "availableDeliveryWindows": [],
+              "deliveryWindow": null,
+              "price": 0,
+              "listPrice": 0,
+              "tax": 0,
+              "pickupStoreInfo": {
+                "isPickupStore": false,
+                "friendlyName": null,
+                "address": null,
+                "additionalInfo": null,
+                "dockId": null
+              },
+              "pickupPointId": null,
+              "pickupDistance": null,
+              "polygonName": "nacional",
+              "transitTime": "1d"
+            }
+          ],
+          "deliveryChannels": [
+            {
+              "id": "delivery"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "shippingMethods": [
+    "programado"
+  ],
+  "availabilityExpress": false,
+  "availabilityProgramado": true
+}

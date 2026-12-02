@@ -1,0 +1,67 @@
+{
+  "endpoint": "POST https://vaquitaexpress.com.co/graphql",
+  "availableStores": [
+    {
+      "store_code": "default",
+      "store_name": "Español",
+      "locale": "es_ES",
+      "base_currency_code": "COP"
+    }
+  ],
+  "country_CO_sample_regions": [
+    {
+      "id": 485,
+      "code": "Amazonas",
+      "name": "Amazonas"
+    },
+    {
+      "id": 486,
+      "code": "Antioquia",
+      "name": "Antioquia"
+    },
+    {
+      "id": 487,
+      "code": "Arauca",
+      "name": "Arauca"
+    },
+    {
+      "id": 488,
+      "code": "Atlántico",
+      "name": "Atlántico"
+    },
+    {
+      "id": 489,
+      "code": "Bogotá",
+      "name": "Bogotá"
+    },
+    {
+      "id": 490,
+      "code": "Bolívar",
+      "name": "Bolívar"
+    },
+    {
+      "id": 491,
+      "code": "Boyacá",
+      "name": "Boyacá"
+    },
+    {
+      "id": 492,
+      "code": "Caldas",
+      "name": "Caldas"
+    },
+    {
+      "id": 493,
+      "code": "Caquetá",
+      "name": "Caquetá"
+    },
+    {
+      "id": 494,
+      "code": "Casanare",
+      "name": "Casanare"
+    }
+  ],
+  "pickupLocations": {
+    "total_count": 0,
+    "items": []
+  }
+}

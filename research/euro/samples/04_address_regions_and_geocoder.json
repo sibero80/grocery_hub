@@ -1,0 +1,56 @@
+{
+  "geocoder": {
+    "endpoint": "POST /_v/address",
+    "request_sample": {
+      "address": "[ADDRESS_REDACTED]",
+      "country": "COL",
+      "state": "Antioquia",
+      "city": "Medellin"
+    },
+    "status": 200,
+    "response": {
+      "geoCoordinates": [
+        6.210935000000001,
+        -75.570967
+      ]
+    },
+    "note": "Returns [lat, lon]; frontend DeliveryModal swaps to [lon, lat] for VTEX Checkout/Sessions."
+  },
+  "regions_postal_only_050021": {
+    "endpoint": "GET /api/checkout/pub/regions?country=COL&postalCode=050021",
+    "status": 200,
+    "response": [
+      {
+        "id": "v2.FDA5A0177BE480803E4D0ADDAEE6A5B7",
+        "sellers": [
+          {
+            "id": "eurosuperciudaddelrio",
+            "name": "eurosuperciudaddelrio",
+            "logo": ""
+          }
+        ]
+      }
+    ]
+  },
+  "regions_dane_05001_with_geo": {
+    "endpoint": "GET /api/checkout/pub/regions?country=COL&postalCode=05001&geoCoordinates=-75.56513;6.199684",
+    "status": 200,
+    "response": [
+      {
+        "id": "v2.AC75261921DBBDC45F9FD59C4C814D8C",
+        "sellers": [
+          {
+            "id": "eurosuperciudaddelrio",
+            "name": "eurosuperciudaddelrio",
+            "logo": ""
+          },
+          {
+            "id": "eurosuperlainferior",
+            "name": "eurosuperlainferior",
+            "logo": ""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,360 @@
+{
+  "endpoint": "POST /api/checkout/pub/orderForms/simulation",
+  "note": "Delivery fee remained flat 1090000 centavos (10,900 COP) across 28,720 to 263,700 COP baskets.",
+  "tiers": {
+    "sim_med_28k": {
+      "request": {
+        "items": [
+          {
+            "id": "21891",
+            "quantity": 8,
+            "seller": "1"
+          }
+        ],
+        "postalCode": "05001",
+        "geoCoordinates": [
+          -75.56513,
+          6.199684
+        ],
+        "country": "COL"
+      },
+      "totals": [
+        {
+          "id": "Items",
+          "name": "Total de los items",
+          "value": 2872000
+        }
+      ],
+      "minimumOrderValue": 2000000,
+      "ratesAndBenefitsData": {
+        "rateAndBenefitsIdentifiers": [],
+        "teaser": [],
+        "campaigns": []
+      },
+      "slas": [
+        {
+          "id": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+          "deliveryChannel": "pickup-in-point",
+          "name": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+          "deliveryIds": [
+            {
+              "courierId": "1f0949d",
+              "warehouseId": "SALGE",
+              "dockId": "1",
+              "courierName": "RT La Inferior",
+              "quantity": 8,
+              "kitItemDetails": []
+            }
+          ],
+          "shippingEstimate": "1bd",
+          "shippingEstimateDate": "2026-12-02T08:00:00-05:00",
+          "lockTTL": null,
+          "availableDeliveryWindows": [],
+          "deliveryWindow": null,
+          "price": 0,
+          "listPrice": 0,
+          "tax": 0,
+          "pickupStoreInfo": {
+            "isPickupStore": true,
+            "friendlyName": "La Inferior",
+            "address": {
+              "addressType": "pickup",
+              "receiverName": null,
+              "addressId": "322f43fe-a57e-4cd4-b88f-e495a5847777",
+              "isDisposable": true,
+              "postalCode": "05001",
+              "city": "Medellín",
+              "state": "Antioquia",
+              "country": "COL",
+              "street": "[ADDRESS_REDACTED]",
+              "number": "32-12",
+              "neighborhood": "El Poblado",
+              "complement": null,
+              "reference": null,
+              "geoCoordinates": [
+                -75.5651298,
+                6.1996837
+              ]
+            },
+            "additionalInfo": "",
+            "dockId": null
+          },
+          "pickupPointId": "eurosuperlainferior_322f43fe-a57e-4cd4-b88f-e495a5847777",
+          "pickupDistance": 3.988228e-05,
+          "polygonName": "Medellin",
+          "transitTime": "0bd"
+        },
+        {
+          "id": "Entrega Normal",
+          "deliveryChannel": "delivery",
+          "name": "Entrega Normal",
+          "deliveryIds": [
+            {
+              "courierId": "1",
+              "warehouseId": "SALGE",
+              "dockId": "1",
+              "courierName": "ED La Inferior",
+              "quantity": 8,
+              "kitItemDetails": []
+            }
+          ],
+          "shippingEstimate": "19h",
+          "shippingEstimateDate": "2026-12-02T12:00:00-05:00",
+          "lockTTL": null,
+          "availableDeliveryWindows": [],
+          "deliveryWindow": null,
+          "price": 1090000,
+          "listPrice": 1090000,
+          "tax": 0,
+          "pickupStoreInfo": {
+            "isPickupStore": false,
+            "friendlyName": null,
+            "address": null,
+            "additionalInfo": null,
+            "dockId": null
+          },
+          "pickupPointId": null,
+          "pickupDistance": null,
+          "polygonName": "Medellin",
+          "transitTime": "4h"
+        }
+      ]
+    },
+    "sim_med_131k": {
+      "request": {
+        "items": [
+          {
+            "id": "9648",
+            "quantity": 15,
+            "seller": "1"
+          }
+        ],
+        "postalCode": "05001",
+        "geoCoordinates": [
+          -75.56513,
+          6.199684
+        ],
+        "country": "COL"
+      },
+      "totals": [
+        {
+          "id": "Items",
+          "name": "Total de los items",
+          "value": 13185000
+        }
+      ],
+      "minimumOrderValue": 2000000,
+      "ratesAndBenefitsData": {
+        "rateAndBenefitsIdentifiers": [],
+        "teaser": [],
+        "campaigns": []
+      },
+      "slas": [
+        {
+          "id": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+          "deliveryChannel": "pickup-in-point",
+          "name": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+          "deliveryIds": [
+            {
+              "courierId": "1f0949d",
+              "warehouseId": "SALGE",
+              "dockId": "1",
+              "courierName": "RT La Inferior",
+              "quantity": 15,
+              "kitItemDetails": []
+            }
+          ],
+          "shippingEstimate": "1bd",
+          "shippingEstimateDate": "2026-12-02T08:00:00-05:00",
+          "lockTTL": null,
+          "availableDeliveryWindows": [],
+          "deliveryWindow": null,
+          "price": 0,
+          "listPrice": 0,
+          "tax": 0,
+          "pickupStoreInfo": {
+            "isPickupStore": true,
+            "friendlyName": "La Inferior",
+            "address": {
+              "addressType": "pickup",
+              "receiverName": null,
+              "addressId": "322f43fe-a57e-4cd4-b88f-e495a5847777",
+              "isDisposable": true,
+              "postalCode": "05001",
+              "city": "Medellín",
+              "state": "Antioquia",
+              "country": "COL",
+              "street": "[ADDRESS_REDACTED]",
+              "number": "32-12",
+              "neighborhood": "El Poblado",
+              "complement": null,
+              "reference": null,
+              "geoCoordinates": [
+                -75.5651298,
+                6.1996837
+              ]
+            },
+            "additionalInfo": "",
+            "dockId": null
+          },
+          "pickupPointId": "eurosuperlainferior_322f43fe-a57e-4cd4-b88f-e495a5847777",
+          "pickupDistance": 3.988228e-05,
+          "polygonName": "Medellin",
+          "transitTime": "0bd"
+        },
+        {
+          "id": "Entrega Normal",
+          "deliveryChannel": "delivery",
+          "name": "Entrega Normal",
+          "deliveryIds": [
+            {
+              "courierId": "1",
+              "warehouseId": "SALGE",
+              "dockId": "1",
+              "courierName": "ED La Inferior",
+              "quantity": 15,
+              "kitItemDetails": []
+            }
+          ],
+          "shippingEstimate": "19h",
+          "shippingEstimateDate": "2026-12-02T12:00:00-05:00",
+          "lockTTL": null,
+          "availableDeliveryWindows": [],
+          "deliveryWindow": null,
+          "price": 1090000,
+          "listPrice": 1090000,
+          "tax": 0,
+          "pickupStoreInfo": {
+            "isPickupStore": false,
+            "friendlyName": null,
+            "address": null,
+            "additionalInfo": null,
+            "dockId": null
+          },
+          "pickupPointId": null,
+          "pickupDistance": null,
+          "polygonName": "Medellin",
+          "transitTime": "4h"
+        }
+      ]
+    },
+    "sim_med_263k": {
+      "request": {
+        "items": [
+          {
+            "id": "9648",
+            "quantity": 30,
+            "seller": "1"
+          }
+        ],
+        "postalCode": "05001",
+        "geoCoordinates": [
+          -75.56513,
+          6.199684
+        ],
+        "country": "COL"
+      },
+      "totals": [
+        {
+          "id": "Items",
+          "name": "Total de los items",
+          "value": 26370000
+        }
+      ],
+      "minimumOrderValue": 2000000,
+      "ratesAndBenefitsData": {
+        "rateAndBenefitsIdentifiers": [],
+        "teaser": [],
+        "campaigns": []
+      },
+      "slas": [
+        {
+          "id": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+          "deliveryChannel": "pickup-in-point",
+          "name": "Recogida en tienda (322f43fe-a57e-4cd4-b88f-e495a5847777)",
+          "deliveryIds": [
+            {
+              "courierId": "1f0949d",
+              "warehouseId": "SALGE",
+              "dockId": "1",
+              "courierName": "RT La Inferior",
+              "quantity": 30,
+              "kitItemDetails": []
+            }
+          ],
+          "shippingEstimate": "1bd",
+          "shippingEstimateDate": "2026-12-02T08:00:00-05:00",
+          "lockTTL": null,
+          "availableDeliveryWindows": [],
+          "deliveryWindow": null,
+          "price": 0,
+          "listPrice": 0,
+          "tax": 0,
+          "pickupStoreInfo": {
+            "isPickupStore": true,
+            "friendlyName": "La Inferior",
+            "address": {
+              "addressType": "pickup",
+              "receiverName": null,
+              "addressId": "322f43fe-a57e-4cd4-b88f-e495a5847777",
+              "isDisposable": true,
+              "postalCode": "05001",
+              "city": "Medellín",
+              "state": "Antioquia",
+              "country": "COL",
+              "street": "[ADDRESS_REDACTED]",
+              "number": "32-12",
+              "neighborhood": "El Poblado",
+              "complement": null,
+              "reference": null,
+              "geoCoordinates": [
+                -75.5651298,
+                6.1996837
+              ]
+            },
+            "additionalInfo": "",
+            "dockId": null
+          },
+          "pickupPointId": "eurosuperlainferior_322f43fe-a57e-4cd4-b88f-e495a5847777",
+          "pickupDistance": 3.988228e-05,
+          "polygonName": "Medellin",
+          "transitTime": "0bd"
+        },
+        {
+          "id": "Entrega Normal",
+          "deliveryChannel": "delivery",
+          "name": "Entrega Normal",
+          "deliveryIds": [
+            {
+              "courierId": "1",
+              "warehouseId": "SALGE",
+              "dockId": "1",
+              "courierName": "ED La Inferior",
+              "quantity": 30,
+              "kitItemDetails": []
+            }
+          ],
+          "shippingEstimate": "19h",
+          "shippingEstimateDate": "2026-12-02T12:00:00-05:00",
+          "lockTTL": null,
+          "availableDeliveryWindows": [],
+          "deliveryWindow": null,
+          "price": 1090000,
+          "listPrice": 1090000,
+          "tax": 0,
+          "pickupStoreInfo": {
+            "isPickupStore": false,
+            "friendlyName": null,
+            "address": null,
+            "additionalInfo": null,
+            "dockId": null
+          },
+          "pickupPointId": null,
+          "pickupDistance": null,
+          "polygonName": "Medellin",
+          "transitTime": "4h"
+        }
+      ]
+    }
+  }
+}

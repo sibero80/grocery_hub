@@ -1,0 +1,17 @@
+{
+  "authenticationToken": "<REDACTED_AUTH_TOKEN>",
+  "oauthProviders": [
+    {
+      "providerName": "Google",
+      "className": "google-plus",
+      "expectedContext": []
+    }
+  ],
+  "showClassicAuthentication": true,
+  "showAccessKeyAuthentication": true,
+  "showPasskeyAuthentication": false,
+  "authCookie": null,
+  "isAuthenticated": false,
+  "selectedProvider": null,
+  "samlProviders": []
+}

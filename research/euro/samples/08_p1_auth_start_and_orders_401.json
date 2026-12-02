@@ -1,0 +1,38 @@
+{
+  "auth_start": {
+    "endpoint": "GET /api/vtexid/pub/authentication/start?scope=eurosuper&locale=es-CO",
+    "status": 200,
+    "response": {
+      "authenticationToken": "[TOKEN_REDACTED]",
+      "oauthProviders": [
+        {
+          "providerName": "Google",
+          "className": "google-plus",
+          "expectedContext": []
+        },
+        {
+          "providerName": "Facebook",
+          "className": "facebook",
+          "expectedContext": []
+        }
+      ],
+      "showClassicAuthentication": true,
+      "showAccessKeyAuthentication": true,
+      "showPasskeyAuthentication": false,
+      "authCookie": null,
+      "isAuthenticated": false,
+      "selectedProvider": null,
+      "samlProviders": []
+    }
+  },
+  "oms_orders_unauthenticated": {
+    "endpoint": "GET /api/oms/user/orders",
+    "status": 401,
+    "response": {
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+      "title": "Unauthorized",
+      "status": 401,
+      "traceId": "00-556077e28a789969c63cd64838596857-74f9afe3fddc325b-00"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "_meta": {
+    "endpoint": "GET /api/userfields/products/<id>",
+    "status": "UNVERIFIED",
+    "note": "Not called directly by shopping_list_with_grocy (which reads product.userfields embedded in /api/objects/products). Live products 4 and 7 currently show userfields: {}. Exact /api/userfields/products/<id> and /api/objects/userfields response shapes require live HTTP verification."
+  },
+  "observed_inline_on_product": {},
+  "expected_grocery_hub_userfields_per_spec_11": [
+    "brand",
+    "variant",
+    "size_text",
+    "preferred_merchants",
+    "allow_substitutes",
+    "watch_price"
+  ]
+}

@@ -1,0 +1,256 @@
+{
+  "get_cities": {
+    "endpoint": "POST https://vaquitaexpress.com.co/rest/V1/domiciles/mine/get-cities",
+    "response": [
+      {
+        "city_id": "1",
+        "default_name": "Municipio de Envigado"
+      },
+      {
+        "city_id": "2",
+        "default_name": "Municipio de Itagüí"
+      },
+      {
+        "city_id": "3",
+        "default_name": "Municipio de la Estrella"
+      },
+      {
+        "city_id": "4",
+        "default_name": "Municipio de Sabaneta"
+      },
+      {
+        "city_id": "5",
+        "default_name": "Sector Belén"
+      },
+      {
+        "city_id": "6",
+        "default_name": "Sector Estadio"
+      },
+      {
+        "city_id": "7",
+        "default_name": "Sector Guayabal"
+      },
+      {
+        "city_id": "8",
+        "default_name": "Sector La América"
+      },
+      {
+        "city_id": "9",
+        "default_name": "Sector Las Palmas"
+      },
+      {
+        "city_id": "10",
+        "default_name": "Sector Laureles"
+      },
+      {
+        "city_id": "11",
+        "default_name": "Sector Poblado"
+      },
+      {
+        "city_id": "12",
+        "default_name": "Sector Robledo"
+      }
+    ]
+  },
+  "get_neighborhoods_city_5_belen": {
+    "endpoint": "POST https://vaquitaexpress.com.co/rest/V1/domiciles/mine/get-neighborhoods",
+    "request": {
+      "cityId": "5"
+    },
+    "response": [
+      {
+        "neighborhood_id": "77",
+        "default_name": "Alameda"
+      },
+      {
+        "neighborhood_id": "78",
+        "default_name": "Aliadas"
+      },
+      {
+        "neighborhood_id": "79",
+        "default_name": "Cerro Nutibara"
+      },
+      {
+        "neighborhood_id": "80",
+        "default_name": "Diego Echavarría"
+      },
+      {
+        "neighborhood_id": "81",
+        "default_name": "El Nogal"
+      },
+      {
+        "neighborhood_id": "82",
+        "default_name": "Fátima"
+      },
+      {
+        "neighborhood_id": "83",
+        "default_name": "Granada"
+      },
+      {
+        "neighborhood_id": "84",
+        "default_name": "La Gloria"
+      },
+      {
+        "neighborhood_id": "85",
+        "default_name": "La Hondanada"
+      },
+      {
+        "neighborhood_id": "86",
+        "default_name": "La Mota"
+      },
+      {
+        "neighborhood_id": "87",
+        "default_name": "La Palma"
+      },
+      {
+        "neighborhood_id": "88",
+        "default_name": "Las Mercedes"
+      },
+      {
+        "neighborhood_id": "89",
+        "default_name": "Las Playas"
+      },
+      {
+        "neighborhood_id": "90",
+        "default_name": "Las Violetas"
+      },
+      {
+        "neighborhood_id": "91",
+        "default_name": "Loma de los Bernal"
+      },
+      {
+        "neighborhood_id": "92",
+        "default_name": "Los Alpes"
+      },
+      {
+        "neighborhood_id": "93",
+        "default_name": "Miravalle"
+      },
+      {
+        "neighborhood_id": "94",
+        "default_name": "Nueva Villa del Aburrá"
+      },
+      {
+        "neighborhood_id": "95",
+        "default_name": "Rodeo Alto"
+      },
+      {
+        "neighborhood_id": "96",
+        "default_name": "Rosales"
+      },
+      {
+        "neighborhood_id": "97",
+        "default_name": "San Bernardo"
+      }
+    ]
+  },
+  "get_neighborhoods_city_11_poblado": {
+    "request": {
+      "cityId": "11"
+    },
+    "response": [
+      {
+        "neighborhood_id": "132",
+        "default_name": "Alejandría"
+      },
+      {
+        "neighborhood_id": "133",
+        "default_name": "Altos del Poblado"
+      },
+      {
+        "neighborhood_id": "134",
+        "default_name": "Astorga"
+      },
+      {
+        "neighborhood_id": "135",
+        "default_name": "Barrio Colombia"
+      },
+      {
+        "neighborhood_id": "136",
+        "default_name": "Castropol"
+      },
+      {
+        "neighborhood_id": "137",
+        "default_name": "El Castillo"
+      },
+      {
+        "neighborhood_id": "138",
+        "default_name": "El Diamante"
+      },
+      {
+        "neighborhood_id": "139",
+        "default_name": "El Poblado"
+      },
+      {
+        "neighborhood_id": "140",
+        "default_name": "El Tesoro"
+      },
+      {
+        "neighborhood_id": "141",
+        "default_name": "La Aguacatala"
+      },
+      {
+        "neighborhood_id": "142",
+        "default_name": "La Florida"
+      },
+      {
+        "neighborhood_id": "143",
+        "default_name": "Lalinde"
+      },
+      {
+        "neighborhood_id": "144",
+        "default_name": "Las Lomas 1 y 2"
+      },
+      {
+        "neighborhood_id": "145",
+        "default_name": "Las Palmas"
+      },
+      {
+        "neighborhood_id": "146",
+        "default_name": "Los Balsos 1"
+      },
+      {
+        "neighborhood_id": "147",
+        "default_name": "Los Balsos 2"
+      },
+      {
+        "neighborhood_id": "148",
+        "default_name": "Manila"
+      },
+      {
+        "neighborhood_id": "149",
+        "default_name": "Patio Bonito"
+      },
+      {
+        "neighborhood_id": "150",
+        "default_name": ""
+      },
+      {
+        "neighborhood_id": "151",
+        "default_name": ""
+      },
+      {
+        "neighborhood_id": "152",
+        "default_name": "San Diego"
+      },
+      {
+        "neighborhood_id": "153",
+        "default_name": "San Lucas"
+      },
+      {
+        "neighborhood_id": "154",
+        "default_name": "Santa Maria de los Angeles"
+      },
+      {
+        "neighborhood_id": "155",
+        "default_name": "Villa Carlota"
+      }
+    ]
+  },
+  "get_neighborhoods_city_999_unknown": {
+    "request": {
+      "cityId": "999"
+    },
+    "response": []
+  }
+}

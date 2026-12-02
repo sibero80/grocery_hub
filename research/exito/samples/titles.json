@@ -1,0 +1,7 @@
+{
+  "merchant": "exito",
+  "status": "BLOCKED_CLOUDFLARE_CHALLENGE",
+  "verified": false,
+  "note": "WP0 halted immediately at specs.md §19 stop condition because www.exito.com returned HTTP 403 Cf-Mitigated: challenge (Cloudflare) on both / and /api/io/_v/api/intelligent-search/product_search/. No product titles were fetched.",
+  "titles": []
+}

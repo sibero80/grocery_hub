@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "endpoint": "GET /api/objects/stock (and UNVERIFIED GET /api/stock)",
+    "status": "PARTIAL_VERIFIED_OBJECTS_STOCK_ONLY",
+    "note": "shopping_list_with_grocy calls /api/objects/stock and reads product_id, amount, open (other columns such as id, best_before_date, purchased_date, price, stock_id are UNVERIFIED). The aggregated /api/stock endpoint was NOT called and its exact response shape on Grocy add-on 0.26.5 is UNVERIFIED."
+  },
+  "sample_objects_stock": [
+    {
+      "product_id": 4,
+      "amount": 0,
+      "open": 0
+    }
+  ]
+}

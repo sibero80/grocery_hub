@@ -1,0 +1,82 @@
+{
+  "ean_7702177024041": {
+    "total": 1,
+    "results": [
+      {
+        "availability": "in stock",
+        "best_price": 5850.0,
+        "brand": "ALQUERIA",
+        "categories": [
+          "Lácteos, Huevos y Refrigerados",
+          "Lácteos, Huevos y Refrigerados > Leches Líquidas"
+        ],
+        "category_merchandising": [
+          "lacteos-huevos-y-refrigerados.html",
+          "lacteos-huevos-y-refrigerados/leches-liquidas.html"
+        ],
+        "creation_date": "2026-08-06T16:13:52Z",
+        "description": "Leche Alqueria 1000Ml Deslactosada Facil",
+        "df_group_leader": false,
+        "df_grouping_id": "product@47086",
+        "df_multiprice": {},
+        "df_popularity": "0.0026",
+        "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@876dcde308d3410fbdb2bfefc5ffea06",
+        "dfscore": 3.641173,
+        "group_id": "47086",
+        "group_leader": false,
+        "gtin": "7702177024041UN",
+        "id": "47086",
+        "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/7/7/7702177024041_1.jpg",
+        "link": "https://vaquitaexpress.com.co/leche-alqueria-1000ml-deslactosada-facil.html",
+        "maximum_quantity": null,
+        "minimum_quantity": null,
+        "price": 5850.0,
+        "short_description": "Leche Alqueria 1000Ml Deslactosada Facil",
+        "title": "Leche Alqueria 1000Ml Deslactosada Facil",
+        "type": "product"
+      }
+    ]
+  },
+  "promo_9002490100490FOU": {
+    "total": 1,
+    "results": [
+      {
+        "availability": "in stock",
+        "best_price": 26160.0,
+        "brand": "REDBULL",
+        "calculated_discount": 20.0,
+        "categories": [
+          "Ofertas Imperdibles",
+          "Licores bebidas y snacks",
+          "Licores bebidas y snacks > Bebidas Energizantes"
+        ],
+        "category_merchandising": [
+          "ofertas-imperdibles.html",
+          "licores-bebidas-y-snacks.html",
+          "licores-bebidas-y-snacks/bebidas-energizantes.html"
+        ],
+        "creation_date": "2023-03-19T19:59:54Z",
+        "description": "Bebida Energizante Red Bull Energy Lata x 250ml x 4 Unidades",
+        "df_group_leader": false,
+        "df_grouping_id": "product@31196",
+        "df_multiprice": {},
+        "df_popularity": "0.0009",
+        "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@6a6a73c9c5eecb746b0ab4c888939818",
+        "dfscore": 6.7829766,
+        "group_id": "31196",
+        "group_leader": false,
+        "gtin": "9002490100490FOU",
+        "id": "31196",
+        "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/9/0/9002490100490_33.jpg",
+        "link": "https://vaquitaexpress.com.co/bebida-energizante-red-bull-energy-lata-x-250ml-x-4-unidades.html",
+        "maximum_quantity": null,
+        "minimum_quantity": null,
+        "price": 32700.0,
+        "sale_price": 26160.0,
+        "short_description": "Bebida Energizante Red Bull Energy Lata x 250ml x 4 Unidades",
+        "title": "Bebida Energizante Red Bull Energy Lata x 250ml x 4 Unidades",
+        "type": "product"
+      }
+    ]
+  }
+}

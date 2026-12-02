@@ -1,0 +1,159 @@
+{
+  "endpoint": "POST https://vaquitaexpress.com.co/graphql",
+  "query_term": "leche deslactosada 1l",
+  "products": {
+    "total_count": 148,
+    "items": [
+      {
+        "id": 47086,
+        "sku": "7702177024041UN",
+        "name": "Leche Alqueria 1000Ml Deslactosada Facil",
+        "stock_status": "IN_STOCK",
+        "only_x_left_in_stock": null,
+        "manufacturer": 113,
+        "peso": 1207,
+        "measurement": 2327,
+        "unidadpum": 12,
+        "pumblobal": "1000",
+        "labeloferta": null,
+        "labelsku": null,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 5850,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 5850,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 0,
+              "percent_off": 0
+            }
+          }
+        }
+      },
+      {
+        "id": 47083,
+        "sku": "7702001045556UN",
+        "name": "Leche Alpina Deslactosada Bolsa x 1100ml",
+        "stock_status": "IN_STOCK",
+        "only_x_left_in_stock": null,
+        "manufacturer": 112,
+        "peso": 1207,
+        "measurement": 2327,
+        "unidadpum": 12,
+        "pumblobal": "1100",
+        "labeloferta": null,
+        "labelsku": null,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 7200,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 7200,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 0,
+              "percent_off": 0
+            }
+          }
+        }
+      },
+      {
+        "id": 47080,
+        "sku": "7702001045310UN",
+        "name": "Leche Alpina Deslactosada Tetra x 1000ml",
+        "stock_status": "IN_STOCK",
+        "only_x_left_in_stock": null,
+        "manufacturer": 112,
+        "peso": 1207,
+        "measurement": 2327,
+        "unidadpum": 12,
+        "pumblobal": "1000",
+        "labeloferta": null,
+        "labelsku": null,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 8200,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 8200,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 0,
+              "percent_off": 0
+            }
+          }
+        }
+      },
+      {
+        "id": 40742,
+        "sku": "7702177024034SIX",
+        "name": "Leche Alqueria 1000Ml Deslactosada Facil Sixpack",
+        "stock_status": "IN_STOCK",
+        "only_x_left_in_stock": null,
+        "manufacturer": 113,
+        "peso": 1207,
+        "measurement": 772,
+        "unidadpum": 12,
+        "pumblobal": "6000",
+        "labeloferta": null,
+        "labelsku": null,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 34750,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 34750,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 0,
+              "percent_off": 0
+            }
+          }
+        }
+      },
+      {
+        "id": 47107,
+        "sku": "7702129004978UN",
+        "name": "Leche Colanta Deslactosada Semidescremada Bolsa x 1000ml",
+        "stock_status": "IN_STOCK",
+        "only_x_left_in_stock": null,
+        "manufacturer": 114,
+        "peso": 1207,
+        "measurement": 2327,
+        "unidadpum": 12,
+        "pumblobal": "1000",
+        "labeloferta": null,
+        "labelsku": null,
+        "price_range": {
+          "minimum_price": {
+            "regular_price": {
+              "value": 5400,
+              "currency": "COP"
+            },
+            "final_price": {
+              "value": 5400,
+              "currency": "COP"
+            },
+            "discount": {
+              "amount_off": 0,
+              "percent_off": 0
+            }
+          }
+        }
+      }
+    ]
+  }
+}

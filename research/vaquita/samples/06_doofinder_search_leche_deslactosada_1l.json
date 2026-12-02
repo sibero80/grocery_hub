@@ -1,0 +1,208 @@
+{
+  "endpoint": "GET https://us1-search.doofinder.com/5/search?hashid=26f4af9018e45d861d07f8a2c49c653d&query=leche%20deslactosada%201l&rpp=10",
+  "total": 151,
+  "results_per_page": 10,
+  "results_sample_5": [
+    {
+      "availability": "in stock",
+      "best_price": 31950.0,
+      "brand": "COLANTA",
+      "categories": [
+        "Lácteos, Huevos y Refrigerados",
+        "Lácteos, Huevos y Refrigerados > Leches Líquidas"
+      ],
+      "category_merchandising": [
+        "lacteos-huevos-y-refrigerados.html",
+        "lacteos-huevos-y-refrigerados/leches-liquidas.html"
+      ],
+      "creation_date": "2023-03-19T20:01:00Z",
+      "description": "Leche Colanta Deslactosada Semidescremada Bolsa x 1000ml x 6 Unidades",
+      "df_auto_boost": "1.9949",
+      "df_group_leader": false,
+      "df_grouping_id": "product@34513",
+      "df_multiprice": {},
+      "df_popularity": "0.0731",
+      "df_purchase_intent": "0.0807",
+      "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@012632d2b06f515409d7accd2fe1d6cb",
+      "dfscore": 26.029764,
+      "group_id": "34513",
+      "group_leader": false,
+      "gtin": "7702129004985SIX",
+      "highlight": {
+        "description": [
+          "<em>Leche</em> Colanta <em>Deslactosada</em> Semidescremada Bolsa x 1000ml x 6 Unidades"
+        ]
+      },
+      "id": "34513",
+      "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/7/7/7702129004985_40.jpg",
+      "link": "https://vaquitaexpress.com.co/leche-colanta-deslactosada-semidescremada-bolsa-x-1000ml-x-6-unidades.html",
+      "maximum_quantity": null,
+      "minimum_quantity": null,
+      "price": 31950.0,
+      "short_description": "Leche Colanta Deslactosada Semidescremada Bolsa x 1000ml x 6 Unidades",
+      "title": "Leche Colanta Deslactosada Semidescremada Bolsa x 1000ml x 6 Unidades",
+      "type": "product"
+    },
+    {
+      "availability": "in stock",
+      "best_price": 34300.0,
+      "brand": "COLANTA",
+      "categories": [
+        "Lácteos, Huevos y Refrigerados",
+        "Lácteos, Huevos y Refrigerados > Leches Líquidas"
+      ],
+      "category_merchandising": [
+        "lacteos-huevos-y-refrigerados.html",
+        "lacteos-huevos-y-refrigerados/leches-liquidas.html"
+      ],
+      "creation_date": "2023-03-19T19:58:49Z",
+      "description": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml x 6 Unidades",
+      "df_auto_boost": "1.9915",
+      "df_group_leader": false,
+      "df_grouping_id": "product@26029",
+      "df_multiprice": {},
+      "df_popularity": "0.0679",
+      "df_purchase_intent": "0.2298",
+      "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@16af635d9bcc11766919e03aebcb8cf8",
+      "dfscore": 25.985401,
+      "group_id": "26029",
+      "group_leader": false,
+      "gtin": "7702129006194SIX",
+      "highlight": {
+        "description": [
+          "<em>Leche</em> Colanta <em>Deslactosada</em> Semidescremada Bolsa x 1100ml x 6 Unidades"
+        ]
+      },
+      "id": "26029",
+      "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/7/7/7702129006194_42.jpg",
+      "link": "https://vaquitaexpress.com.co/leche-colanta-deslactosada-semidescremada-bolsa-x-1100ml-x-6-unidades.html",
+      "maximum_quantity": null,
+      "minimum_quantity": null,
+      "price": 34300.0,
+      "short_description": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml x 6 Unidades",
+      "title": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml x 6 Unidades",
+      "type": "product"
+    },
+    {
+      "availability": "in stock",
+      "best_price": 36200.0,
+      "brand": "ALQUERIA",
+      "categories": [
+        "Lácteos, Huevos y Refrigerados",
+        "Lácteos, Huevos y Refrigerados > Leches Líquidas"
+      ],
+      "category_merchandising": [
+        "lacteos-huevos-y-refrigerados.html",
+        "lacteos-huevos-y-refrigerados/leches-liquidas.html"
+      ],
+      "creation_date": "2023-03-19T20:00:59Z",
+      "description": "Leche Alquería Deslactosada Semidescremada Bolsa x 1100ml x 6 Unidades",
+      "df_auto_boost": "1.8057",
+      "df_group_leader": false,
+      "df_grouping_id": "product@34502",
+      "df_multiprice": {},
+      "df_popularity": "0.0313",
+      "df_purchase_intent": "0.0186",
+      "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@f79d3409dafc8d539d284485090503c1",
+      "dfscore": 23.561052,
+      "group_id": "34502",
+      "group_leader": false,
+      "gtin": "7702177008560SIX",
+      "highlight": {
+        "description": [
+          "<em>Leche</em> Alquería <em>Deslactosada</em> Semidescremada Bolsa x 1100ml x 6 Unidades"
+        ]
+      },
+      "id": "34502",
+      "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/7/7/7702177008560_35.jpg",
+      "link": "https://vaquitaexpress.com.co/leche-alqueria-deslactosada-semidescremada-bolsa-x-1100ml-x-6-unidades.html",
+      "maximum_quantity": null,
+      "minimum_quantity": null,
+      "price": 36200.0,
+      "short_description": "Leche Alquería Deslactosada Semidescremada Bolsa x 1100ml x 6 Unidades",
+      "title": "Leche Alquería Deslactosada Semidescremada Bolsa x 1100ml x 6 Unidades",
+      "type": "product"
+    },
+    {
+      "availability": "in stock",
+      "best_price": 5800.0,
+      "brand": "COLANTA",
+      "categories": [
+        "Lácteos, Huevos y Refrigerados",
+        "Lácteos, Huevos y Refrigerados > Leches Líquidas"
+      ],
+      "category_merchandising": [
+        "lacteos-huevos-y-refrigerados.html",
+        "lacteos-huevos-y-refrigerados/leches-liquidas.html"
+      ],
+      "creation_date": "2026-08-06T16:13:53Z",
+      "description": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml",
+      "df_auto_boost": "1.5633",
+      "df_group_leader": false,
+      "df_grouping_id": "product@47111",
+      "df_multiprice": {},
+      "df_popularity": "0.0235",
+      "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@e0bcbf50b9afa71ee130b94dfe8bcf2e",
+      "dfscore": 22.701077,
+      "group_id": "47111",
+      "group_leader": false,
+      "gtin": "7702129003407UN",
+      "highlight": {
+        "description": [
+          "<em>Leche</em> Colanta <em>Deslactosada</em> Semidescremada Bolsa x 1100ml"
+        ]
+      },
+      "id": "47111",
+      "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/7/7/7702129003407_42.jpg",
+      "link": "https://vaquitaexpress.com.co/leche-colanta-deslactosada-semidescremada-bolsa-x-1100ml.html",
+      "maximum_quantity": null,
+      "minimum_quantity": null,
+      "price": 5800.0,
+      "short_description": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml",
+      "title": "Leche Colanta Deslactosada Semidescremada Bolsa x 1100ml",
+      "type": "product"
+    },
+    {
+      "availability": "in stock",
+      "best_price": 23850.0,
+      "brand": "VAQUITA",
+      "categories": [
+        "Productos Marca Vaquita",
+        "Lácteos, Huevos y Refrigerados",
+        "Lácteos, Huevos y Refrigerados > Leches Líquidas"
+      ],
+      "category_merchandising": [
+        "productos-marca-vaquita.html",
+        "lacteos-huevos-y-refrigerados.html",
+        "lacteos-huevos-y-refrigerados/leches-liquidas.html"
+      ],
+      "creation_date": "2023-03-19T20:01:01Z",
+      "description": "Leche La Vaquita Uht Larga Vida Deslactosada Bolsa x 900ml x 6 Unidades",
+      "df_auto_boost": "1.8411",
+      "df_group_leader": false,
+      "df_grouping_id": "product@34589",
+      "df_multiprice": {},
+      "df_popularity": "0.0383",
+      "df_purchase_intent": "0.0932",
+      "dfid": "26f4af9018e45d861d07f8a2c49c653d@product@9df6283891d965d6c7ffc0f8084b98e1",
+      "dfscore": 21.810415,
+      "group_id": "34589",
+      "group_leader": false,
+      "gtin": "7708700168565SIX",
+      "highlight": {
+        "description": [
+          "<em>Leche</em> La Vaquita Uht Larga Vida <em>Deslactosada</em> Bolsa x 900ml x 6 Unidades"
+        ]
+      },
+      "id": "34589",
+      "image_link": "https://vaquitaexpress.com.co/media/catalog/product/cache/9b3c8f7f24c2ec032595c3c53aa9efdc/7/7/7708700168565_30.jpg",
+      "link": "https://vaquitaexpress.com.co/leche-la-vaquita-uht-larga-vida-deslactosada-bolsa-x-900ml-x-6-unidades.html",
+      "maximum_quantity": null,
+      "minimum_quantity": null,
+      "price": 23850.0,
+      "short_description": "Leche La Vaquita Uht Larga Vida Deslactosada Bolsa x 900ml x 6 Unidades",
+      "title": "Leche La Vaquita Uht Larga Vida Deslactosada Bolsa x 900ml x 6 Unidades",
+      "type": "product"
+    }
+  ]
+}

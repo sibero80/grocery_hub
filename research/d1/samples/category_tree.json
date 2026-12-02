@@ -1,0 +1,1300 @@
+[
+  {
+    "id": 1,
+    "name": "Despensa",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/despensa",
+    "children": [
+      {
+        "id": 16,
+        "name": "Caldos sopas y bases",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/caldos-sopas-y-bases",
+        "children": [],
+        "Title": "Caldos, sopas y bases",
+        "MetaTagDescription": "Caldos, sopas y bases"
+      },
+      {
+        "id": 17,
+        "name": "Condimentos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/condimentos",
+        "children": [],
+        "Title": "Condimentos",
+        "MetaTagDescription": "Condimentos"
+      },
+      {
+        "id": 18,
+        "name": "Enlatados y envasados",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/enlatados-y-envasados",
+        "children": [],
+        "Title": "Enlatados y envasados",
+        "MetaTagDescription": "Enlatados y envasados"
+      },
+      {
+        "id": 19,
+        "name": "Pasta",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/despensa/pasta",
+        "children": [
+          {
+            "id": 118,
+            "name": "Otras",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/pasta/otras",
+            "children": [],
+            "Title": "Otras",
+            "MetaTagDescription": "Otras"
+          },
+          {
+            "id": 119,
+            "name": "Corta",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/pasta/corta",
+            "children": [],
+            "Title": "Corta",
+            "MetaTagDescription": "Corta"
+          },
+          {
+            "id": 120,
+            "name": "Larga",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/pasta/larga",
+            "children": [],
+            "Title": "Larga",
+            "MetaTagDescription": "Larga"
+          }
+        ],
+        "Title": "Pasta",
+        "MetaTagDescription": "Pasta"
+      },
+      {
+        "id": 20,
+        "name": "Granos azucar y panela",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/granos-azucar-y-panela",
+        "children": [],
+        "Title": "Granos azucar y panela",
+        "MetaTagDescription": "Granos azucar y panela"
+      },
+      {
+        "id": 21,
+        "name": "Harinas y pre-mezclas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/harinas-y-pre-mezclas",
+        "children": [],
+        "Title": "Harinas y pre-mezclas",
+        "MetaTagDescription": "Harinas y pre-mezclas"
+      },
+      {
+        "id": 22,
+        "name": "Margarinas y aceites",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/despensa/margarinas-y-aceites",
+        "children": [
+          {
+            "id": 112,
+            "name": "Oliva",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/margarinas-y-aceites/oliva",
+            "children": [],
+            "Title": "Oliva",
+            "MetaTagDescription": "Oliva"
+          },
+          {
+            "id": 113,
+            "name": "Canola",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/margarinas-y-aceites/canola",
+            "children": [],
+            "Title": "Canola",
+            "MetaTagDescription": "Canola"
+          },
+          {
+            "id": 114,
+            "name": "Girasol",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/margarinas-y-aceites/girasol",
+            "children": [],
+            "Title": "Girasol",
+            "MetaTagDescription": "Girasol"
+          },
+          {
+            "id": 115,
+            "name": "Vegetal",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/margarinas-y-aceites/vegetal",
+            "children": [],
+            "Title": "Vegetal",
+            "MetaTagDescription": "Vegetal"
+          },
+          {
+            "id": 116,
+            "name": "Aguacate",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/margarinas-y-aceites/aguacate",
+            "children": [],
+            "Title": "Aguacate",
+            "MetaTagDescription": "Aguacate"
+          },
+          {
+            "id": 117,
+            "name": "Coco",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/margarinas-y-aceites/coco",
+            "children": [],
+            "Title": "Coco",
+            "MetaTagDescription": "Coco"
+          }
+        ],
+        "Title": "Margarinas y aceites",
+        "MetaTagDescription": "Margarinas y aceites"
+      },
+      {
+        "id": 23,
+        "name": "Salsas y aderezos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/salsas-y-aderezos",
+        "children": [],
+        "Title": "Salsas y aderezos",
+        "MetaTagDescription": "Salsas y aderezos"
+      },
+      {
+        "id": 24,
+        "name": "Arepas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/arepas",
+        "children": [],
+        "Title": "Arepas",
+        "MetaTagDescription": "Arepas"
+      },
+      {
+        "id": 25,
+        "name": "Cereales",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/cereales",
+        "children": [],
+        "Title": "Cereales",
+        "MetaTagDescription": "Cereales"
+      },
+      {
+        "id": 26,
+        "name": "Pasabocas y snacks",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/despensa/pasabocas-y-snacks",
+        "children": [
+          {
+            "id": 111,
+            "name": "Snacks",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/pasabocas-y-snacks/snacks",
+            "children": [],
+            "Title": "Snacks",
+            "MetaTagDescription": "Snacks"
+          }
+        ],
+        "Title": "Pasabocas y snacks",
+        "MetaTagDescription": "Pasabocas y snacks"
+      },
+      {
+        "id": 27,
+        "name": "Dulcería",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/dulceria",
+        "children": [],
+        "Title": "Dulcería",
+        "MetaTagDescription": "Dulcería"
+      },
+      {
+        "id": 28,
+        "name": "Saludable y bienestar",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/saludable-y-bienestar",
+        "children": [],
+        "Title": "Saludable y bienestar",
+        "MetaTagDescription": "Saludable y bienestar"
+      },
+      {
+        "id": 29,
+        "name": "Cafés y chocolates",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/despensa/cafes-y-chocolates",
+        "children": [],
+        "Title": "Cafés y chocolates",
+        "MetaTagDescription": "Cafés y chocolates"
+      },
+      {
+        "id": 30,
+        "name": "Comidas listas",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/despensa/comidas-listas",
+        "children": [
+          {
+            "id": 109,
+            "name": "Congelados",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/comidas-listas/congelados",
+            "children": [],
+            "Title": "Congelados",
+            "MetaTagDescription": "Congelados"
+          },
+          {
+            "id": 110,
+            "name": "Comida lista",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/despensa/comidas-listas/comida-lista",
+            "children": [],
+            "Title": "Comida lista",
+            "MetaTagDescription": "Comida lista"
+          }
+        ],
+        "Title": "Comidas listas",
+        "MetaTagDescription": "Comidas listas"
+      }
+    ],
+    "Title": "Despensa",
+    "MetaTagDescription": "Despensa"
+  },
+  {
+    "id": 2,
+    "name": "Lacteos y huevos",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/lacteos-y-huevos",
+    "children": [
+      {
+        "id": 31,
+        "name": "Leches",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/leches",
+        "children": [
+          {
+            "id": 136,
+            "name": "Entera",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/leches/entera",
+            "children": [],
+            "Title": "Entera",
+            "MetaTagDescription": "Entera"
+          },
+          {
+            "id": 137,
+            "name": "Deslactosada",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/leches/deslactosada",
+            "children": [],
+            "Title": "Deslactosada",
+            "MetaTagDescription": "Deslactosada"
+          },
+          {
+            "id": 138,
+            "name": "Polvo",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/leches/polvo",
+            "children": [],
+            "Title": "Polvo",
+            "MetaTagDescription": "Polvo"
+          },
+          {
+            "id": 139,
+            "name": "Especializada",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/leches/especializada",
+            "children": [],
+            "Title": "Especializada",
+            "MetaTagDescription": "Especializada"
+          }
+        ],
+        "Title": "Leches",
+        "MetaTagDescription": "Leches"
+      },
+      {
+        "id": 32,
+        "name": "Mantequillas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/mantequillas",
+        "children": [],
+        "Title": "Mantequillas",
+        "MetaTagDescription": "Mantequillas"
+      },
+      {
+        "id": 33,
+        "name": "Otros derivados",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/otros-derivados",
+        "children": [],
+        "Title": "Otros derivados",
+        "MetaTagDescription": "Otros derivados"
+      },
+      {
+        "id": 34,
+        "name": "Quesos",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/quesos",
+        "children": [
+          {
+            "id": 39,
+            "name": "Queso delikatessen",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/quesos/queso-delikatessen",
+            "children": [],
+            "Title": "Queso delikatessen",
+            "MetaTagDescription": "Queso delikatessen"
+          },
+          {
+            "id": 40,
+            "name": "Queso tajado",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/quesos/queso-tajado",
+            "children": [],
+            "Title": "Queso tajado",
+            "MetaTagDescription": "Queso tajado"
+          },
+          {
+            "id": 41,
+            "name": "Queso en bloque",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/quesos/queso-en-bloque",
+            "children": [],
+            "Title": "Queso en bloque",
+            "MetaTagDescription": "Queso en bloque"
+          },
+          {
+            "id": 42,
+            "name": "Esparcibles",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/lacteos-y-huevos/quesos/esparcibles",
+            "children": [],
+            "Title": "Esparcibles",
+            "MetaTagDescription": "Esparcibles"
+          }
+        ],
+        "Title": "Quesos",
+        "MetaTagDescription": "Quesos"
+      },
+      {
+        "id": 35,
+        "name": "Yogures",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/yogures",
+        "children": [],
+        "Title": "Yogures",
+        "MetaTagDescription": "Yogures"
+      },
+      {
+        "id": 36,
+        "name": "Huevos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/huevos",
+        "children": [],
+        "Title": "Huevos",
+        "MetaTagDescription": "Huevos"
+      },
+      {
+        "id": 37,
+        "name": "Helados y postres",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/helados-y-postres",
+        "children": [],
+        "Title": "Helados y postres",
+        "MetaTagDescription": "Helados y postres"
+      },
+      {
+        "id": 38,
+        "name": "Comidas preparadas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/lacteos-y-huevos/comidas-preparadas",
+        "children": [],
+        "Title": "Comidas preparadas",
+        "MetaTagDescription": "Comidas preparadas"
+      }
+    ],
+    "Title": "Lacteos y huevos",
+    "MetaTagDescription": "Lacteos y huevos"
+  },
+  {
+    "id": 3,
+    "name": "Bebidas",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/bebidas",
+    "children": [
+      {
+        "id": 43,
+        "name": "Infusiones, té",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/bebidas/infusiones-te",
+        "children": [],
+        "Title": "Infusiones, té",
+        "MetaTagDescription": "Infusiones, té"
+      },
+      {
+        "id": 44,
+        "name": "Jugos refrescos y néctares",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/bebidas/jugos-refrescos-y-nectares",
+        "children": [],
+        "Title": "Jugos refrescos y néctares",
+        "MetaTagDescription": "Jugos refrescos y néctares"
+      },
+      {
+        "id": 105,
+        "name": "Aguas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/bebidas/aguas",
+        "children": [],
+        "Title": "Aguas",
+        "MetaTagDescription": "Aguas"
+      },
+      {
+        "id": 106,
+        "name": "Bebidas vegetales",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/bebidas/bebidas-vegetales",
+        "children": [],
+        "Title": "Bebidas vegetales",
+        "MetaTagDescription": "Bebidas vegetales"
+      },
+      {
+        "id": 107,
+        "name": "Gaseosas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/bebidas/gaseosas",
+        "children": [],
+        "Title": "Gaseosas",
+        "MetaTagDescription": "Gaseosas"
+      },
+      {
+        "id": 108,
+        "name": "Isotónica y energizantes",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/bebidas/isotonica-y-energizantes",
+        "children": [],
+        "Title": "Isotónica y energizantes",
+        "MetaTagDescription": "Isotónica y energizantes"
+      }
+    ],
+    "Title": "Bebidas",
+    "MetaTagDescription": "Bebidas"
+  },
+  {
+    "id": 4,
+    "name": "Pollo carne y pescado",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/pollo-carne-y-pescado",
+    "children": [
+      {
+        "id": 45,
+        "name": "Carne de res",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/pollo-carne-y-pescado/carne-de-res",
+        "children": [],
+        "Title": "Carne de res",
+        "MetaTagDescription": "Carne de res"
+      },
+      {
+        "id": 46,
+        "name": "Carne de cerdo",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/pollo-carne-y-pescado/carne-de-cerdo",
+        "children": [],
+        "Title": "Carne de cerdo",
+        "MetaTagDescription": "Carne de cerdo"
+      },
+      {
+        "id": 47,
+        "name": "Pescado y mariscos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/pollo-carne-y-pescado/pescado-y-mariscos",
+        "children": [],
+        "Title": "Pescado y mariscos",
+        "MetaTagDescription": "Pescado y mariscos"
+      },
+      {
+        "id": 48,
+        "name": "Pollo",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/pollo-carne-y-pescado/pollo",
+        "children": [],
+        "Title": "Pollo",
+        "MetaTagDescription": "Pollo"
+      }
+    ],
+    "Title": "Pollo carne y pescado",
+    "MetaTagDescription": "Pollo carne y pescado"
+  },
+  {
+    "id": 5,
+    "name": "Panadería y repostería",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/panaderia-y-reposteria",
+    "children": [
+      {
+        "id": 49,
+        "name": "Panadería",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia",
+        "children": [
+          {
+            "id": 122,
+            "name": "Integral",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia/integral",
+            "children": [],
+            "Title": "Integral",
+            "MetaTagDescription": "Integral"
+          },
+          {
+            "id": 123,
+            "name": "Blanco",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia/blanco",
+            "children": [],
+            "Title": "Blanco",
+            "MetaTagDescription": "Blanco"
+          },
+          {
+            "id": 124,
+            "name": "Brioche",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia/brioche",
+            "children": [],
+            "Title": "Brioche",
+            "MetaTagDescription": "Brioche"
+          },
+          {
+            "id": 125,
+            "name": "Frutal",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia/frutal",
+            "children": [],
+            "Title": "Frutal",
+            "MetaTagDescription": "Frutal"
+          },
+          {
+            "id": 126,
+            "name": "Mantequilla",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia/mantequilla",
+            "children": [],
+            "Title": "Mantequilla",
+            "MetaTagDescription": "Mantequilla"
+          },
+          {
+            "id": 127,
+            "name": "Multigranos",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/panaderia-y-reposteria/panaderia/multigranos",
+            "children": [],
+            "Title": "Multigranos",
+            "MetaTagDescription": "Multigranos"
+          }
+        ],
+        "Title": "Panadería",
+        "MetaTagDescription": "Panadería"
+      },
+      {
+        "id": 50,
+        "name": "Galletería",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/panaderia-y-reposteria/galleteria",
+        "children": [],
+        "Title": "Galletería",
+        "MetaTagDescription": "Galletería"
+      },
+      {
+        "id": 51,
+        "name": "Reposteria",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/panaderia-y-reposteria/reposteria",
+        "children": [],
+        "Title": "Reposteria",
+        "MetaTagDescription": "Reposteria"
+      }
+    ],
+    "Title": "Panadería y repostería",
+    "MetaTagDescription": "Panadería y repostería"
+  },
+  {
+    "id": 6,
+    "name": "Hogar",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/hogar",
+    "children": [
+      {
+        "id": 52,
+        "name": "Aseo y limpieza",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/hogar/aseo-y-limpieza",
+        "children": [
+          {
+            "id": 53,
+            "name": "Otros hogar",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/otros-hogar",
+            "children": [],
+            "Title": "Otros hogar",
+            "MetaTagDescription": "Otros hogar"
+          },
+          {
+            "id": 54,
+            "name": "Accesorios limpieza",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/accesorios-limpieza",
+            "children": [],
+            "Title": "Accesorios limpieza",
+            "MetaTagDescription": "Accesorios limpieza"
+          },
+          {
+            "id": 55,
+            "name": "Cuidado de la ropa",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/cuidado-de-la-ropa",
+            "children": [],
+            "Title": "Cuidado de la ropa",
+            "MetaTagDescription": "Cuidado de la ropa"
+          },
+          {
+            "id": 56,
+            "name": "Cuidado de superficies y cocina",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/cuidado-de-superficies-y-cocina",
+            "children": [],
+            "Title": "Cuidado de superficies y cocina",
+            "MetaTagDescription": "Cuidado de superficies y cocina"
+          },
+          {
+            "id": 57,
+            "name": "Cuidado del aire",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/cuidado-del-aire",
+            "children": [],
+            "Title": "Cuidado del aire",
+            "MetaTagDescription": "Cuidado del aire"
+          },
+          {
+            "id": 58,
+            "name": "Organización aseo y lavandería",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/organizacion-aseo-y-lavanderia",
+            "children": [],
+            "Title": "Organización aseo y lavandería",
+            "MetaTagDescription": "Organización aseo y lavandería"
+          },
+          {
+            "id": 59,
+            "name": "Pilas bombillos y desechables",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/hogar/aseo-y-limpieza/pilas-bombillos-y-desechables",
+            "children": [],
+            "Title": "Pilas bombillos y desechables",
+            "MetaTagDescription": "Pilas bombillos y desechables"
+          }
+        ],
+        "Title": "Aseo y limpieza",
+        "MetaTagDescription": "Aseo y limpieza"
+      },
+      {
+        "id": 60,
+        "name": "Electro y tecnología",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/hogar/electro-y-tecnologia",
+        "children": [],
+        "Title": "Electro y tecnología",
+        "MetaTagDescription": "Electro y tecnología"
+      },
+      {
+        "id": 61,
+        "name": "Decohogar",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/hogar/decohogar",
+        "children": [],
+        "Title": "Decohogar",
+        "MetaTagDescription": "Decohogar"
+      },
+      {
+        "id": 62,
+        "name": "Cocina y mesa",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/hogar/cocina-y-mesa",
+        "children": [],
+        "Title": "Cocina y mesa",
+        "MetaTagDescription": "Cocina y mesa"
+      },
+      {
+        "id": 63,
+        "name": "Deportes y fitness",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/hogar/deportes-y-fitness",
+        "children": [],
+        "Title": "Deportes y fitness",
+        "MetaTagDescription": "Deportes y fitness"
+      },
+      {
+        "id": 64,
+        "name": "Baños",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/hogar/banos",
+        "children": [],
+        "Title": "Baños",
+        "MetaTagDescription": "Baños"
+      },
+      {
+        "id": 65,
+        "name": "Textil - Alcoba",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/hogar/textil---alcoba",
+        "children": [],
+        "Title": "Textil - Alcoba",
+        "MetaTagDescription": "Textil - Alcoba"
+      }
+    ],
+    "Title": "Hogar",
+    "MetaTagDescription": "Hogar"
+  },
+  {
+    "id": 7,
+    "name": "Licor,  vinos y más",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/licor--vinos-y-mas",
+    "children": [
+      {
+        "id": 66,
+        "name": "Vinos",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/licor--vinos-y-mas/vinos",
+        "children": [
+          {
+            "id": 128,
+            "name": "Vino tinto",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/licor--vinos-y-mas/vinos/vino-tinto",
+            "children": [],
+            "Title": "Vino tinto",
+            "MetaTagDescription": "Vino tinto"
+          },
+          {
+            "id": 129,
+            "name": "Vino blanco",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/licor--vinos-y-mas/vinos/vino-blanco",
+            "children": [],
+            "Title": "Vino blanco",
+            "MetaTagDescription": "Vino blanco"
+          }
+        ],
+        "Title": "Vinos",
+        "MetaTagDescription": "Vinos"
+      },
+      {
+        "id": 67,
+        "name": "Licores",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/licor--vinos-y-mas/licores",
+        "children": [],
+        "Title": "Licores",
+        "MetaTagDescription": "Licores"
+      },
+      {
+        "id": 68,
+        "name": "Cervezas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/licor--vinos-y-mas/cervezas",
+        "children": [],
+        "Title": "Cervezas",
+        "MetaTagDescription": "Cervezas"
+      },
+      {
+        "id": 69,
+        "name": "Cigarrillos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/licor--vinos-y-mas/cigarrillos",
+        "children": [],
+        "Title": "Cigarrillos",
+        "MetaTagDescription": "Cigarrillos"
+      }
+    ],
+    "Title": "Licor, vinos y más",
+    "MetaTagDescription": "Licor, vinos y más"
+  },
+  {
+    "id": 8,
+    "name": "Carnes Frías y delikatessen",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/carnes-frias-y-delikatessen",
+    "children": [
+      {
+        "id": 70,
+        "name": "Jamones",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/carnes-frias-y-delikatessen/jamones",
+        "children": [],
+        "Title": "Jamones",
+        "MetaTagDescription": "Jamones"
+      },
+      {
+        "id": 71,
+        "name": "Salchichas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/carnes-frias-y-delikatessen/salchichas",
+        "children": [],
+        "Title": "Salchichas",
+        "MetaTagDescription": "Salchichas"
+      },
+      {
+        "id": 72,
+        "name": "Chorizos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/carnes-frias-y-delikatessen/chorizos",
+        "children": [],
+        "Title": "Chorizos",
+        "MetaTagDescription": "Chorizos"
+      },
+      {
+        "id": 73,
+        "name": "Otros embutidos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/carnes-frias-y-delikatessen/otros-embutidos",
+        "children": [],
+        "Title": "Otros embutidos",
+        "MetaTagDescription": "Otros embutidos"
+      }
+    ],
+    "Title": "Carnes Frías y delikatessen",
+    "MetaTagDescription": "Carnes Frías y delikatessen"
+  },
+  {
+    "id": 9,
+    "name": "Frutas y verduras",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/frutas-y-verduras",
+    "children": [
+      {
+        "id": 74,
+        "name": "Frutas",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/frutas-y-verduras/frutas",
+        "children": [
+          {
+            "id": 130,
+            "name": "Fresco",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/frutas-y-verduras/frutas/fresco",
+            "children": [],
+            "Title": "Fresco",
+            "MetaTagDescription": "Fresco"
+          },
+          {
+            "id": 133,
+            "name": "Congelado",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/frutas-y-verduras/frutas/congelado",
+            "children": [],
+            "Title": "Congelado",
+            "MetaTagDescription": "Congelado"
+          }
+        ],
+        "Title": "Frutas",
+        "MetaTagDescription": "Frutas"
+      },
+      {
+        "id": 75,
+        "name": "Verduras",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/frutas-y-verduras/verduras",
+        "children": [
+          {
+            "id": 132,
+            "name": "Fresco",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/frutas-y-verduras/verduras/fresco",
+            "children": [],
+            "Title": "Fresco",
+            "MetaTagDescription": "Fresco"
+          },
+          {
+            "id": 135,
+            "name": "Congelado",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/frutas-y-verduras/verduras/congelado",
+            "children": [],
+            "Title": "Congelado",
+            "MetaTagDescription": "Congelado"
+          }
+        ],
+        "Title": "Verduras",
+        "MetaTagDescription": "Verduras"
+      },
+      {
+        "id": 76,
+        "name": "Hortalizas",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/frutas-y-verduras/hortalizas",
+        "children": [
+          {
+            "id": 131,
+            "name": "Fresco",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/frutas-y-verduras/hortalizas/fresco",
+            "children": [],
+            "Title": "Fresco",
+            "MetaTagDescription": "Fresco"
+          },
+          {
+            "id": 134,
+            "name": "Congelado",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/frutas-y-verduras/hortalizas/congelado",
+            "children": [],
+            "Title": "Congelado",
+            "MetaTagDescription": "Congelado"
+          }
+        ],
+        "Title": "Hortalizas",
+        "MetaTagDescription": "Hortalizas"
+      }
+    ],
+    "Title": "Frutas y verduras",
+    "MetaTagDescription": "Frutas y verduras"
+  },
+  {
+    "id": 10,
+    "name": "Infantil",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/infantil",
+    "children": [
+      {
+        "id": 77,
+        "name": "Alimentación",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/infantil/alimentacion",
+        "children": [],
+        "Title": "Alimentación",
+        "MetaTagDescription": "Alimentación"
+      },
+      {
+        "id": 78,
+        "name": "Cuidado del bebé",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/infantil/cuidado-del-bebe",
+        "children": [],
+        "Title": "Cuidado del bebé",
+        "MetaTagDescription": "Cuidado del bebé"
+      },
+      {
+        "id": 79,
+        "name": "Pañales",
+        "hasChildren": true,
+        "url": "https://www.d1.com.co/infantil/panales",
+        "children": [
+          {
+            "id": 121,
+            "name": "Etapa 3",
+            "hasChildren": false,
+            "url": "https://www.d1.com.co/infantil/panales/etapa-3",
+            "children": [],
+            "Title": "Etapa 3",
+            "MetaTagDescription": "Etapa 3"
+          }
+        ],
+        "Title": "Pañales",
+        "MetaTagDescription": "Pañales"
+      },
+      {
+        "id": 80,
+        "name": "Juguetería",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/infantil/jugueteria",
+        "children": [],
+        "Title": "Juguetería",
+        "MetaTagDescription": "Juguetería"
+      },
+      {
+        "id": 81,
+        "name": "Escolar",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/infantil/escolar",
+        "children": [],
+        "Title": "Escolar",
+        "MetaTagDescription": "Escolar"
+      }
+    ],
+    "Title": "Infantil",
+    "MetaTagDescription": "Infantil"
+  },
+  {
+    "id": 11,
+    "name": "Mascotas",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/mascotas",
+    "children": [
+      {
+        "id": 82,
+        "name": "Alimentación gatos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/mascotas/alimentacion-gatos",
+        "children": [],
+        "Title": "Alimentación gatos",
+        "MetaTagDescription": "Alimentación gatos"
+      },
+      {
+        "id": 83,
+        "name": "Alimentación perros",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/mascotas/alimentacion-perros",
+        "children": [],
+        "Title": "Alimentación perros",
+        "MetaTagDescription": "Alimentación perros"
+      },
+      {
+        "id": 84,
+        "name": "Aseo de mascota",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/mascotas/aseo-de-mascota",
+        "children": [],
+        "Title": "Aseo de mascota",
+        "MetaTagDescription": "Aseo de mascota"
+      },
+      {
+        "id": 85,
+        "name": "Accesorios mascotas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/mascotas/accesorios-mascotas",
+        "children": [],
+        "Title": "Accesorios mascotas",
+        "MetaTagDescription": "Accesorios mascotas"
+      }
+    ],
+    "Title": "Mascotas",
+    "MetaTagDescription": "Mascotas"
+  },
+  {
+    "id": 12,
+    "name": "Cuidado personal y belleza",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/cuidado-personal-y-belleza",
+    "children": [
+      {
+        "id": 86,
+        "name": "Cuidado facial",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cuidado-facial",
+        "children": [],
+        "Title": "Cuidado facial",
+        "MetaTagDescription": "Cuidado facial"
+      },
+      {
+        "id": 87,
+        "name": "Cosmética y maquillaje",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cosmetica-y-maquillaje",
+        "children": [],
+        "Title": "Cosmética y maquillaje",
+        "MetaTagDescription": "Cosmética y maquillaje"
+      },
+      {
+        "id": 88,
+        "name": "Afeitado",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/afeitado",
+        "children": [],
+        "Title": "Afeitado",
+        "MetaTagDescription": "Afeitado"
+      },
+      {
+        "id": 89,
+        "name": "Cuidado capilar",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cuidado-capilar",
+        "children": [],
+        "Title": "Cuidado capilar",
+        "MetaTagDescription": "Cuidado capilar"
+      },
+      {
+        "id": 90,
+        "name": "Cuidado corporal",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cuidado-corporal",
+        "children": [],
+        "Title": "Cuidado corporal",
+        "MetaTagDescription": "Cuidado corporal"
+      },
+      {
+        "id": 91,
+        "name": "Cuidado oral",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cuidado-oral",
+        "children": [],
+        "Title": "Cuidado oral",
+        "MetaTagDescription": "Cuidado oral"
+      },
+      {
+        "id": 92,
+        "name": "Cuidado solar",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cuidado-solar",
+        "children": [],
+        "Title": "Cuidado solar",
+        "MetaTagDescription": "Cuidado solar"
+      },
+      {
+        "id": 93,
+        "name": "Desodorantes",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/desodorantes",
+        "children": [],
+        "Title": "Desodorantes",
+        "MetaTagDescription": "Desodorantes"
+      },
+      {
+        "id": 94,
+        "name": "Fragancias",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/fragancias",
+        "children": [],
+        "Title": "Fragancias",
+        "MetaTagDescription": "Fragancias"
+      },
+      {
+        "id": 95,
+        "name": "Jabonería",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/jaboneria",
+        "children": [],
+        "Title": "Jabonería",
+        "MetaTagDescription": "Jabonería"
+      },
+      {
+        "id": 96,
+        "name": "Papel higiénico y pañuelos",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/papel-higienico-y-panuelos",
+        "children": [],
+        "Title": "Papel higiénico y pañuelos",
+        "MetaTagDescription": "Papel higiénico y pañuelos"
+      },
+      {
+        "id": 97,
+        "name": "Protección femenina",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/proteccion-femenina",
+        "children": [],
+        "Title": "Protección femenina",
+        "MetaTagDescription": "Protección femenina"
+      },
+      {
+        "id": 98,
+        "name": "Cuidado personal",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/cuidado-personal",
+        "children": [],
+        "Title": "Cuidado personal",
+        "MetaTagDescription": "Cuidado personal"
+      },
+      {
+        "id": 99,
+        "name": "Botiquín OTC",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/cuidado-personal-y-belleza/botiquin-otc",
+        "children": [],
+        "Title": "Botiquín OTC",
+        "MetaTagDescription": "Botiquín OTC"
+      }
+    ],
+    "Title": "Cuidado personal y belleza",
+    "MetaTagDescription": "Cuidado personal y belleza"
+  },
+  {
+    "id": 13,
+    "name": "Moda",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/moda",
+    "children": [
+      {
+        "id": 100,
+        "name": "Moda",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/moda/moda",
+        "children": [],
+        "Title": "Moda",
+        "MetaTagDescription": "Moda"
+      }
+    ],
+    "Title": "Moda",
+    "MetaTagDescription": "Moda"
+  },
+  {
+    "id": 14,
+    "name": "Extraordinario de Temporada",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/extraordinario-de-temporada",
+    "children": [
+      {
+        "id": 101,
+        "name": "Navidad",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/extraordinario-de-temporada/navidad",
+        "children": [],
+        "Title": "Navidad",
+        "MetaTagDescription": "Navidad"
+      },
+      {
+        "id": 102,
+        "name": "Halloween",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/extraordinario-de-temporada/halloween",
+        "children": [],
+        "Title": "Halloween",
+        "MetaTagDescription": "Halloween"
+      },
+      {
+        "id": 103,
+        "name": "San valentín",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/extraordinario-de-temporada/san-valentin",
+        "children": [],
+        "Title": "San valentín",
+        "MetaTagDescription": "San valentín"
+      }
+    ],
+    "Title": "Extraordinario de Temporada",
+    "MetaTagDescription": "Extraordinario de Temporada"
+  },
+  {
+    "id": 15,
+    "name": "Campaña",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/campana",
+    "children": [
+      {
+        "id": 104,
+        "name": "Campañas",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/campana/campanas",
+        "children": [],
+        "Title": "Campañas",
+        "MetaTagDescription": "Campañas"
+      }
+    ],
+    "Title": "Campaña",
+    "MetaTagDescription": "Campaña"
+  },
+  {
+    "id": 140,
+    "name": "Donaciones",
+    "hasChildren": true,
+    "url": "https://www.d1.com.co/donaciones",
+    "children": [
+      {
+        "id": 141,
+        "name": "Kits",
+        "hasChildren": false,
+        "url": "https://www.d1.com.co/donaciones/kits",
+        "children": [],
+        "Title": "Kits",
+        "MetaTagDescription": "Kits, donaciones, combos"
+      }
+    ],
+    "Title": "Donaciones",
+    "MetaTagDescription": "kit, donación, ayuda, D1, terremoto"
+  }
+]

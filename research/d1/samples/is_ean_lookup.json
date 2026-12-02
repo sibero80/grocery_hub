@@ -1,0 +1,1157 @@
+{
+  "products": [
+    {
+      "cacheId": "sp-677",
+      "productId": "677",
+      "description": "<h2>Nombre del producto: Leche Deslactosada Descremada UHT 900 mL - Latti</h2><br>\n    <p><strong>Descripción del producto:</strong></p>\n    <p>La Leche Deslactosada Descremada UHT de Latti se presenta en un envase Tetra Pak de 900 mL, ideal para el consumo cotidiano y perfecta para consumir en cualquier momento de el día.</p><br>\n\n    <p><strong>Características del Producto:</strong></p>\n    <ul>\n        <li><strong>Tamaño:</strong> 20 cm x 7 cm</li>\n        <li><strong>Peso:</strong> 900 mL</li>\n        <li><strong>Modo de fabricación:</strong> Industrial</li>\n<li><strong>Origen:</strong> Nacional</li>\n    </ul>\n\n    <p><strong>Registro Sanitario Invima:</strong></p><br>\n    <p>RSIAE02M50194, RSA-0024613-2023, RSA-0009914-2020, RSA-0012213-2021</p><br>\n    \n    <p><strong>Alergenos:</strong></p><br>\n    <p>Contiene proteína láctea. Puede contener trazas de almendra y gluten de la avena.</p><br>\n\n    <p><strong>Componentes:</strong></p>\n    <ul>\n        <li>Leche descremada higienizada</li>\n        <li>Estabilizante (fosfatos)</li>\n        <li>Enzima (lactasa)</li>\n    </ul>\n\n    <p><strong>¡Queremos que tengas la mejor experiencia! Si tienes dudas sobre este producto o su contenido, te invitamos a consultar nuestros Términos y condiciones para conocer más sobre devoluciones y nuestras políticas de reembolsos.</strong></p>",
+      "productName": "Leche Deslactosada Descremada Tetrapak 900 Ml",
+      "productReference": "12001742",
+      "linkText": "leche-deslacto-descrema-tetrapak-900ml-12001742",
+      "brand": "LATTI",
+      "brandId": 2000193,
+      "link": "/leche-deslacto-descrema-tetrapak-900ml-12001742/p",
+      "categories": [
+        "/Lacteos y huevos/Leches/Deslactosada/",
+        "/Lacteos y huevos/Leches/",
+        "/Lacteos y huevos/"
+      ],
+      "categoryId": "137",
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 3950,
+          "lowPrice": 3950
+        },
+        "listPrice": {
+          "highPrice": 3950,
+          "lowPrice": 3950
+        }
+      },
+      "specificationGroups": [
+        {
+          "originalName": "Pedido",
+          "name": "Pedido",
+          "specifications": [
+            {
+              "originalName": "Máximo por Orden",
+              "name": "Máximo por Orden",
+              "values": [
+                "2"
+              ]
+            }
+          ]
+        },
+        {
+          "originalName": "Especificaciones",
+          "name": "Especificaciones",
+          "specifications": [
+            {
+              "originalName": "Invima",
+              "name": "Invima",
+              "values": [
+                "RSA-0009914-2020"
+              ]
+            }
+          ]
+        },
+        {
+          "originalName": "PUM",
+          "name": "PUM",
+          "specifications": [
+            {
+              "originalName": "Unidad De Medida",
+              "name": "Unidad De Medida",
+              "values": [
+                "Ml"
+              ]
+            },
+            {
+              "originalName": "Valor de Medida",
+              "name": "Valor de Medida",
+              "values": [
+                "900"
+              ]
+            }
+          ]
+        },
+        {
+          "originalName": "Componentes",
+          "name": "Componentes",
+          "specifications": [
+            {
+              "originalName": "Componentes",
+              "name": "Componentes",
+              "values": [
+                "Leche descremada higienizada, estabilizante (fosfatos), enzima (lactasa)"
+              ]
+            }
+          ]
+        },
+        {
+          "originalName": "Etiquetas",
+          "name": "Etiquetas",
+          "specifications": [
+            {
+              "originalName": "Extraordinario",
+              "name": "Extraordinario",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en Azúcares",
+              "name": "Exceso en Azúcares",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Contiene Edulcorantes",
+              "name": "Contiene Edulcorantes",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en sodio",
+              "name": "Exceso en sodio",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en grasas trans",
+              "name": "Exceso en grasas trans",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en grasas saturadas",
+              "name": "Exceso en grasas saturadas",
+              "values": [
+                "No"
+              ]
+            }
+          ]
+        },
+        {
+          "originalName": "allSpecifications",
+          "name": "allSpecifications",
+          "specifications": [
+            {
+              "originalName": "Extraordinario",
+              "name": "Extraordinario",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en Azúcares",
+              "name": "Exceso en Azúcares",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Contiene Edulcorantes",
+              "name": "Contiene Edulcorantes",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en sodio",
+              "name": "Exceso en sodio",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en grasas trans",
+              "name": "Exceso en grasas trans",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Exceso en grasas saturadas",
+              "name": "Exceso en grasas saturadas",
+              "values": [
+                "No"
+              ]
+            },
+            {
+              "originalName": "Unidad De Medida",
+              "name": "Unidad De Medida",
+              "values": [
+                "Ml"
+              ]
+            },
+            {
+              "originalName": "Valor de Medida",
+              "name": "Valor de Medida",
+              "values": [
+                "900"
+              ]
+            },
+            {
+              "originalName": "Invima",
+              "name": "Invima",
+              "values": [
+                "RSA-0009914-2020"
+              ]
+            },
+            {
+              "originalName": "Máximo por Orden",
+              "name": "Máximo por Orden",
+              "values": [
+                "2"
+              ]
+            },
+            {
+              "originalName": "Componentes",
+              "name": "Componentes",
+              "values": [
+                "Leche descremada higienizada, estabilizante (fosfatos), enzima (lactasa)"
+              ]
+            },
+            {
+              "originalName": "sellerId",
+              "name": "sellerId",
+              "values": [
+                "1"
+              ]
+            }
+          ]
+        }
+      ],
+      "skuSpecifications": [],
+      "productClusters": [
+        {
+          "id": "148",
+          "name": "Mas vendidos"
+        },
+        {
+          "id": "153",
+          "name": "indexar-tienda"
+        },
+        {
+          "id": "160",
+          "name": "toda la tienda"
+        }
+      ],
+      "clusterHighlights": [],
+      "properties": [
+        {
+          "name": "Extraordinario",
+          "originalName": "Extraordinario",
+          "values": [
+            "No"
+          ]
+        },
+        {
+          "name": "Exceso en Azúcares",
+          "originalName": "Exceso en Azúcares",
+          "values": [
+            "No"
+          ]
+        },
+        {
+          "name": "Contiene Edulcorantes",
+          "originalName": "Contiene Edulcorantes",
+          "values": [
+            "No"
+          ]
+        },
+        {
+          "name": "Exceso en sodio",
+          "originalName": "Exceso en sodio",
+          "values": [
+            "No"
+          ]
+        },
+        {
+          "name": "Exceso en grasas trans",
+          "originalName": "Exceso en grasas trans",
+          "values": [
+            "No"
+          ]
+        },
+        {
+          "name": "Exceso en grasas saturadas",
+          "originalName": "Exceso en grasas saturadas",
+          "values": [
+            "No"
+          ]
+        },
+        {
+          "name": "Unidad De Medida",
+          "originalName": "Unidad De Medida",
+          "values": [
+            "Ml"
+          ]
+        },
+        {
+          "name": "Valor de Medida",
+          "originalName": "Valor de Medida",
+          "values": [
+            "900"
+          ]
+        },
+        {
+          "name": "Invima",
+          "originalName": "Invima",
+          "values": [
+            "RSA-0009914-2020"
+          ]
+        },
+        {
+          "name": "Máximo por Orden",
+          "originalName": "Máximo por Orden",
+          "values": [
+            "2"
+          ]
+        },
+        {
+          "name": "Componentes",
+          "originalName": "Componentes",
+          "values": [
+            "Leche descremada higienizada, estabilizante (fosfatos), enzima (lactasa)"
+          ]
+        },
+        {
+          "name": "sellerId",
+          "originalName": "sellerId",
+          "values": [
+            "1"
+          ]
+        }
+      ],
+      "items": [
+        {
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Tiendas D1",
+              "addToCartLink": "",
+              "sellerDefault": true,
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [],
+                "Installments": [
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 1975,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 1317,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 988,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 790,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 659,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 565,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 494,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 439,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 395,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 360,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 330,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 304,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 13,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 283,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 14,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 264,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 15,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 247,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 16,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 233,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 17,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 220,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 18,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 208,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 19,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 198,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 20,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 189,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 21,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 180,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 22,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 172,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 23,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 165,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 24,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 158,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 25,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 152,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 26,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 147,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 27,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 142,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 28,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 137,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 29,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 132,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 30,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 128,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 31,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 124,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 32,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 120,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 33,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 117,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 34,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 113,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 35,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 110,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 36,
+                    "PaymentSystemName": "Visa",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Visa"
+                  },
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 1975,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 2,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 1317,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 3,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 988,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 4,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 790,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 5,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 659,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 6,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 565,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 7,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 494,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 8,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 439,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 9,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 395,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 10,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 360,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 11,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 330,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 12,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 304,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 13,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 283,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 14,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 264,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 15,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 247,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 16,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 233,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 17,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 220,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 18,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 208,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 19,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 198,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 20,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 189,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 21,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 180,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 22,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 172,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 23,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 165,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 24,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 158,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 25,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 152,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 26,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 147,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 27,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 142,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 28,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 137,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 29,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 132,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 30,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 128,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 31,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 124,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 32,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 120,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 33,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 117,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 34,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 113,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 35,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 110,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 36,
+                    "PaymentSystemName": "Mastercard",
+                    "PaymentSystemGroupName": "creditCardPaymentGroup",
+                    "Name": "Mastercard"
+                  },
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Visa Electron",
+                    "PaymentSystemGroupName": "debitCardPaymentGroup",
+                    "Name": "Visa Electron à vista"
+                  },
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Promissory",
+                    "PaymentSystemGroupName": "promissoryPaymentGroup",
+                    "Name": "Promissory à vista"
+                  },
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Cash",
+                    "PaymentSystemGroupName": "cashPaymentGroup",
+                    "Name": "Cash à vista"
+                  },
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "Mastercard Debit",
+                    "PaymentSystemGroupName": "debitCardPaymentGroup",
+                    "Name": "Mastercard Debit à vista"
+                  },
+                  {
+                    "Value": 3950,
+                    "InterestRate": 0,
+                    "TotalValuePlusInterestRate": 3950,
+                    "NumberOfInstallments": 1,
+                    "PaymentSystemName": "PSE",
+                    "PaymentSystemGroupName": "PSEPaymentGroup",
+                    "Name": "PSE à vista"
+                  }
+                ],
+                "Price": 3950,
+                "ListPrice": 3950,
+                "spotPrice": 3950,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 3950,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:45:39Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ],
+          "images": [
+            {
+              "imageId": "207640",
+              "cacheId": "207640",
+              "imageTag": "",
+              "imageLabel": "",
+              "imageText": "",
+              "imageUrl": "https://d1tiendas.vtexassets.com/arquivos/ids/207640/leche-descremada-0-grasa-latti-900ml-12001742-01.png?v=639295050166100000"
+            },
+            {
+              "imageId": "207641",
+              "cacheId": "207641",
+              "imageTag": "",
+              "imageLabel": "",
+              "imageText": "",
+              "imageUrl": "https://d1tiendas.vtexassets.com/arquivos/ids/207641/leche-descremada-0-grasa-latti-900ml-12001742-02.png?v=639295050166430000"
+            },
+            {
+              "imageId": "207642",
+              "cacheId": "207642",
+              "imageTag": "",
+              "imageLabel": "",
+              "imageText": "",
+              "imageUrl": "https://d1tiendas.vtexassets.com/arquivos/ids/207642/leche-descremada-0-grasa-latti-900ml-12001742-03.png?v=639295050166430000"
+            },
+            {
+              "imageId": "207643",
+              "cacheId": "207643",
+              "imageTag": "",
+              "imageLabel": "",
+              "imageText": "",
+              "imageUrl": "https://d1tiendas.vtexassets.com/arquivos/ids/207643/leche-descremada-0-grasa-latti-900ml-12001742-04.png?v=639295050166430000"
+            }
+          ],
+          "itemId": "677",
+          "name": "Leche Deslacto Descrema Tetrapak 900 Ml",
+          "nameComplete": "Leche Deslactosada Descremada Tetrapak 900 Ml Leche Deslacto Descrema Tetrapak 900 Ml",
+          "complementName": "",
+          "referenceId": [
+            {
+              "Key": "RefId",
+              "Value": "12001742"
+            }
+          ],
+          "measurementUnit": "un",
+          "unitMultiplier": 1,
+          "variations": [],
+          "ean": "7703032107572",
+          "modalType": "",
+          "videos": [],
+          "attachments": [],
+          "isKit": false,
+          "attributes": []
+        }
+      ],
+      "categoriesIds": [
+        "/2/31/137/",
+        "/2/31/",
+        "/2/"
+      ],
+      "releaseDate": 1778803200000,
+      "metaTagDescription": "",
+      "origin": "intelligent-search",
+      "productTitle": ""
+    }
+  ],
+  "recordsFiltered": 1,
+  "correction": {
+    "misspelled": true
+  },
+  "fuzzy": "0",
+  "operator": "and",
+  "translated": false,
+  "pagination": {
+    "count": 1,
+    "current": {
+      "index": 1,
+      "proxyUrl": "search/trade-policy/1?an=d1tiendas&query=7703032107572&locale=es-CO&operator=and&fuzzy=0&page=1"
+    },
+    "before": [],
+    "after": [],
+    "perPage": 24,
+    "next": {
+      "index": 0
+    },
+    "previous": {
+      "index": 0
+    },
+    "first": {
+      "index": 0
+    },
+    "last": {
+      "index": 0
+    }
+  },
+  "options": {
+    "sorts": [],
+    "counts": [],
+    "deliveryPromisesEnabled": false,
+    "dpStatus": "not_requested"
+  },
+  "searchId": "5f9b6634c4c7425580a207a0647ea094"
+}

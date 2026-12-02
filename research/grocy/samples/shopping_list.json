@@ -1,0 +1,18 @@
+{
+  "_meta": {
+    "endpoint": "GET /api/objects/shopping_list",
+    "status": "PARTIAL_VERIFIED_VIA_HA_INTEGRATION",
+    "note": "Scrubbed sample reconstructed from shopping_list_with_grocy parser and HA todo entity state. Additional Grocy columns (e.g. qu_id, userfields) are UNVERIFIED."
+  },
+  "sample": [
+    {
+      "id": 4,
+      "product_id": 4,
+      "shopping_list_id": 1,
+      "amount": 1,
+      "note": null,
+      "done": 0,
+      "row_created_timestamp": "2026-08-27 15:23:15"
+    }
+  ]
+}

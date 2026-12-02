@@ -1,0 +1,367 @@
+{
+  "endpoint": "GET /api/io/_v/api/intelligent-search/product_search/?query=arroz&count=30&locale=es-CO&regionId=v2.AC75261921DBBDC45F9FD59C4C814D8C",
+  "status": 200,
+  "recordsFiltered": 122,
+  "products": [
+    {
+      "productId": "11471",
+      "productName": "ARROZ DONA PEPA  x 3000GR",
+      "productReference": "79080",
+      "brand": "Doña pepa",
+      "brandId": 523,
+      "linkText": "arroz-dona-pepa--x-3000gr-940",
+      "link": "/arroz-dona-pepa--x-3000gr-940/p",
+      "categories": [
+        "/Mercado/Abarrotes/Granos/",
+        "/Mercado/Abarrotes/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 16850,
+          "lowPrice": 16850
+        },
+        "listPrice": {
+          "highPrice": 16850,
+          "lowPrice": 16850
+        }
+      },
+      "items": [
+        {
+          "itemId": "19826",
+          "name": "ARROZ DONA PEPA  x 3000GR",
+          "nameComplete": "ARROZ DONA PEPA  x 3000GR",
+          "ean": "7702231300036",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "79080"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 0,
+                "discountHighlights": [],
+                "Price": 0,
+                "ListPrice": 0,
+                "spotPrice": 0,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 0,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": null,
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "26343",
+      "productName": "ARROZ SONORA SUPER PREMIUM X 2500 GR",
+      "productReference": "22651",
+      "brand": "Arroz sonora",
+      "brandId": 109,
+      "linkText": "arroz-sonora-super-premium-x-2500-gr-006",
+      "link": "/arroz-sonora-super-premium-x-2500-gr-006/p",
+      "categories": [
+        "/Mercado/Abarrotes/Granos/",
+        "/Mercado/Abarrotes/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 23550,
+          "lowPrice": 23550
+        },
+        "listPrice": {
+          "highPrice": 23550,
+          "lowPrice": 23550
+        }
+      },
+      "items": [
+        {
+          "itemId": "26002",
+          "name": "ARROZ SONORA SUPER PREMIUM X 2500 GR",
+          "nameComplete": "ARROZ SONORA SUPER PREMIUM X 2500 GR",
+          "ean": "7700798215848",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "22651"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [
+                  {
+                    "name": "separata navidad # 2 del 28 de nov al 8 de dic 2027 20%",
+                    "additionalInfo": []
+                  }
+                ],
+                "Price": 18840,
+                "ListPrice": 23550,
+                "spotPrice": 18840,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 23550,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:49:51Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "1116",
+      "productName": "ARROZ ROA  x 5LB",
+      "productReference": "12497",
+      "brand": "Roa",
+      "brandId": 1471,
+      "linkText": "arroz-roa--x-5lb-642",
+      "link": "/arroz-roa--x-5lb-642/p",
+      "categories": [
+        "/Mercado/Abarrotes/Granos/",
+        "/Mercado/Abarrotes/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 11490,
+          "lowPrice": 11490
+        },
+        "listPrice": {
+          "highPrice": 11490,
+          "lowPrice": 11490
+        }
+      },
+      "items": [
+        {
+          "itemId": "9678",
+          "name": "ARROZ ROA  x 5LB",
+          "nameComplete": "ARROZ ROA  x 5LB",
+          "ean": "7702552000271",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "12497"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [
+                  {
+                    "name": "separata navidad # 2 del 28 de nov al 8 de dic 2027 20%",
+                    "additionalInfo": []
+                  }
+                ],
+                "Price": 9320,
+                "ListPrice": 11650,
+                "spotPrice": 9320,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 11650,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:49:51Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "9839",
+      "productName": "ARROZ ROA DIEZ  x  2500GR",
+      "productReference": "74445",
+      "brand": "Roa",
+      "brandId": 1471,
+      "linkText": "arroz-roa-diez--x--2500gr-eb5",
+      "link": "/arroz-roa-diez--x--2500gr-eb5/p",
+      "categories": [
+        "/Mercado/Abarrotes/Granos/",
+        "/Mercado/Abarrotes/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 12990,
+          "lowPrice": 12990
+        },
+        "listPrice": {
+          "highPrice": 12990,
+          "lowPrice": 12990
+        }
+      },
+      "items": [
+        {
+          "itemId": "18212",
+          "name": "ARROZ ROA DIEZ  x  2500GR",
+          "nameComplete": "ARROZ ROA DIEZ  x  2500GR",
+          "ean": "7702552200022",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "74445"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [
+                  {
+                    "name": "separata navidad # 2 del 28 de nov al 8 de dic 2027 20%",
+                    "additionalInfo": []
+                  }
+                ],
+                "Price": 10392,
+                "ListPrice": 12990,
+                "spotPrice": 10392,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 12990,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:49:51Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productId": "11470",
+      "productName": "ARROZ DONA PEPA  x 1000GR",
+      "productReference": "79079",
+      "brand": "Doña pepa",
+      "brandId": 523,
+      "linkText": "arroz-dona-pepa--x-1000gr-73c",
+      "link": "/arroz-dona-pepa--x-1000gr-73c/p",
+      "categories": [
+        "/Mercado/Abarrotes/Granos/",
+        "/Mercado/Abarrotes/",
+        "/Mercado/"
+      ],
+      "priceRange": {
+        "sellingPrice": {
+          "highPrice": 5690,
+          "lowPrice": 5690
+        },
+        "listPrice": {
+          "highPrice": 5690,
+          "lowPrice": 5690
+        }
+      },
+      "items": [
+        {
+          "itemId": "19825",
+          "name": "ARROZ DONA PEPA  x 1000GR",
+          "nameComplete": "ARROZ DONA PEPA  x 1000GR",
+          "ean": "7702231300029",
+          "referenceId": [
+            {
+              "Key": "***REDACTED***",
+              "Value": "79079"
+            }
+          ],
+          "measurementUnit": "und",
+          "unitMultiplier": 1,
+          "sellers": [
+            {
+              "sellerId": "1",
+              "sellerName": "Euro supermercados (Inversiones euro)",
+              "sellerDefault": true,
+              "addToCartLink": "",
+              "commertialOffer": {
+                "DeliverySlaSamplesPerRegion": {},
+                "DeliverySlaSamples": [],
+                "AvailableQuantity": 10000,
+                "discountHighlights": [
+                  {
+                    "name": "separata navidad # 2 del 28 de nov al 8 de dic 2027 20%",
+                    "additionalInfo": []
+                  }
+                ],
+                "Price": 4552,
+                "ListPrice": 5690,
+                "spotPrice": 4552,
+                "taxPercentage": 0,
+                "PriceWithoutDiscount": 5690,
+                "Tax": 0,
+                "GiftSkuIds": [],
+                "BuyTogether": [],
+                "ItemMetadataAttachment": [],
+                "RewardValue": 0,
+                "PriceValidUntil": "2027-12-01T22:49:51Z",
+                "GetInfoErrorMessage": null,
+                "CacheVersionUsedToCallCheckout": "",
+                "teasers": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

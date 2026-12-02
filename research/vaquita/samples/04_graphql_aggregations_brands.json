@@ -1,0 +1,551 @@
+{
+  "products": {
+    "total_count": 148,
+    "aggregations": [
+      {
+        "attribute_code": "price",
+        "label": "Price",
+        "options": [
+          {
+            "label": "0-10000",
+            "value": "0_10000",
+            "count": 73
+          },
+          {
+            "label": "10000-20000",
+            "value": "10000_20000",
+            "count": 37
+          },
+          {
+            "label": "20000-30000",
+            "value": "20000_30000",
+            "count": 19
+          },
+          {
+            "label": "30000-40000",
+            "value": "30000_40000",
+            "count": 15
+          },
+          {
+            "label": "40000-50000",
+            "value": "40000_50000",
+            "count": 3
+          },
+          {
+            "label": "60000-70000",
+            "value": "60000_70000",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "attribute_code": "category_id",
+        "label": "Category",
+        "options": [
+          {
+            "label": "Despensa",
+            "value": "2369",
+            "count": 68
+          },
+          {
+            "label": "Lácteos, Huevos y Refrigerados",
+            "value": "2489",
+            "count": 61
+          },
+          {
+            "label": "Leches Líquidas",
+            "value": "2511",
+            "count": 56
+          },
+          {
+            "label": "Repostería",
+            "value": "2397",
+            "count": 21
+          },
+          {
+            "label": "Café",
+            "value": "2443",
+            "count": 15
+          },
+          {
+            "label": "Licores bebidas y snacks",
+            "value": "2491",
+            "count": 15
+          },
+          {
+            "label": "Dulcería y Confitería",
+            "value": "2500",
+            "count": 15
+          },
+          {
+            "label": "Leches en Polvo",
+            "value": "2472",
+            "count": 11
+          },
+          {
+            "label": "Dulcería y Confitería",
+            "value": "2530",
+            "count": 6
+          },
+          {
+            "label": "Ofertas Imperdibles",
+            "value": "12",
+            "count": 5
+          },
+          {
+            "label": "Productos Marca Vaquita",
+            "value": "2245",
+            "count": 4
+          },
+          {
+            "label": "Panadería",
+            "value": "2386",
+            "count": 4
+          },
+          {
+            "label": "Galletas",
+            "value": "2426",
+            "count": 4
+          },
+          {
+            "label": "Harinas",
+            "value": "2414",
+            "count": 3
+          },
+          {
+            "label": "Pastas",
+            "value": "2456",
+            "count": 3
+          },
+          {
+            "label": "Cuidado Personal",
+            "value": "2377",
+            "count": 2
+          },
+          {
+            "label": "Mascotas",
+            "value": "2389",
+            "count": 2
+          },
+          {
+            "label": "Alimento para Perros",
+            "value": "2404",
+            "count": 2
+          },
+          {
+            "label": "Jabones Corporales",
+            "value": "2468",
+            "count": 2
+          },
+          {
+            "label": "Bebidas Lácteas",
+            "value": "2501",
+            "count": 2
+          },
+          {
+            "label": "Postres y Gelatinas",
+            "value": "2502",
+            "count": 2
+          },
+          {
+            "label": "Postres y Gelatinas",
+            "value": "2464",
+            "count": 1
+          },
+          {
+            "label": "Quesos, Quesitos y Cuajadas",
+            "value": "2507",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "attribute_code": "manufacturer",
+        "label": "Manufacturer",
+        "options": [
+          {
+            "label": "VAQUITA",
+            "value": "6",
+            "count": 4
+          },
+          {
+            "label": "COLOMBINA",
+            "value": "28",
+            "count": 3
+          },
+          {
+            "label": "DOVE",
+            "value": "40",
+            "count": 1
+          },
+          {
+            "label": "MONTEFRIO",
+            "value": "67",
+            "count": 2
+          },
+          {
+            "label": "alpina",
+            "value": "112",
+            "count": 18
+          },
+          {
+            "label": "ALQUERIA",
+            "value": "113",
+            "count": 15
+          },
+          {
+            "label": "COLANTA",
+            "value": "114",
+            "count": 24
+          },
+          {
+            "label": "KONFYT",
+            "value": "115",
+            "count": 1
+          },
+          {
+            "label": "FINESSE",
+            "value": "136",
+            "count": 1
+          },
+          {
+            "label": "ZARZAL",
+            "value": "159",
+            "count": 2
+          },
+          {
+            "label": "NESTLE",
+            "value": "166",
+            "count": 1
+          },
+          {
+            "label": "BIMBO",
+            "value": "168",
+            "count": 2
+          },
+          {
+            "label": "PRODUPAN",
+            "value": "170",
+            "count": 1
+          },
+          {
+            "label": "EL CARIBE",
+            "value": "181",
+            "count": 2
+          },
+          {
+            "label": "MAIZENA",
+            "value": "207",
+            "count": 2
+          },
+          {
+            "label": "BASTIYA",
+            "value": "217",
+            "count": 3
+          },
+          {
+            "label": "COLCAFE",
+            "value": "219",
+            "count": 12
+          },
+          {
+            "label": "COPELIA",
+            "value": "234",
+            "count": 1
+          },
+          {
+            "label": "CORONA",
+            "value": "268",
+            "count": 1
+          },
+          {
+            "label": "MOMENTS",
+            "value": "288",
+            "count": 4
+          },
+          {
+            "label": "GOL",
+            "value": "294",
+            "count": 1
+          },
+          {
+            "label": "JET",
+            "value": "295",
+            "count": 5
+          },
+          {
+            "label": "KLIM",
+            "value": "320",
+            "count": 2
+          },
+          {
+            "label": "ARCO IRIS",
+            "value": "326",
+            "count": 1
+          },
+          {
+            "label": "PALMOLIVE",
+            "value": "334",
+            "count": 1
+          },
+          {
+            "label": "GALAN",
+            "value": "341",
+            "count": 1
+          },
+          {
+            "label": "DOGOURMET",
+            "value": "361",
+            "count": 2
+          },
+          {
+            "label": "LA LECHERA",
+            "value": "423",
+            "count": 6
+          },
+          {
+            "label": "GELHADA",
+            "value": "426",
+            "count": 1
+          },
+          {
+            "label": "BRIDGE",
+            "value": "440",
+            "count": 1
+          },
+          {
+            "label": "ALPIN",
+            "value": "543",
+            "count": 9
+          },
+          {
+            "label": "TUBITO",
+            "value": "546",
+            "count": 1
+          },
+          {
+            "label": "SVELTY",
+            "value": "549",
+            "count": 1
+          },
+          {
+            "label": "AUNT JEMIMA",
+            "value": "596",
+            "count": 2
+          },
+          {
+            "label": "DORIA",
+            "value": "640",
+            "count": 3
+          },
+          {
+            "label": "PONKY",
+            "value": "650",
+            "count": 1
+          },
+          {
+            "label": "DE LA ABUELA",
+            "value": "908",
+            "count": 1
+          },
+          {
+            "label": "EL RODEO",
+            "value": "1221",
+            "count": 1
+          },
+          {
+            "label": "RICATO",
+            "value": "1635",
+            "count": 1
+          },
+          {
+            "label": "SALTIN NOEL",
+            "value": "1781",
+            "count": 2
+          },
+          {
+            "label": "MILKA",
+            "value": "1904",
+            "count": 1
+          },
+          {
+            "label": "Frescolanta",
+            "value": "2315",
+            "count": 4
+          }
+        ]
+      },
+      {
+        "attribute_code": "proveedor",
+        "label": "Proveedor",
+        "options": [
+          {
+            "label": "ORGANIZACION CARDENAS SAS",
+            "value": "1252",
+            "count": 1
+          },
+          {
+            "label": "ALPINA PRODUCTOS ALIMENTICIOS SA",
+            "value": "1310",
+            "count": 1
+          },
+          {
+            "label": "NESTLE DE COLOMBIA SA",
+            "value": "1371",
+            "count": 11
+          },
+          {
+            "label": "EL ZARZAL SA",
+            "value": "1386",
+            "count": 2
+          },
+          {
+            "label": "COOPERATIVA COLANTA",
+            "value": "1941",
+            "count": 20
+          },
+          {
+            "label": "Comercial Nutresa Sas",
+            "value": "2148",
+            "count": 28
+          },
+          {
+            "label": "Sucesores de Jose Jesus Restrepo y Cia S",
+            "value": "2151",
+            "count": 1
+          },
+          {
+            "label": "Distribuidora Colombina Limitada",
+            "value": "2154",
+            "count": 9
+          },
+          {
+            "label": "Bimbo de Colombia Sa",
+            "value": "2161",
+            "count": 2
+          },
+          {
+            "label": "Unilever Andina Colombia Ltda",
+            "value": "2162",
+            "count": 3
+          },
+          {
+            "label": "Alpina Productos Alimenticios Sas Bic",
+            "value": "2180",
+            "count": 27
+          },
+          {
+            "label": "Alimentos Polar Colombia Sas",
+            "value": "2183",
+            "count": 4
+          },
+          {
+            "label": "Productos Naturales de la Sabana Sas",
+            "value": "2201",
+            "count": 15
+          },
+          {
+            "label": "Productos Alimenticios Konfyt Sas",
+            "value": "2202",
+            "count": 1
+          },
+          {
+            "label": "Lacteos el Galan Sa",
+            "value": "2210",
+            "count": 1
+          },
+          {
+            "label": "Panificadora Produpan Sas",
+            "value": "2216",
+            "count": 1
+          },
+          {
+            "label": "Productos el Caribe Sa",
+            "value": "2221",
+            "count": 2
+          },
+          {
+            "label": "Ci Super Sas",
+            "value": "2228",
+            "count": 1
+          },
+          {
+            "label": "Mondelez Colombia Sas",
+            "value": "2230",
+            "count": 1
+          },
+          {
+            "label": "Compania Nacional de Levaduras Sa",
+            "value": "2235",
+            "count": 1
+          },
+          {
+            "label": "Colgate Palmolive Compania",
+            "value": "2243",
+            "count": 1
+          },
+          {
+            "label": "Productos Alimenticios Arco Iris Sas",
+            "value": "2253",
+            "count": 1
+          },
+          {
+            "label": "Inversiones Ipv Sas",
+            "value": "2254",
+            "count": 3
+          },
+          {
+            "label": "Lacteos Betania Sa",
+            "value": "2276",
+            "count": 4
+          },
+          {
+            "label": "Distrileche Sas",
+            "value": "2278",
+            "count": 7
+          }
+        ]
+      }
+    ],
+    "items": [
+      {
+        "id": 47086,
+        "sku": "7702177024041UN",
+        "name": "Leche Alqueria 1000Ml Deslactosada Facil",
+        "stock_status": "IN_STOCK",
+        "manufacturer": 113
+      },
+      {
+        "id": 47083,
+        "sku": "7702001045556UN",
+        "name": "Leche Alpina Deslactosada Bolsa x 1100ml",
+        "stock_status": "IN_STOCK",
+        "manufacturer": 112
+      },
+      {
+        "id": 47080,
+        "sku": "7702001045310UN",
+        "name": "Leche Alpina Deslactosada Tetra x 1000ml",
+        "stock_status": "IN_STOCK",
+        "manufacturer": 112
+      },
+      {
+        "id": 40742,
+        "sku": "7702177024034SIX",
+        "name": "Leche Alqueria 1000Ml Deslactosada Facil Sixpack",
+        "stock_status": "IN_STOCK",
+        "manufacturer": 113
+      },
+      {
+        "id": 47107,
+        "sku": "7702129004978UN",
+        "name": "Leche Colanta Deslactosada Semidescremada Bolsa x 1000ml",
+        "stock_status": "IN_STOCK",
+        "manufacturer": 114
+      }
+    ]
+  },
+  "out_of_stock": {
+    "total_count": 0
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "_meta": {
+    "endpoint": "GET /api/objects/product_barcodes",
+    "status": "UNVERIFIED",
+    "note": "Not called by shopping_list_with_grocy and direct HTTP curl was unavailable in the read-only OpenCode profile. Must be verified against live Grocy API before finalizing WP-G1/WP3 barcode contract tests."
+  },
+  "sample_expected_unverified": []
+}

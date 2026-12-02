@@ -1,0 +1,21 @@
+{
+  "_meta": {
+    "endpoint": "GET /api/objects/quantity_units",
+    "status": "PARTIAL_VERIFIED_VIA_HA_INTEGRATION",
+    "note": "Observed id and name fields consumed by shopping_list_with_grocy. Additional Grocy fields (name_plural, description, active, plural_forms, row_created_timestamp, userfields) are UNVERIFIED. Also note /api/objects/quantity_unit_conversions returns {product_id, from_qu_id, to_qu_id, factor}."
+  },
+  "sample": [
+    {
+      "id": 8,
+      "name": "Caja"
+    },
+    {
+      "id": 10,
+      "name": "Unidad"
+    },
+    {
+      "id": 11,
+      "name": "Gramo"
+    }
+  ]
+}

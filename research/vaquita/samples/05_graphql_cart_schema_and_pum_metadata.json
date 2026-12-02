@@ -1,0 +1,155 @@
+{
+  "cart_fields": [
+    "applied_coupons",
+    "available_payment_methods",
+    "billing_address",
+    "email",
+    "gift_message",
+    "id",
+    "is_virtual",
+    "items",
+    "prices",
+    "selected_payment_method",
+    "shipping_addresses",
+    "total_quantity"
+  ],
+  "shipping_cart_address_fields": [
+    "available_shipping_methods",
+    "cart_items_v2",
+    "city",
+    "company",
+    "country",
+    "customer_notes",
+    "firstname",
+    "lastname",
+    "pickup_location_code",
+    "postcode",
+    "region",
+    "selected_shipping_method",
+    "street",
+    "telephone"
+  ],
+  "available_shipping_method_fields": [
+    "amount",
+    "available",
+    "carrier_code",
+    "carrier_title",
+    "error_message",
+    "method_code",
+    "method_title",
+    "price_excl_tax",
+    "price_incl_tax"
+  ],
+  "available_payment_method_fields": [
+    "code",
+    "title"
+  ],
+  "customer_orders_fields": [
+    "items",
+    "page_info",
+    "total_count"
+  ],
+  "pum_and_measurement_metadata": [
+    {
+      "attribute_code": "unidadpum",
+      "attribute_type": "Int",
+      "attribute_options": [
+        {
+          "value": "5",
+          "label": "Gramo"
+        },
+        {
+          "value": "12",
+          "label": "Mililitro"
+        },
+        {
+          "value": "10",
+          "label": "Unidad"
+        },
+        {
+          "value": "2328",
+          "label": "Metro"
+        }
+      ]
+    },
+    {
+      "attribute_code": "measurement",
+      "attribute_type": "Int",
+      "attribute_options": [
+        {
+          "value": "785",
+          "label": "ARR"
+        },
+        {
+          "value": "1081",
+          "label": "BUL"
+        },
+        {
+          "value": "775",
+          "label": "CAJ"
+        },
+        {
+          "value": "793",
+          "label": "CAR"
+        },
+        {
+          "value": "948",
+          "label": "DEC"
+        },
+        {
+          "value": "774",
+          "label": "DIS"
+        },
+        {
+          "value": "849",
+          "label": "DUO"
+        },
+        {
+          "value": "771",
+          "label": "FOU"
+        },
+        {
+          "value": "3",
+          "label": "KG"
+        },
+        {
+          "value": "773",
+          "label": "OFE"
+        },
+        {
+          "value": "780",
+          "label": "PAC"
+        },
+        {
+          "value": "1053",
+          "label": "PEN"
+        },
+        {
+          "value": "1789",
+          "label": "PRO"
+        },
+        {
+          "value": "772",
+          "label": "SIX"
+        },
+        {
+          "value": "782",
+          "label": "TRI"
+        },
+        {
+          "value": "4",
+          "label": "UND"
+        },
+        {
+          "value": "2327",
+          "label": "UN"
+        },
+        {
+          "value": "2335",
+          "label": "G"
+        }
+      ]
+    }
+  ],
+  "manufacturer_count": 1534
+}
