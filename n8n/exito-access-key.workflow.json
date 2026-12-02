@@ -1,0 +1,307 @@
+{
+  "name": "Grocery Hub - Éxito email access key",
+  "id": "<WORKFLOW_ID>",
+  "active": true,
+  "webhook_url": "http://n8n.local:5678/webhook/grocery-hub-exito-access-key",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "grocery-hub-exito-access-key",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b18358bf-80a0-4e18-aba9-d2c692db8ebb",
+      "name": "Integration asks for code",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "<WEBHOOK_ID>",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<HEADER_AUTH_CREDENTIAL_ID>",
+          "name": "Grocery Hub webhook token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = ($input.first().json || {}).body || {};\nconst requestId = String(body.request_id || '').trim();\nif (!requestId) {\n  throw new Error('request_id is required (the integration sends it for correlation)');\n}\nconst nowMs = Date.now();\nconst sinceMs = body.since ? Date.parse(body.since) : nowMs - 120000;\nif (!Number.isFinite(sinceMs)) {\n  throw new Error('since must be an ISO-8601 timestamp');\n}\nconst timeoutS = Math.min(Math.max(Number(body.timeout_s) || 60, 5), 120);\nconst label = String(body.label || 'EXITO').replace(/[^A-Za-z0-9_-]/g, '') || 'EXITO';\n// Gmail's own `after:` operator filters on receipt time, so stale labels never match.\nconst afterS = Math.max(0, Math.floor((sinceMs - 5000) / 1000));\nreturn [{\n  json: {\n    request_id: requestId,\n    merchant: String(body.merchant || 'exito'),\n    login: String(body.login || ''),\n    since_ms: sinceMs,\n    deadline_ms: nowMs + timeoutS * 1000,\n    timeout_s: timeoutS,\n    q: `label:${label} from:(exito OR vtex) after:${afterS}`,\n  },\n}];"
+      },
+      "id": "a3dd39e2-20a7-4547-a30d-20f6bd251859",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 5,
+        "simple": false,
+        "filters": {
+          "q": "={{ $json.q }}"
+        },
+        "options": {}
+      },
+      "id": "f467edbe-4c5a-45e1-b611-20277a89e077",
+      "name": "Gmail: EXITO label",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        460,
+        300
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "<GMAIL_CREDENTIAL_ID>",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const meta = $('Prepare request').first().json;\nconst otpContext = /(?:c[oó]digo|clave|acceso|verificaci[oó]n|access[\\s_-]*key|token)\\D{0,40}(\\d{6})(?!\\d)/i;\nconst otpKeyword = /(?:c[oó]digo|clave|acceso|verificaci[oó]n|access[\\s_-]*key|token)/i;\nconst hex6 = /(?<!\\d)(\\d{6})(?!\\d)/;\nconst strip = (s) => String(s || '')\n  .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ');\nlet best = null;\n\nfor (const item of $input.all()) {\n  const mail = item.json || {};\n  if (!mail.id) continue;\n  // Gmail node output: `date` is ISO-8601, `html`/`subject`/`from` are decoded.\n  const ts = Date.parse(mail.date || '');\n  if (Number.isFinite(ts) && ts < meta.since_ms - 5000) continue;\n  const subject = mail.subject || '';\n  const fromRaw = mail.from;\n  const from = typeof fromRaw === 'string'\n    ? fromRaw\n    : (fromRaw && fromRaw.value && fromRaw.value[0] && fromRaw.value[0].address) || '';\n  const bodyText = [\n    subject,\n    mail.snippet || '',\n    mail.text || '',\n    strip(mail.html || ''),\n  ].join('\\n');\n  const anchored = bodyText.match(otpContext);\n  const match = anchored || (otpKeyword.test(bodyText) ? bodyText.match(hex6) : null);\n  if (!match) continue;\n  const candidate = {\n    code: match[1],\n    message_id: mail.id,\n    subject: String(subject).slice(0, 200),\n    from: String(from).slice(0, 200),\n    received_ms: Number.isFinite(ts) ? ts : meta.since_ms,\n  };\n  if (!best || candidate.received_ms > best.received_ms) best = candidate;\n}\n\nconst remaining = meta.deadline_ms - Date.now();\nreturn [{\n  json: {\n    request_id: meta.request_id,\n    merchant: meta.merchant,\n    found: best !== null,\n    code: best ? best.code : null,\n    message_id: best ? best.message_id : null,\n    subject: best ? best.subject : null,\n    from: best ? best.from : null,\n    remaining_ms: remaining,\n    timeout_s: meta.timeout_s,\n  },\n}];"
+      },
+      "id": "3703d39e-1cd1-40ac-acf5-2b02a4fd5073",
+      "name": "Extract access key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "95aae7a4-b14c-4464-b6a5-7819a5500595",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9951c17c-6544-46f3-942e-8e187b9c64a0",
+      "name": "Code found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'ok', request_id: $json.request_id, code: $json.code, source: { message_id: $json.message_id, subject: $json.subject, from: $json.from } } }}",
+        "options": {}
+      },
+      "id": "d4d2b891-0aba-4251-af2c-0f69722c58fd",
+      "name": "Hand key to integration",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3ae0e283-b3da-45a9-8c06-56bfcb29a214",
+              "leftValue": "={{ $json.remaining_ms }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30296ee4-75a6-4d78-bad4-3374dd733adc",
+      "name": "Still waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1180,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 6,
+        "unit": "seconds"
+      },
+      "id": "9416b4a0-b790-4f24-9b0b-977b5fa45c63",
+      "name": "Wait 6s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        560
+      ],
+      "webhookId": "<WAIT_WEBHOOK_ID>"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'timeout', request_id: $json.request_id, merchant: $json.merchant, waited_s: $json.timeout_s, hint: 'no EXITO-labelled email with a code arrived in time' } }}",
+        "options": {}
+      },
+      "id": "1f813f89-ff46-4f1d-ba6d-69508ced3c40",
+      "name": "Report timeout",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Integration asks for code": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Gmail: EXITO label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: EXITO label": {
+      "main": [
+        [
+          {
+            "node": "Extract access key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract access key": {
+      "main": [
+        [
+          {
+            "node": "Code found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code found?": {
+      "main": [
+        [
+          {
+            "node": "Hand key to integration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Still waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand key to integration": {
+      "main": [
+        []
+      ]
+    },
+    "Still waiting?": {
+      "main": [
+        [
+          {
+            "node": "Wait 6s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 6s": {
+      "main": [
+        [
+          {
+            "node": "Gmail: EXITO label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report timeout": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  }
+}

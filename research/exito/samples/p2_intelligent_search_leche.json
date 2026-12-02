@@ -1,0 +1,284 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": {
+    "recordsFiltered": 3943,
+    "products": [
+      {
+        "productId": "98821",
+        "productName": "Leche deslactosada ALPINA caja x4und 1l (4000  ml)",
+        "brand": "ALPINA",
+        "link": "https://www.exito.com/leche-deslactosada-paq-x-4-unidades-x-1-litro-cu-98821/p",
+        "linkText": "leche-deslactosada-paq-x-4-unidades-x-1-litro-cu-98821",
+        "categories": [
+          "/Mercado/Lácteos, huevos y refrigerados/Leche/"
+        ],
+        "items": [
+          {
+            "itemId": "224181",
+            "name": "Leche deslactosada ALPINA caja x4und 1l (4000  ml)",
+            "nameComplete": "Leche deslactosada ALPINA caja x4und 1l (4000  ml)",
+            "ean": "7702001027576",
+            "measurementUnit": "un",
+            "unitMultiplier": 1,
+            "images": [
+              {
+                "imageId": "37606917",
+                "cacheId": "37606917",
+                "imageTag": "",
+                "imageLabel": "",
+                "imageText": "",
+                "imageUrl": "https://exitocol.vtexassets.com/arquivos/ids/37606917/Leche-Deslactosada-Paq-X-4-Unidades-X-1-Litro-Cu-224181_a.jpg?v=639312334722030000"
+              }
+            ],
+            "sellers": [
+              {
+                "sellerId": "1",
+                "sellerName": "exito",
+                "sellerDefault": true,
+                "commertialOffer": {
+                  "Price": 32800,
+                  "ListPrice": 32800,
+                  "PriceWithoutDiscount": 32800,
+                  "AvailableQuantity": 10000,
+                  "Installments": [
+                    {
+                      "Value": 32800,
+                      "InterestRate": 0,
+                      "TotalValuePlusInterestRate": 32800,
+                      "NumberOfInstallments": 1,
+                      "PaymentSystemName": "American Express",
+                      "PaymentSystemGroupName": "creditCardPaymentGroup",
+                      "Name": "American Express à vista"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "productId": "157334",
+        "productName": "Leche ALQUERIA deslactosada caja (1000  ml)",
+        "brand": "ALQUERIA",
+        "link": "https://www.exito.com/leche-deslactosada-en-caja-x-1-litro-157334/p",
+        "linkText": "leche-deslactosada-en-caja-x-1-litro-157334",
+        "categories": [
+          "/Mercado/Lácteos, huevos y refrigerados/Leche/"
+        ],
+        "items": [
+          {
+            "itemId": "81933",
+            "name": "Leche ALQUERIA deslactosada caja (1000  ml)",
+            "nameComplete": "Leche ALQUERIA deslactosada caja (1000  ml)",
+            "ean": "7702177004234",
+            "measurementUnit": "un",
+            "unitMultiplier": 1,
+            "images": [
+              {
+                "imageId": "35916424",
+                "cacheId": "35916424",
+                "imageTag": "",
+                "imageLabel": "",
+                "imageText": "",
+                "imageUrl": "https://exitocol.vtexassets.com/arquivos/ids/35916424/Leche-Deslactosada-En-Caja-X-1-Litro-81933_a.jpg?v=639270711375430000"
+              }
+            ],
+            "sellers": [
+              {
+                "sellerId": "1",
+                "sellerName": "exito",
+                "sellerDefault": true,
+                "commertialOffer": {
+                  "Price": 8090,
+                  "ListPrice": 8090,
+                  "PriceWithoutDiscount": 8090,
+                  "AvailableQuantity": 10000,
+                  "Installments": [
+                    {
+                      "Value": 8090,
+                      "InterestRate": 0,
+                      "TotalValuePlusInterestRate": 8090,
+                      "NumberOfInstallments": 1,
+                      "PaymentSystemName": "American Express",
+                      "PaymentSystemGroupName": "creditCardPaymentGroup",
+                      "Name": "American Express à vista"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "productId": "319778",
+        "productName": "Leche deslactosada ALPINA descremada caja x4und 1l (4000  ml)",
+        "brand": "ALPINA",
+        "link": "https://www.exito.com/leche-deslac-descrem-four-pack-319778/p",
+        "linkText": "leche-deslac-descrem-four-pack-319778",
+        "categories": [
+          "/Mercado/Lácteos, huevos y refrigerados/Leche/"
+        ],
+        "items": [
+          {
+            "itemId": "1555957",
+            "name": "Leche deslactosada ALPINA descremada caja x4und 1l (4000  ml)",
+            "nameComplete": "Leche deslactosada ALPINA descremada caja x4und 1l (4000  ml)",
+            "ean": "7702001146437",
+            "measurementUnit": "un",
+            "unitMultiplier": 1,
+            "images": [
+              {
+                "imageId": "37048029",
+                "cacheId": "37048029",
+                "imageTag": "",
+                "imageLabel": "",
+                "imageText": "",
+                "imageUrl": "https://exitocol.vtexassets.com/arquivos/ids/37048029/LECHE-DESLAC-DESCREM-FOUR-PACK-1555957_a.jpg?v=639299353630330000"
+              }
+            ],
+            "sellers": [
+              {
+                "sellerId": "1",
+                "sellerName": "exito",
+                "sellerDefault": true,
+                "commertialOffer": {
+                  "Price": 39250,
+                  "ListPrice": 39250,
+                  "PriceWithoutDiscount": 39250,
+                  "AvailableQuantity": 10000,
+                  "Installments": [
+                    {
+                      "Value": 39250,
+                      "InterestRate": 0,
+                      "TotalValuePlusInterestRate": 39250,
+                      "NumberOfInstallments": 1,
+                      "PaymentSystemName": "American Express",
+                      "PaymentSystemGroupName": "creditCardPaymentGroup",
+                      "Name": "American Express à vista"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "productId": "3069719",
+        "productName": "Leche SLIGHT en polvo descremada (380  gr)",
+        "brand": "SLIGHT",
+        "link": "https://www.exito.com/leche-en-polvo-descremada-slight-380-gr-3069719/p",
+        "linkText": "leche-en-polvo-descremada-slight-380-gr-3069719",
+        "categories": [
+          "/Mercado/Lácteos, huevos y refrigerados/Leches en polvo/"
+        ],
+        "items": [
+          {
+            "itemId": "3204596",
+            "name": "Leche SLIGHT en polvo descremada (380  gr)",
+            "nameComplete": "Leche SLIGHT en polvo descremada (380  gr)",
+            "ean": "7702129004572",
+            "measurementUnit": "un",
+            "unitMultiplier": 1,
+            "images": [
+              {
+                "imageId": "36949148",
+                "cacheId": "36949148",
+                "imageTag": "",
+                "imageLabel": "",
+                "imageText": "",
+                "imageUrl": "https://exitocol.vtexassets.com/arquivos/ids/36949148/Leche-en-Polvo-Descremada-SLIGHT-380-gr-3204596_a.jpg?v=639295687044570000"
+              }
+            ],
+            "sellers": [
+              {
+                "sellerId": "1",
+                "sellerName": "exito",
+                "sellerDefault": true,
+                "commertialOffer": {
+                  "Price": 14650,
+                  "ListPrice": 14650,
+                  "PriceWithoutDiscount": 14650,
+                  "AvailableQuantity": 10000,
+                  "Installments": [
+                    {
+                      "Value": 14650,
+                      "InterestRate": 0,
+                      "TotalValuePlusInterestRate": 14650,
+                      "NumberOfInstallments": 1,
+                      "PaymentSystemName": "American Express",
+                      "PaymentSystemGroupName": "creditCardPaymentGroup",
+                      "Name": "American Express à vista"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "productId": "3046070",
+        "productName": "Leche EL RODEO en polvo azucarada (500  gr)",
+        "brand": "EL RODEO",
+        "link": "https://www.exito.com/leche-en-polvo-rodeo-500-gr-3046070/p",
+        "linkText": "leche-en-polvo-rodeo-500-gr-3046070",
+        "categories": [
+          "/Mercado/Lácteos, huevos y refrigerados/Leches en polvo/"
+        ],
+        "items": [
+          {
+            "itemId": "3124739",
+            "name": "Leche EL RODEO en polvo azucarada (500  gr)",
+            "nameComplete": "Leche EL RODEO en polvo azucarada (500  gr)",
+            "ean": "7702024844006",
+            "measurementUnit": "un",
+            "unitMultiplier": 1,
+            "images": [
+              {
+                "imageId": "36950866",
+                "cacheId": "36950866",
+                "imageTag": "",
+                "imageLabel": "",
+                "imageText": "",
+                "imageUrl": "https://exitocol.vtexassets.com/arquivos/ids/36950866/Leche-en-Polvo-RODEO-500-gr-3124739_a.jpg?v=639295712976600000"
+              }
+            ],
+            "sellers": [
+              {
+                "sellerId": "1",
+                "sellerName": "exito",
+                "sellerDefault": true,
+                "commertialOffer": {
+                  "Price": 22350,
+                  "ListPrice": 22350,
+                  "PriceWithoutDiscount": 22350,
+                  "AvailableQuantity": 10000,
+                  "Installments": [
+                    {
+                      "Value": 22350,
+                      "InterestRate": 0,
+                      "TotalValuePlusInterestRate": 22350,
+                      "NumberOfInstallments": 1,
+                      "PaymentSystemName": "American Express",
+                      "PaymentSystemGroupName": "creditCardPaymentGroup",
+                      "Name": "American Express à vista"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "correction": {
+      "misspelled": false
+    }
+  }
+}

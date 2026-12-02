@@ -1,0 +1,66 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": {
+    "recordsFiltered": null,
+    "products": [
+      {
+        "productId": "157334",
+        "productName": "Leche ALQUERIA deslactosada caja (1000  ml)",
+        "brand": "ALQUERIA",
+        "link": "https://exitocol.vtexcommercestable.com.br/leche-deslactosada-en-caja-x-1-litro-157334/p",
+        "linkText": "leche-deslactosada-en-caja-x-1-litro-157334",
+        "categories": [
+          "/Mercado/Lácteos, huevos y refrigerados/Leche/"
+        ],
+        "items": [
+          {
+            "itemId": "81933",
+            "name": "Leche ALQUERIA deslactosada caja (1000  ml)",
+            "nameComplete": "Leche ALQUERIA deslactosada caja (1000  ml)",
+            "ean": "7702177004234",
+            "measurementUnit": "un",
+            "unitMultiplier": 1.0,
+            "images": [
+              {
+                "imageId": "35916424",
+                "imageLabel": null,
+                "imageTag": "<img src=\"~/arquivos/ids/35916424-#width#-#height#/Leche-Deslactosada-En-Caja-X-1-Litro-81933_a.jpg?v=639270711375430000\" width=\"#width#\" height=\"#height#\" alt=\"\" id=\"\" />",
+                "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/35916424/Leche-Deslactosada-En-Caja-X-1-Litro-81933_a.jpg?v=639270711375430000",
+                "imageText": null,
+                "imageLastModified": "2026-10-08T15:45:37.5430000Z"
+              }
+            ],
+            "sellers": [
+              {
+                "sellerId": "1",
+                "sellerName": "exito",
+                "sellerDefault": true,
+                "commertialOffer": {
+                  "Price": 8090.0,
+                  "ListPrice": 8090.0,
+                  "PriceWithoutDiscount": 8090.0,
+                  "AvailableQuantity": 100,
+                  "Installments": [
+                    {
+                      "Value": 8090.0,
+                      "InterestRate": 0.0,
+                      "TotalValuePlusInterestRate": 8090.0,
+                      "NumberOfInstallments": 1,
+                      "PaymentSystemName": "American Express",
+                      "PaymentSystemGroupName": "creditCardPaymentGroup",
+                      "Name": "American Express à vista"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "correction": null
+  }
+}

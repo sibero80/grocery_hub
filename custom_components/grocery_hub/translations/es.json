@@ -18,7 +18,7 @@
           "mobile_notify_service": "Servicio notify de app móvil (opcional)"
         },
         "data_description": {
-          "secrets_dir": "Directorio con archivos de sesión/login de comercios (por defecto <config>/grocery_hub/secrets).",
+          "secrets_dir": "Directorio con archivos de sesión/login de comercios (por defecto config/grocery_hub/secrets).",
           "grocy_url": "URL interna del complemento, por ejemplo http://a0d7b954-grocy.",
           "whatsapp_target": "Número o JID de WhatsApp usado por WhatsAppOwnerChannel.",
           "mobile_notify_service": "Nombre del servicio, p. ej. notify.mobile_app_phone, para respaldo móvil."

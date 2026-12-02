@@ -171,7 +171,7 @@ def test_inv3_no_login_file_needles_in_repo_files() -> None:
 
 @pytest.mark.parametrize(
     "secret_file",
-    ["login", "sites", "prompt", ".env", "exito_cookies.txt"],
+    ["login", "sites", "prompt", ".env", "exito.json", "exito_cookies.txt"],
 )
 def test_inv3_secret_files_not_tracked_by_git(secret_file: str) -> None:
     result = _git("ls-files", "--", secret_file)
@@ -181,7 +181,7 @@ def test_inv3_secret_files_not_tracked_by_git(secret_file: str) -> None:
 
 
 def test_inv3_cookie_files_not_tracked_by_git() -> None:
-    result = _git("ls-files", "--", "*cookies*.txt", "*.cookies")
+    result = _git("ls-files", "--", "*cookies*.txt", "*_cookies.*", "*.cookies", "*.env")
     if result is None:
         pytest.skip("not a git checkout")
     assert result.stdout.strip() == ""
@@ -194,10 +194,13 @@ def test_inv3_gitignore_covers_secret_patterns() -> None:
         "login",
         "sites",
         "prompt",
+        "exito.json",
         "exito_cookies.txt",
         "*cookies*.txt",
+        "*_cookies.*",
         "*.cookies",
         ".env",
+        "*.env",
         "*.har",
         "sessions/",
         "*.db",

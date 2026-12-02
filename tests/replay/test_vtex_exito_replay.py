@@ -421,6 +421,17 @@ class TestExitoAdapterContract(MerchantAdapterContractTests):
         )
 
     @pytest.fixture
+    def sample_address(self) -> Address:
+        """Éxito needs geoCoordinates for region-scoped simulation and pricing."""
+        return Address(
+            postal_code="110111",
+            country="COL",
+            city="Bogotá",
+            lat=4.711,
+            lon=-74.0721,
+        )
+
+    @pytest.fixture
     def include_policy(self, now_utc: datetime) -> CartPolicyChoice:
         return CartPolicyChoice(
             merchant_id="exito",
@@ -548,17 +559,20 @@ async def test_p3_batched_stateless_availability_and_geo_order() -> None:
     assert results[1].deliverable is False
     assert results[1].reason == "cannotBeDelivered"
 
-    # Verify single batched stateless simulation call with [lon, lat] order and zero cart calls.
+    # One region lookup + one batched stateless simulation, [lon, lat] order, zero cart calls.
     reqs = factory.for_merchant("exito").requests
-    assert len(reqs) == 1
-    assert "/api/checkout/pub/orderForms/simulation" in reqs[0].url
-    assert reqs[0].json_body["geoCoordinates"] == [-75.56513, 6.199684]
+    assert len(reqs) == 2
+    assert "/api/checkout/pub/regions" in reqs[0].url
+    assert "/api/checkout/pub/orderForms/simulation" in reqs[1].url
+    assert "regionId=" in reqs[1].url
+    assert reqs[1].json_body["geoCoordinates"] == [-75.56513, 6.199684]
 
-    # Out-of-coverage address maps withoutPriceFulfillment accurately.
+    # Out-of-coverage address maps withoutPriceFulfillment accurately (new region lookup + sim).
     bogota = Address(postal_code="11001", country="COL", lat=4.711, lon=-74.0721)
     bog_res = await adapter.check_availability([QtySku(sku="21891", qty=1, seller="1")], bogota)
     assert bog_res[0].deliverable is False
     assert bog_res[0].reason == "withoutPriceFulfillment"
+    assert len([r for r in factory.for_merchant("exito").requests if "simulation" in r.url]) == 2
 
 
 async def test_p3_pickup_only_and_without_stock_flagged_undeliverable() -> None:
@@ -587,7 +601,14 @@ async def test_p3_pickup_only_and_without_stock_flagged_undeliverable() -> None:
             },
         )
 
-    adapter = ExitoAdapter(FakeHttpSessionFactory(router))
+    adapter = ExitoAdapter(
+        FakeHttpSessionFactory(router),
+        config=replace(
+            EXITO_DEFAULT_CONFIG,
+            region_mode="postal_code",
+            region_in_simulation=False,
+        ),
+    )
     addr = Address(postal_code="050021")
     res = await adapter.check_availability(
         [QtySku(sku="10", qty=1), QtySku(sku="11", qty=1)],
@@ -799,7 +820,7 @@ async def test_inv5_classic_login_lockout_and_session_broker_reuse() -> None:
     # 1. Two classic auth failures trigger LoginLockoutError (INV-5).
     def failing_auth_router(req: RecordedRequest, cookies: dict[str, str]) -> FakeHttpResponse:
         _ = cookies
-        if req.url.endswith("/api/vtexid/pub/authentication/start?locale=es-CO"):
+        if "/api/vtexid/pub/authentication/start" in req.url:
             return FakeHttpResponse(
                 200,
                 {
@@ -884,9 +905,13 @@ async def test_inv1_denylist_and_no_place_order_and_nfr3() -> None:
     assert_no_homeassistant_imports()
 
 
-def test_exito_default_config_no_cloudflare_bypass_host() -> None:
-    assert EXITO_DEFAULT_CONFIG.base_url == "https://www.exito.com"
-    assert "vtexcommercestable" not in EXITO_DEFAULT_CONFIG.base_url
+def test_exito_default_config_targets_vtex_account_host() -> None:
+    # www.exito.com stays the public storefront; API traffic uses the VTEX account host.
+    assert EXITO_DEFAULT_CONFIG.base_url == "https://exitocol.vtexcommercestable.com.br"
+    assert EXITO_DEFAULT_CONFIG.public_base_url == "https://www.exito.com"
+    assert EXITO_DEFAULT_CONFIG.region_mode == "geo_coordinates"
+    assert EXITO_DEFAULT_CONFIG.region_in_simulation is True
+    assert EXITO_DEFAULT_CONFIG.simulation_fee_mode == "sum"
     assert EXITO_DEFAULT_CONFIG.first_party_seller_pattern == r"[eé]xito"
     assert EXITO_DEFAULT_CONFIG.allow_third_party_sellers is False
 

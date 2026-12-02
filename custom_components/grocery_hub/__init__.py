@@ -18,6 +18,17 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# The integration is configured exclusively through config entries. The import is
+# conditional so the pure-Python test environment (no Home Assistant installed)
+# can still import ``custom_components.grocery_hub.core`` (NFR-3).
+CONFIG_SCHEMA: Any
+try:  # pragma: no cover - only exercised inside Home Assistant
+    from homeassistant.helpers import config_validation as cv  # type: ignore[import-not-found]
+
+    CONFIG_SCHEMA = cv.config_entry_only_config_schema("grocery_hub")
+except ImportError:  # pragma: no cover - standalone core/test environment
+    CONFIG_SCHEMA = None
+
 
 async def _async_reload_entry(
     hass: HomeAssistant,
@@ -59,6 +70,10 @@ async def async_setup_entry(
 
     await async_setup_services(hass)
 
+    # Set up platforms first: if that fails, no panel or static route is left
+    # registered for a config entry that Home Assistant is about to retry.
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
     try:
         panel_mod: Any = importlib.import_module(".panel", package=__package__)
         register_fn = getattr(panel_mod, "async_register_panel", None)
@@ -74,7 +89,6 @@ async def async_setup_entry(
     except Exception as exc:  # pragma: no cover - defensive panel hook
         _LOGGER.warning("Panel registration skipped: %s", type(exc).__name__)
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
 

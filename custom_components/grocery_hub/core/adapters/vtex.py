@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -13,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, urlencode
 from uuid import uuid4
 
+from ..email_code import DEFAULT_EMAIL_WAIT_S
 from ..errors import (
     AuthError,
     ParseError,
@@ -55,13 +58,19 @@ from .base import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from ..email_code import AccessKeyCodeProvider
+
+_LOGGER = logging.getLogger(__name__)
+
 type RegionMode = Literal["postal_code", "geo_coordinates", "dane_and_geo"]
 type PriceUnit = Literal["pesos", "centavos"]
+type SimulationFeeMode = Literal["dedupe", "sum"]
 
 _VALID_REGION_MODES: frozenset[str] = frozenset(
     {"postal_code", "geo_coordinates", "dane_and_geo"}
 )
 _VALID_PRICE_UNITS: frozenset[str] = frozenset({"pesos", "centavos"})
+_VALID_FEE_MODES: frozenset[str] = frozenset({"dedupe", "sum"})
 
 _DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -196,17 +205,30 @@ class VtexConfig:
 
     merchant_id: str
     base_url: str
+    # Optional customer-facing storefront used only to build product links when the
+    # API host differs from the shopping site (e.g. exito.com vs its VTEX account host).
+    public_base_url: str | None = None
     sales_channel: str = "1"
     country: str = "COL"
     default_seller: str = "1"
     region_mode: RegionMode = "postal_code"
+    # Some VTEX storefronts only price/deliver correctly when the simulation call
+    # carries the resolved regionId; the storefront pins it in vtex_segment.
+    region_in_simulation: bool = False
     search_price_unit: PriceUnit = "pesos"
     simulation_price_unit: PriceUnit = "centavos"
+    # VTEX may split one basket shipping fee across the per-item SLA entries
+    # ("sum") or repeat the full fee per package ("dedupe").
+    simulation_fee_mode: SimulationFeeMode = "dedupe"
     denylist_path: Path | str | None = None
     canary_query: str = "leche deslactosada 1l"
     min_order_centavos: Money | None = None
     free_over_centavos: Money | None = None
     auth_cookie_prefix: str = "VtexIdclientAutCookie_"
+    # VTEX ID scope names the account the login is validated against. Omitting it
+    # makes VTEX fall back to a default scope, which reports a disabled provider as
+    # "WrongCredentials" and burns INV-5 attempts on a credentials bug [V: exitocol].
+    auth_scope: str | None = None
     locale: str = "es-CO"
     use_region_in_search: bool = True
     oms_page_size: int = 15
@@ -231,7 +253,18 @@ class VtexConfig:
         if not normalized_url.startswith(("http://", "https://")):
             raise ValueError(f"VtexConfig.base_url must be http(s) URL, got {self.base_url!r}")
         object.__setattr__(self, "base_url", normalized_url)
+        if self.public_base_url is not None:
+            normalized_public = self.public_base_url.strip().rstrip("/")
+            if not normalized_public.startswith(("http://", "https://")):
+                raise ValueError(
+                    f"VtexConfig.public_base_url must be http(s) URL, got {self.public_base_url!r}"
+                )
+            object.__setattr__(self, "public_base_url", normalized_public)
 
+        if self.simulation_fee_mode not in _VALID_FEE_MODES:
+            raise ValueError(
+                f"Invalid VtexConfig.simulation_fee_mode: {self.simulation_fee_mode!r}"
+            )
         if self.region_mode not in _VALID_REGION_MODES:
             raise ValueError(f"Invalid VtexConfig.region_mode: {self.region_mode!r}")
         if self.search_price_unit not in _VALID_PRICE_UNITS:
@@ -244,6 +277,8 @@ class VtexConfig:
             ensure_money(self.min_order_centavos, field_name="VtexConfig.min_order_centavos")
         if self.free_over_centavos is not None:
             ensure_money(self.free_over_centavos, field_name="VtexConfig.free_over_centavos")
+        if self.auth_scope is not None and not self.auth_scope.strip():
+            raise ValueError("VtexConfig.auth_scope must be non-empty when set")
         if self.oms_page_size <= 0 or self.max_oms_pages <= 0:
             raise ValueError("oms_page_size and max_oms_pages must be positive")
         if self.first_party_seller_pattern is not None:
@@ -276,6 +311,9 @@ class VtexAdapter:
         denylist_patterns: Sequence[str] = (),
         session_broker_cookies: Mapping[str, str | RedactedSecret] | None = None,
         credentials: tuple[RedactedSecret, RedactedSecret] | None = None,
+        access_key_provider: AccessKeyCodeProvider | None = None,
+        access_key_login: RedactedSecret | None = None,
+        access_key_wait_s: float = DEFAULT_EMAIL_WAIT_S,
         default_address: Address | None = None,
     ) -> None:
         self._config = config
@@ -284,6 +322,9 @@ class VtexAdapter:
         self._session_key = session_key
         self._login_guard = login_guard if login_guard is not None else LoginAttemptGuard()
         self._credentials = credentials
+        self._access_key_provider = access_key_provider
+        self._access_key_login = access_key_login
+        self._access_key_wait_s = access_key_wait_s
         self._default_address = default_address
 
         patterns: list[str] = list(DEFAULT_DENYLIST_PATTERNS)
@@ -301,6 +342,9 @@ class VtexAdapter:
         self._active_region_id: str | None = None
         self._order_form_id: str | None = None
         self._logged_in: bool = False
+        # Concurrent service calls must not each request an access key: the second
+        # code would be spent on a stale token and burn an INV-5 login attempt.
+        self._login_lock = asyncio.Lock()
         self._first_party_seller_re: re.Pattern[str] | None = (
             re.compile(config.first_party_seller_pattern, re.IGNORECASE)
             if config.first_party_seller_pattern is not None
@@ -330,6 +374,19 @@ class VtexAdapter:
     def _http(self) -> RateLimitedHttpClient:
         """Obtain the shared rate-limited HTTP client from HttpSessionFactory (INV-4)."""
         return self._session_factory.for_merchant(self.id, session_key=self._session_key)
+
+    def configure_access_key(
+        self,
+        *,
+        provider: AccessKeyCodeProvider | None,
+        login: RedactedSecret | None,
+        wait_s: float | None = None,
+    ) -> None:
+        """Configure or update the owner-delegated email access-key provider (ADR-005)."""
+        self._access_key_provider = provider
+        self._access_key_login = login
+        if wait_s is not None:
+            self._access_key_wait_s = wait_s
 
     def inject_session_cookies(
         self,
@@ -525,16 +582,32 @@ class VtexAdapter:
 
     async def login(self) -> None:
         """Establish or reuse an authenticated VTEX session (idempotent, INV-5 enforced)."""
+        ensure_cookies = getattr(self._http(), "_ensure_cookies_loaded", None)
+        if callable(ensure_cookies):
+            await ensure_cookies()
         if self._logged_in and self._has_auth_cookie():
             return
 
+        # Serialize the whole handshake: a concurrent caller waits here and then
+        # reuses the cookie instead of sending a second access-key email.
+        async with self._login_lock:
+            if self._logged_in and self._has_auth_cookie():
+                return
+            await self._login_unlocked()
+
+    async def _login_unlocked(self) -> None:
+        """Run one login handshake while holding ``_login_lock``."""
         self._login_guard.check_allowed(self.id)
+
+        auth_params: dict[str, str] = {"locale": self._config.locale}
+        if self._config.auth_scope is not None:
+            auth_params["scope"] = self._config.auth_scope
 
         try:
             auth_start = await self._request_json(
                 "GET",
                 "/api/vtexid/pub/authentication/start",
-                params={"locale": self._config.locale},
+                params=auth_params,
             )
         except Unavailable as exc:
             if exc.detail == "cloudflare_challenge":
@@ -555,6 +628,28 @@ class VtexAdapter:
         show_classic = bool(auth_start.get("showClassicAuthentication", False))
         show_access_key = bool(auth_start.get("showAccessKeyAuthentication", False))
 
+        auth_token = auth_start.get("authenticationToken")
+        if not isinstance(auth_token, str) or not auth_token:
+            raise SchemaDrift(
+                "VTEX authentication/start missing authenticationToken",
+                merchant_id=self.id,
+            )
+
+        email_login = self._access_key_login
+        if email_login is None and self._credentials is not None:
+            email_login = self._credentials[0]
+
+        if (
+            not show_classic
+            and show_access_key
+            and self._access_key_provider is not None
+            and email_login is not None
+        ):
+            # ADR-005: the account has no password provider, so ask the owner's n8n
+            # workflow (Gmail label EXITO) for the emailed access key and finish here.
+            await self._login_with_access_key(auth_token, auth_params, email_login)
+            return
+
         if self._credentials is None:
             if not show_classic and show_access_key:
                 # Store requires OTP/access-key or OAuth; escalate immediately per INV-5.
@@ -570,18 +665,12 @@ class VtexAdapter:
             challenge = "otp" if show_access_key else "oauth"
             self._login_guard.record_failure(self.id, challenge=challenge)
 
-        auth_token = auth_start.get("authenticationToken")
-        if not isinstance(auth_token, str) or not auth_token:
-            raise SchemaDrift(
-                "VTEX authentication/start missing authenticationToken",
-                merchant_id=self.id,
-            )
-
         email_secret, password_secret = self._credentials
         try:
             validate_resp = await self._request_json(
                 "POST",
                 "/api/vtexid/pub/authentication/classic/validate",
+                params=auth_params,
                 form_data={
                     "authenticationToken": auth_token,
                     "login": email_secret.reveal(),
@@ -596,13 +685,97 @@ class VtexAdapter:
             self._login_guard.record_failure(self.id)
             raise
 
-        if not isinstance(validate_resp, Mapping):
+        self._apply_auth_response(validate_resp, phase="classic")
+
+    async def _login_with_access_key(
+        self,
+        auth_token: str,
+        auth_params: Mapping[str, str],
+        login_secret: RedactedSecret,
+    ) -> None:
+        """Complete passwordless login by fetching the emailed access key (ADR-005)."""
+        provider = self._access_key_provider
+        if provider is None:  # pragma: no cover - guarded by the caller
+            raise AuthError(
+                f"No access-key provider configured for {self.id}",
+                merchant_id=self.id,
+                needs_owner_action=True,
+            )
+
+        requested_at = datetime.now(tz=UTC)
+        login_email = login_secret.reveal()
+
+        try:
+            await self._request_json(
+                "POST",
+                "/api/vtexid/pub/authentication/accesskey/send",
+                params=auth_params,
+                form_data={"authenticationToken": auth_token, "login": login_email},
+            )
+        except Unavailable as exc:
+            if exc.detail == "cloudflare_challenge":
+                self._login_guard.record_failure(self.id, challenge="waf")
+            raise
+        except AuthError:
+            self._login_guard.record_failure(self.id)
+            raise
+
+        try:
+            code = await provider.fetch_code(
+                merchant_id=self.id,
+                login=login_email,
+                since=requested_at,
+                timeout_s=self._access_key_wait_s,
+            )
+        except Unavailable:
+            # The handoff service failed before any code was submitted. That is an
+            # infrastructure outage, not a rejected login, so it must not consume
+            # an INV-5 attempt (two n8n 502s would otherwise lock the merchant).
+            _LOGGER.warning(
+                "Access-key handoff unavailable for %s; not counting as a login failure",
+                self.id,
+            )
+            raise
+
+        if code is None:
+            self._login_guard.record_failure(self.id, challenge="otp")
+            raise AuthError(
+                f"No access-key email reached the handoff for {self.id}",
+                merchant_id=self.id,
+                needs_owner_action=True,
+                challenge_type="otp",
+            )
+
+        try:
+            validate_resp = await self._request_json(
+                "POST",
+                "/api/vtexid/pub/authentication/accesskey/validate",
+                params=auth_params,
+                form_data={
+                    "authenticationToken": auth_token,
+                    "login": login_email,
+                    "accesskey": code,
+                },
+            )
+        except Unavailable as exc:
+            if exc.detail == "cloudflare_challenge":
+                self._login_guard.record_failure(self.id, challenge="waf")
+            raise
+        except AuthError:
+            self._login_guard.record_failure(self.id)
+            raise
+
+        self._apply_auth_response(validate_resp, phase="accesskey")
+
+    def _apply_auth_response(self, payload: object, *, phase: str) -> None:
+        """Validate a VTEX authStatus payload, store the auth cookie, update INV-5 state."""
+        if not isinstance(payload, Mapping):
             raise SchemaDrift(
-                "VTEX classic/validate returned non-object payload",
+                f"VTEX {phase}/validate returned non-object payload",
                 merchant_id=self.id,
             )
 
-        auth_status = str(validate_resp.get("authStatus") or "")
+        auth_status = str(payload.get("authStatus") or "")
         status_lower = auth_status.lower()
         if "captcha" in status_lower:
             self._login_guard.record_failure(self.id, challenge="captcha")
@@ -612,11 +785,11 @@ class VtexAdapter:
         if auth_status != "Success":
             self._login_guard.record_failure(self.id)
             raise AuthError(
-                f"VTEX classic login failed with authStatus={auth_status!r}",
+                f"VTEX {phase} login failed with authStatus={auth_status!r}",
                 merchant_id=self.id,
             )
 
-        auth_cookie = validate_resp.get("authCookie")
+        auth_cookie = payload.get("authCookie")
         if isinstance(auth_cookie, Mapping):
             cookie_name = auth_cookie.get("Name") or auth_cookie.get("name")
             cookie_value = auth_cookie.get("Value") or auth_cookie.get("value")
@@ -1063,7 +1236,7 @@ class VtexAdapter:
                     rel_path = (
                         stripped_link if stripped_link.startswith("/") else f"/{stripped_link}"
                     )
-                    url = f"{self._config.base_url}{rel_path}"
+                    url = f"{self._config.public_base_url or self._config.base_url}{rel_path}"
 
             price_range = product.get("priceRange")
             fallback_selling = None
@@ -1256,10 +1429,16 @@ class VtexAdapter:
         if geo is not None:
             body["geoCoordinates"] = geo
 
+        params: dict[str, str] = {"sc": self._config.sales_channel}
+        if self._config.region_in_simulation:
+            region_id = await self.resolve_region(address)
+            if region_id is not None:
+                params["regionId"] = region_id
+
         payload = await self._request_json(
             "POST",
             "/api/checkout/pub/orderForms/simulation",
-            params={"sc": self._config.sales_channel},
+            params=params,
             json_body=body,
         )
         if not isinstance(payload, Mapping):
@@ -1456,11 +1635,13 @@ class VtexAdapter:
 
         # Avoid counting the same dock/package SLA fee multiple times across items in one basket.
         fee_by_package: dict[str, Money] = {}
+        fee_sum: Money = 0
         representative_sla: Mapping[str, Any] | None = None
         for pkg_key, sla in selected_slas:
             if used_delivery_slas and str(sla.get("deliveryChannel") or "") == "pickup-in-point":
                 continue
             sla_fee = self._convert_sim_money(sla.get("price", 0), field_name="sla.price")
+            fee_sum += sla_fee
             if pkg_key not in fee_by_package:
                 fee_by_package[pkg_key] = sla_fee
             if representative_sla is None:
@@ -1468,12 +1649,16 @@ class VtexAdapter:
 
         if representative_sla is None:
             representative_sla = selected_slas[0][1]
+
+        if self._config.simulation_fee_mode == "sum":
+            fee = ensure_money(fee_sum, field_name="simulation.fee")
+        elif fee_by_package:
+            fee = sum(fee_by_package.values())
+        else:
             fee = self._convert_sim_money(
                 representative_sla.get("price", 0),
                 field_name="sla.price",
             )
-        else:
-            fee = sum(fee_by_package.values())
 
         eta_raw = representative_sla.get("shippingEstimate")
         eta_text = str(eta_raw).strip() if isinstance(eta_raw, str) and eta_raw.strip() else None

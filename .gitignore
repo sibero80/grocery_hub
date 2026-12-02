@@ -2,10 +2,13 @@
 login
 sites
 prompt
+exito.json
 exito_cookies.txt
 *cookies*.txt
+*_cookies.*
 *.cookies
 .env
+*.env
 .env.*
 *.har
 *.secret

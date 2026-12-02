@@ -7,13 +7,12 @@ Safety invariants enforced by this module:
 - INV-3: Uses only public Colombian municipal addresses; never reads login/sites.
 - INV-4: All HTTP traffic flows through ManagedHttpSessionFactory + RateLimiter
   with >= 4.5s polite throttling between requests per merchant.
-- Exito is additionally gated by GROCERY_EXITO_LIVE=1 and must ONLY be enabled
-  after confirming https://www.exito.com/ returns an unchallenged HTTP 200.
+- Exito runs against the VTEX account host (exitocol.vtexcommercestable.com.br),
+  which is not Cloudflare-challenged; www.exito.com remains the public storefront.
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -65,13 +64,13 @@ _VAQUITA_MEDELLIN_ADDRESS = Address(
     city="Medellín",
     neighborhood="El Poblado",
 )
-_EXITO_MEDELLIN_ADDRESS = Address(
-    postal_code="050021",
+_EXITO_BOGOTA_ADDRESS = Address(
+    postal_code="110111",
     country="COL",
-    city="Medellín",
-    neighborhood="El Poblado",
-    lat=6.2107,
-    lon=-75.5705,
+    city="Bogotá",
+    state="Cundinamarca",
+    lat=4.7110,
+    lon=-74.0721,
 )
 
 pytestmark = [
@@ -81,10 +80,6 @@ pytestmark = [
         reason="Live read-only adapter tests require GROCERY_LIVE=1",
     ),
 ]
-
-
-def _is_exito_live_enabled() -> bool:
-    return is_live_tests_enabled() and os.getenv("GROCERY_EXITO_LIVE") == "1"
 
 
 @pytest.fixture
@@ -209,13 +204,9 @@ async def test_vaquita_live_readonly(live_session_factory: ManagedHttpSessionFac
     assert quote.min_order == 3_000_000
 
 
-@pytest.mark.skipif(
-    not _is_exito_live_enabled(),
-    reason="Exito live check requires GROCERY_LIVE=1 and GROCERY_EXITO_LIVE=1",
-)
 async def test_exito_live_readonly(live_session_factory: ManagedHttpSessionFactory) -> None:
-    """Verify Exito read-only endpoints only when residential IP passes without WAF challenge."""
-    adapter = ExitoAdapter(live_session_factory, default_address=_EXITO_MEDELLIN_ADDRESS)
+    """Verify Exito read-only endpoints over the VTEX account host (no Cloudflare)."""
+    adapter = ExitoAdapter(live_session_factory, default_address=_EXITO_BOGOTA_ADDRESS)
 
     assert await adapter.health_canary() is True
 
@@ -225,14 +216,23 @@ async def test_exito_live_readonly(live_session_factory: ManagedHttpSessionFacto
     probe = offers[0]
     items = [QtySku(sku=probe.sku, qty=1, seller=probe.seller or "1")]
 
-    avail = await adapter.check_availability(items, _EXITO_MEDELLIN_ADDRESS)
+    cart_before = await adapter.read_cart()
+    avail = await adapter.check_availability(items, _EXITO_BOGOTA_ADDRESS)
     assert len(avail) == 1
     assert isinstance(avail[0], Availability)
     assert avail[0].merchant_id == "exito"
     assert avail[0].sku == probe.sku
+    assert avail[0].deliverable is True
 
-    quote = await adapter.estimate_shipping(items, _EXITO_MEDELLIN_ADDRESS)
+    # AC-3: availability is stateless; the owner's cart is byte-identical afterwards.
+    cart_after = await adapter.read_cart()
+    assert cart_after.items == cart_before.items
+    assert cart_after.subtotal == cart_before.subtotal
+
+    quote = await adapter.estimate_shipping(items, _EXITO_BOGOTA_ADDRESS)
     assert isinstance(quote, ShippingQuote)
     assert quote.merchant_id == "exito"
     assert isinstance(quote.subtotal, int)
+    assert quote.subtotal > 0
     assert isinstance(quote.fee, int)
+    assert quote.fee > 0

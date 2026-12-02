@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -256,10 +257,16 @@ class ManagedHttpSession(RateLimitedHttpClient):
         self._client_session: aiohttp.ClientSession | None = None
         self._pending_cookies: dict[str, str] = {}
         self._closed = False
+        self._cookies_loaded: bool = self._cookie_file is None
 
-        self._load_persisted_cookies()
+        # Files are only rewritten when the snapshot actually changes; this avoids
+        # a blocking write on every single HTTP response.
+        self._last_saved_cookies: dict[str, str] = {}
 
     def _load_persisted_cookies(self) -> None:
+        if self._cookies_loaded:
+            return
+        self._cookies_loaded = True
         if self._cookie_file is None or not self._cookie_file.exists():
             return
         try:
@@ -268,15 +275,32 @@ class ManagedHttpSession(RateLimitedHttpClient):
         except (OSError, json.JSONDecodeError):
             return
         cookies = parsed.get("cookies") if isinstance(parsed, Mapping) else None
+        loaded: dict[str, str] = {}
         if isinstance(cookies, Mapping):
             for k, v in cookies.items():
                 if isinstance(k, str) and isinstance(v, str):
-                    self._pending_cookies[k] = v
+                    loaded[k] = v
+        if loaded:
+            merged = dict(loaded)
+            merged.update(self._pending_cookies)
+            self._pending_cookies = merged
+            self._last_saved_cookies = dict(loaded)
+            if self._cookie_jar is not None:
+                target_url = URL(self._config.base_url) if self._config.base_url else URL()
+                self._cookie_jar.update_cookies(merged, target_url)
+
+    async def _ensure_cookies_loaded(self) -> None:
+        """Load persisted cookies off the event loop once before first async use."""
+        if self._cookies_loaded:
+            return
+        await asyncio.to_thread(self._load_persisted_cookies)
 
     def _save_persisted_cookies(self) -> None:
         if self._cookie_file is None:
             return
         snapshot = self.get_cookies()
+        if snapshot == self._last_saved_cookies:
+            return
         _write_json_0600(
             self._cookie_file,
             {
@@ -285,6 +309,7 @@ class ManagedHttpSession(RateLimitedHttpClient):
                 "cookies": snapshot,
             },
         )
+        self._last_saved_cookies = snapshot
 
     def _ensure_session(self) -> aiohttp.CookieJar:
         if self._closed:
@@ -312,6 +337,8 @@ class ManagedHttpSession(RateLimitedHttpClient):
 
     def get_cookies(self) -> dict[str, str]:
         """Return a copy of session cookies without logging or sharing jar state."""
+        if not self._cookies_loaded:
+            self._load_persisted_cookies()
         if self._cookie_jar is None:
             return dict(self._pending_cookies)
         merged = dict(self._pending_cookies)
@@ -321,6 +348,8 @@ class ManagedHttpSession(RateLimitedHttpClient):
 
     def set_cookies(self, cookies: Mapping[str, str]) -> None:
         """Load session cookies into this client's isolated cookie jar."""
+        if not self._cookies_loaded:
+            self._load_persisted_cookies()
         clean = {str(k): str(v) for k, v in cookies.items()}
         self._pending_cookies.update(clean)
         if self._cookie_jar is not None:
@@ -428,6 +457,7 @@ class ManagedHttpSession(RateLimitedHttpClient):
         caller_headers = raw_headers if isinstance(raw_headers, Mapping) else None
         headers = self._build_headers(caller_headers)
 
+        await self._ensure_cookies_loaded()
         jar = self._ensure_session()
         json_body = kwargs.get("json")
         data_body = kwargs.get("data")
@@ -467,7 +497,7 @@ class ManagedHttpSession(RateLimitedHttpClient):
                         response.headers,
                         response.url or effective_url,
                     ):
-                        self._save_persisted_cookies()
+                        await asyncio.to_thread(self._save_persisted_cookies)
                 else:
                     session = self._client_session
                     assert session is not None
@@ -512,7 +542,7 @@ class ManagedHttpSession(RateLimitedHttpClient):
                         )
                     for cookie in jar:
                         self._pending_cookies[cookie.key] = cookie.value
-                    self._save_persisted_cookies()
+                    await asyncio.to_thread(self._save_persisted_cookies)
             except (AuthError, RateLimited):
                 raise
             except (aiohttp.ClientError, TimeoutError, OSError) as exc:
@@ -713,3 +743,31 @@ class ManagedHttpSessionFactory(HttpSessionFactory):
         for key in keys:
             session = self._sessions.pop(key)
             await session.close()
+
+
+async def post_json_oneshot(
+    url: str,
+    *,
+    headers: Mapping[str, str],
+    json_body: Mapping[str, Any],
+    timeout_s: float,
+) -> tuple[int, Mapping[str, Any]]:
+    """POST JSON to an owner-run service and return (status, decoded body).
+
+    Used only for the LAN n8n access-key handoff (ADR-005), which is not merchant
+    traffic and therefore stays outside the merchant limiter. Every merchant request
+    still goes through ``ManagedHttpSessionFactory`` (INV-4).
+    """
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("post_json_oneshot requires an http(s) URL")
+    timeout = aiohttp.ClientTimeout(total=timeout_s)
+    async with (
+        aiohttp.ClientSession(timeout=timeout) as session,
+        session.post(url, json=dict(json_body), headers=dict(headers)) as response,
+    ):
+        raw = await response.text()
+        try:
+            decoded: Any = json.loads(raw) if raw.strip() else {}
+        except json.JSONDecodeError:
+            decoded = {}
+        return response.status, decoded if isinstance(decoded, Mapping) else {}

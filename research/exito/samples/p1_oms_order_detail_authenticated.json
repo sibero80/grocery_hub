@@ -1,0 +1,250 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br",
+    "endpoint": "GET /api/oms/user/orders/exitocol-replay-01"
+  },
+  "status": 200,
+  "response": {
+    "orderId": "exitocol-replay-01",
+    "sequence": "23974125",
+    "creationDate": "2026-11-10T01:59:14.9218623+00:00",
+    "status": "payment-approved",
+    "statusDescription": "Pagamento Aprovado",
+    "value": 12021000,
+    "totals": [
+      {
+        "id": "Items",
+        "name": "Total de los items",
+        "value": 10831000
+      },
+      {
+        "id": "Discounts",
+        "name": "Total de descuentos",
+        "value": 0
+      },
+      {
+        "id": "Shipping",
+        "name": "Costo total del envío",
+        "value": 1190000
+      },
+      {
+        "id": "Tax",
+        "name": "Costo total del cambio",
+        "value": 0
+      }
+    ],
+    "salesChannel": "1",
+    "currencyCode": "COP",
+    "items": [
+      {
+        "id": "1256",
+        "productId": "832824",
+        "refId": "1256",
+        "name": "ZANAHORIA FRESCAMPO 1000  gr",
+        "quantity": 1,
+        "sellingPrice": 230000,
+        "price": 230000,
+        "priceDefinition": {
+          "total": 230000,
+          "calculatedSellingPrice": 230000
+        },
+        "ean": "7701001011455",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/35890505-90-90/Zanahoria-Frescampo-X-1000-gr-1256_a.jpg?v=639269896011270000",
+        "detailUrl": "/zanahoria-frescampo-x-1000-gr-832824/p"
+      },
+      {
+        "id": "1601909",
+        "productId": "170483",
+        "refId": "1601909",
+        "name": "Pepino Cohombro   1  und",
+        "quantity": 2,
+        "sellingPrice": 180000,
+        "price": 180000,
+        "priceDefinition": {
+          "total": 360000,
+          "calculatedSellingPrice": 180000
+        },
+        "ean": "7701001802589",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/34883837-90-90/PEPINO-COHOMBRO-UNIDAD-1601909_a.jpg?v=639232837575530000",
+        "detailUrl": "/pepino-cohombro-unidad-170483/p"
+      },
+      {
+        "id": "746656",
+        "productId": "421469",
+        "refId": "746656",
+        "name": "Crema antibacterial FROTEX multidetergente (750  gr)",
+        "quantity": 1,
+        "sellingPrice": 2060000,
+        "price": 2060000,
+        "priceDefinition": {
+          "total": 2060000,
+          "calculatedSellingPrice": 2060000
+        },
+        "ean": "7702210001206",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/35444428-90-90/Crema-Multiusos-Frotex-x-750-gr-746656_a.jpg?v=639259635765470000",
+        "detailUrl": "/crema-multiusos-frotex-x-750-gr-421469/p"
+      },
+      {
+        "id": "3046977",
+        "productId": "3025485",
+        "refId": "3046977",
+        "name": "Lavaloza EKONO líquido aroma a limón (500  ml)",
+        "quantity": 2,
+        "sellingPrice": 260000,
+        "price": 260000,
+        "priceDefinition": {
+          "total": 520000,
+          "calculatedSellingPrice": 260000
+        },
+        "ean": "7701001873961",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/35060619-90-90/Lavaloza-Liquido-Limon-EKONO-Sin-Ref-3046977_a.jpg?v=639240440681670000",
+        "detailUrl": "/lavaloza-liquido-limon-ekono-sin-ref-3025485/p"
+      },
+      {
+        "id": "3491790",
+        "productId": "3150951",
+        "refId": "3491790",
+        "name": "Detergente líquido EXITO MARCA PROPIA aroma floral (3000  ml)",
+        "quantity": 1,
+        "sellingPrice": 1390000,
+        "price": 1390000,
+        "priceDefinition": {
+          "total": 1390000,
+          "calculatedSellingPrice": 1390000
+        },
+        "ean": "7701001984322",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/34475313-90-90/Detergente-Liquido-Floral-EXITO-MARCA-PROPIA-3000-ml-3491790_a.jpg?v=639213866126800000",
+        "detailUrl": "/detergente-liquido-floral-exito-marca-propia-3000-ml-3150951/p"
+      },
+      {
+        "id": "1753804",
+        "productId": "329182",
+        "refId": "1753804",
+        "name": "REPOLLO MORADO E UNIDAD   1  und",
+        "quantity": 1,
+        "sellingPrice": 748000,
+        "price": 748000,
+        "priceDefinition": {
+          "total": 748000,
+          "calculatedSellingPrice": 748000
+        },
+        "ean": "7701001846477",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/34398585-90-90/REPOLLO-MORADO-E-UNIDAD-1-und-1753804_a.jpg?v=639211451236430000",
+        "detailUrl": "/repollo-morado-e-unidad-1-und-329182/p"
+      },
+      {
+        "id": "3778391",
+        "productId": "3232668",
+        "refId": "3778391",
+        "name": "Papel higiénico EKONO premium (128  mts)",
+        "quantity": 1,
+        "sellingPrice": 710000,
+        "price": 710000,
+        "priceDefinition": {
+          "total": 710000,
+          "calculatedSellingPrice": 710000
+        },
+        "ean": "7701002120613",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/35060514-90-90/Papel-Higienico-EKONO-Premium-128-mts-3778391_a.jpg?v=639240437327000000",
+        "detailUrl": "/papel-higienico-ekono-premium-128-mts-3232668/p"
+      },
+      {
+        "id": "3638789",
+        "productId": "3197117",
+        "refId": "3638789",
+        "name": "Servilletas ROSAL doble hoja (100  und)",
+        "quantity": 1,
+        "sellingPrice": 353000,
+        "price": 353000,
+        "priceDefinition": {
+          "total": 353000,
+          "calculatedSellingPrice": 353000
+        },
+        "ean": "7702120014396",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/34926898-90-90/Servilletas-ROSAL-Doble-Hoja-100-und-3638789_a.jpg?v=639232632796630000",
+        "detailUrl": "/servilletas-rosal-doble-hoja-100-und-3197117/p"
+      },
+      {
+        "id": "1921293",
+        "productId": "1060765",
+        "refId": "1921293",
+        "name": "BOLSA PAPEL EXITO",
+        "quantity": 1,
+        "sellingPrice": 50000,
+        "price": 50000,
+        "priceDefinition": {
+          "total": 50000,
+          "calculatedSellingPrice": 50000
+        },
+        "ean": "7709701271520",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/34325455-90-90/BOLSA-PAPEL-EXITO-1921293_a.jpg?v=639211216155530000",
+        "detailUrl": "/bolsa-papel-exito-1060765/p"
+      },
+      {
+        "id": "1785757",
+        "productId": "492664",
+        "refId": "1785757",
+        "name": "Preparación Del Pedido  0000",
+        "quantity": 1,
+        "sellingPrice": 180000,
+        "price": 180000,
+        "priceDefinition": {
+          "total": 180000,
+          "calculatedSellingPrice": 180000
+        },
+        "ean": "0000000000000",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/37013027-90-90/COSTO-POR-SERVICIO-1785757_a.jpg?v=639298473429870000",
+        "detailUrl": "/costo-por-servicio-492664/p"
+      },
+      {
+        "id": "3720140",
+        "productId": "3217410",
+        "refId": "3720140",
+        "name": "Filete de pechuga FRIKO HF marinado (1150  gr)",
+        "quantity": 1,
+        "sellingPrice": 4230000,
+        "price": 4230000,
+        "priceDefinition": {
+          "total": 4230000,
+          "calculatedSellingPrice": 4230000
+        },
+        "ean": "7700732963439",
+        "seller": "exitocol033",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "imageUrl": "https://exitocol.vteximg.com.br/arquivos/ids/34421720-90-90/Filete-de-Pechuga-x-10-115-gm-FRIKO-HF-Filete-de-Pechuga-x-10-115-gm-115-gr-3720140_a.jpg?v=639211619982570000",
+        "detailUrl": "/filete-de-pechuga-x-10-115-gm-friko-hf-filete-de-pechuga-x-10-115-gm-115-gr-3217410/p"
+      }
+    ]
+  }
+}

@@ -18,7 +18,7 @@
           "mobile_notify_service": "Mobile app notify service (optional)"
         },
         "data_description": {
-          "secrets_dir": "Directory containing merchant login/session files (defaults to <config>/grocery_hub/secrets).",
+          "secrets_dir": "Directory containing merchant login/session files (defaults to config/grocery_hub/secrets).",
           "grocy_url": "Internal add-on URL such as http://a0d7b954-grocy.",
           "whatsapp_target": "Phone number or WhatsApp JID used by WhatsAppOwnerChannel.",
           "mobile_notify_service": "Service name like notify.mobile_app_phone when using mobile_app fallback."

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import stat
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from aiohttp import web
@@ -435,3 +435,103 @@ async def test_cloudflare_403_challenge_detected_even_on_payload_error() -> None
         assert limiter.get_merchant_budget_status("exito").circuit_state == "open"
         await factory.close_all()
 
+
+
+async def test_cookie_file_written_only_when_snapshot_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import custom_components.grocery_hub.core.http_client as http_mod
+
+    writes: list[dict[str, str]] = []
+    original = http_mod._write_json_0600
+
+    def counting(path: Path, payload: dict[str, Any]) -> None:
+        writes.append(dict(payload["cookies"]))
+        original(path, payload)
+
+    monkeypatch.setattr(http_mod, "_write_json_0600", counting)
+
+    clock = _FakeClock()
+    limiter = RateLimiter(
+        default_config=MerchantRateConfig(min_interval_s=0.0),
+        now_monotonic=clock.now_mono,
+        now_wall=clock.now_wall,
+        sleep=clock.sleep,
+    )
+    set_cookie = False
+
+    async def transport(req: TransportRequest) -> SimpleHttpResponse:
+        headers: CIMultiDict[str] = CIMultiDict()
+        if set_cookie:
+            headers.add("Set-Cookie", "sid=abc; Path=/")
+        return SimpleHttpResponse(status=200, headers=headers, url=req.url)
+
+    factory = ManagedHttpSessionFactory(
+        limiter,
+        sessions_dir=tmp_path / "sessions",
+        transport=transport,
+        merchant_configs={"exito": MerchantHttpConfig(base_url="https://www.exito.com")},
+    )
+    client = factory.for_merchant("exito")
+
+    await client.get("https://www.exito.com/api/one")
+    await client.get("https://www.exito.com/api/two")
+    assert writes == []  # no empty cookie file is created
+
+    set_cookie = True
+    await client.get("https://www.exito.com/api/three")
+    assert writes == [{"sid": "abc"}]
+
+    await client.get("https://www.exito.com/api/four")
+    assert writes == [{"sid": "abc"}]  # unchanged snapshot, no rewrite
+
+    await factory.close_all()
+    assert writes == [{"sid": "abc"}]
+
+
+async def test_session_defers_cookie_file_read_until_first_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import custom_components.grocery_hub.core.http_client as http_mod
+
+    sessions_dir = tmp_path / "sessions"
+    sessions_dir.mkdir(parents=True)
+    cookie_path = sessions_dir / "exito.json"
+    cookie_path.write_text('{"cookies": {"sid": "persisted"}}', encoding="utf-8")
+
+    clock = _FakeClock()
+    limiter = RateLimiter(
+        default_config=MerchantRateConfig(min_interval_s=0.0),
+        now_monotonic=clock.now_mono,
+        now_wall=clock.now_wall,
+        sleep=clock.sleep,
+    )
+    seen_cookies: list[dict[str, str]] = []
+
+    async def transport(req: TransportRequest) -> SimpleHttpResponse:
+        seen_cookies.append(dict(req.cookies))
+        return SimpleHttpResponse(status=200, headers={}, url=req.url)
+
+    load_calls = 0
+    original_load = http_mod.ManagedHttpSession._load_persisted_cookies
+
+    def spy_load(self: http_mod.ManagedHttpSession) -> None:
+        nonlocal load_calls
+        load_calls += 1
+        original_load(self)
+
+    monkeypatch.setattr(http_mod.ManagedHttpSession, "_load_persisted_cookies", spy_load)
+
+    factory = ManagedHttpSessionFactory(
+        limiter,
+        sessions_dir=sessions_dir,
+        transport=transport,
+        merchant_configs={"exito": MerchantHttpConfig(base_url="https://www.exito.com")},
+    )
+    client = factory.for_merchant("exito")
+    assert load_calls == 0
+
+    await client.get("https://www.exito.com/api/one")
+    assert load_calls == 1
+    assert seen_cookies == [{"sid": "persisted"}]
+    await factory.close_all()

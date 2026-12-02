@@ -578,7 +578,7 @@ def test_manifest_and_hacs_hassfest_rules() -> None:
     assert manifest["domain"] == "grocery_hub"
     assert manifest["name"] == "Grocery Hub"
     assert re.match(r"^\d+\.\d+\.\d+$", manifest["version"])
-    assert manifest["version"] == "0.1.0"
+    assert manifest["version"] == "0.2.0"
     assert manifest["iot_class"] == "cloud_polling"
     assert manifest["config_flow"] is True
     assert manifest["codeowners"] == ["@sibero80"]
@@ -621,18 +621,17 @@ def test_services_yaml_schema_and_inv1_no_place_order() -> None:
     assert set(services_yaml.keys()) == expected
     assert "place_order" not in services_yaml
 
-    for svc_name, svc_def in services_yaml.items():
+    for svc_def in services_yaml.values():
         assert isinstance(svc_def["name"], str)
         assert svc_def["name"]
         assert isinstance(svc_def["description"], str)
         assert svc_def["description"]
         assert isinstance(svc_def["fields"], dict)
         assert svc_def["fields"]
-        assert "response" in svc_def
-        assert set(svc_def["response"].keys()) == {"optional"}, (
-            f"{svc_name}.response must only use 'optional' in HA 2026.11 services.yaml"
-        )
-        assert isinstance(svc_def["response"]["optional"], bool)
+        # HA 2026.11 hassfest rejects a `response` key in custom-integration
+        # services.yaml; response support is declared at registration instead
+        # (SupportsResponse in services.py).
+        assert "response" not in svc_def
 
 
 def test_translations_en_es_exact_key_parity() -> None:

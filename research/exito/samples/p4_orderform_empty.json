@@ -1,0 +1,74 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": {
+    "orderFormId": "of-capture-placeholder",
+    "salesChannel": "1",
+    "loggedIn": false,
+    "isCheckedIn": false,
+    "storeId": null,
+    "checkedInPickupPointId": null,
+    "allowManualPrice": false,
+    "canEditData": true,
+    "userProfileId": null,
+    "userType": null,
+    "ignoreProfileData": false,
+    "value": 0,
+    "messages": [],
+    "items": [],
+    "selectableGifts": [],
+    "totalizers": [],
+    "shippingData": null,
+    "clientProfileData": null,
+    "paymentData": {
+      "updateStatus": "updated",
+      "installmentOptions": [],
+      "paymentSystems": [],
+      "payments": [],
+      "giftCards": [],
+      "giftCardMessages": [],
+      "availableAccounts": [],
+      "availableTokens": [],
+      "availableAssociations": {}
+    },
+    "marketingData": null,
+    "sellers": [],
+    "clientPreferencesData": {
+      "locale": "es-CO",
+      "optinNewsLetter": null
+    },
+    "commercialConditionData": null,
+    "storePreferencesData": {
+      "countryCode": "COL",
+      "saveUserData": true,
+      "timeZone": "SA Pacific Standard Time",
+      "currencyCode": "COP",
+      "currencyLocale": 9226,
+      "currencySymbol": "$",
+      "currencyFormatInfo": {
+        "currencyDecimalDigits": 0,
+        "currencyDecimalSeparator": ",",
+        "currencyGroupSeparator": ".",
+        "currencyGroupSize": 3,
+        "startsWithCurrencySymbol": true
+      }
+    },
+    "giftRegistryData": null,
+    "openTextField": null,
+    "invoiceData": null,
+    "customData": null,
+    "itemMetadata": null,
+    "hooksData": null,
+    "ratesAndBenefitsData": {
+      "rateAndBenefitsIdentifiers": [],
+      "teaser": [],
+      "campaigns": []
+    },
+    "subscriptionData": null,
+    "merchantContextData": null,
+    "purchaseAgentsData": null,
+    "itemsOrdination": null
+  }
+}

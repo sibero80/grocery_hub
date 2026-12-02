@@ -70,6 +70,7 @@ from .core.adapters.d1 import D1Adapter
 from .core.adapters.euro import EuroAdapter
 from .core.adapters.exito import ExitoAdapter
 from .core.adapters.vaquita import VaquitaAdapter
+from .core.adapters.vtex import VtexAdapter
 from .core.cache import ResponseCache
 from .core.dialog import DialogLevel, UserDialogChannel
 from .core.dialog_channels import (
@@ -77,6 +78,7 @@ from .core.dialog_channels import (
     HaNotifyChannel,
     WhatsAppOwnerChannel,
 )
+from .core.email_code import ENV_LOGIN, provider_from_config, provider_from_env
 from .core.errors import AuthError, GroceryHubError, LoginLockoutError, SchemaDrift
 from .core.grocy_client import GrocyClient
 from .core.grocy_client import GrocyProduct as ClientGrocyProduct
@@ -422,14 +424,38 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         self._last_nightly_refresh_date: str | None = None
         self._initialized: bool = False
 
+    def _exito_secret_kv(self) -> dict[str, RedactedSecret]:
+        """Load the optional ``exito.json`` merchant secret file."""
+        path = self._secrets_dir / "exito.json"
+        try:
+            mode = path.stat().st_mode & 0o777
+        except OSError:
+            mode = 0
+        if mode and mode & 0o077:
+            _LOGGER.warning(
+                "exito.json is accessible to group/others (mode %o); chmod 600 %s",
+                mode,
+                path,
+            )
+        try:
+            return self._secrets_loader.load_kv("exito.json", missing_ok=True)
+        except (OSError, ValueError) as exc:
+            _LOGGER.warning("Ignoring exito.json access-key config: %s", exc)
+            return {}
+
     def _build_adapters(self) -> dict[str, MerchantAdapter]:
         built: dict[str, MerchantAdapter] = {}
+        access_key_provider = provider_from_env()
+        env_login = os.environ.get(ENV_LOGIN, "").strip()
+        access_key_login = RedactedSecret(env_login) if env_login else None
         for merchant_id in self._enabled_merchants:
             if merchant_id == "exito":
                 built[merchant_id] = ExitoAdapter(
                     self.session_factory,
                     login_guard=self.login_guard,
                     default_address=self.address,
+                    access_key_provider=access_key_provider,
+                    access_key_login=access_key_login,
                 )
             elif merchant_id == "d1":
                 built[merchant_id] = D1Adapter(
@@ -633,7 +659,12 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             )
         tokens = self._secrets_loader.load_tokens_for_scrubbing()
         latest_quotes = self.store.list_quotes(limit=1)
-        return {"tokens": tokens, "latest_quotes": latest_quotes}
+        exito_kv = self._exito_secret_kv()
+        return {
+            "tokens": tokens,
+            "latest_quotes": latest_quotes,
+            "exito_kv": exito_kv,
+        }
 
     async def async_initialize(self) -> None:
         """Initialize SQLite store, secrets redaction, and cached quote metadata off-loop."""
@@ -646,6 +677,23 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             if isinstance(filt, RedactingLogFilter):
                 filt.update_secrets(self.redaction_secrets())
 
+        exito_kv: dict[str, RedactedSecret] = init_res["exito_kv"]
+        exito_adapter = self.adapters.get("exito")
+        if self._injected_adapters is None and isinstance(exito_adapter, VtexAdapter):
+            access_key_provider = provider_from_config(exito_kv) or provider_from_env()
+            access_key_login: RedactedSecret | None = (
+                exito_kv.get("access_key_login")
+                or exito_kv.get("login")
+                or exito_kv.get("email")
+            )
+            if access_key_login is None:
+                env_login = os.environ.get(ENV_LOGIN, "").strip()
+                access_key_login = RedactedSecret(env_login) if env_login else None
+            exito_adapter.configure_access_key(
+                provider=access_key_provider,
+                login=access_key_login,
+            )
+
         latest_quotes = init_res["latest_quotes"]
         if latest_quotes:
             self._last_quote_total = latest_quotes[0].plan.total
@@ -653,13 +701,29 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         self._initialized = True
 
     async def async_shutdown(self) -> None:
-        """Cleanly close HTTP sessions, Grocy client, dialog listeners, and SQLite store."""
+        """Cleanly close HTTP sessions, Grocy client, dialog listeners, and SQLite store.
+
+        Each resource is closed independently so one failing close cannot keep the
+        config entry loaded or leave the SQLite handle open.
+        """
         if self._whatsapp_channel is not None:
-            self._whatsapp_channel.close()
-        await self.session_factory.close_all()
+            try:
+                self._whatsapp_channel.close()
+            except Exception as exc:  # pragma: no cover - defensive cleanup
+                _LOGGER.warning("WhatsApp channel close failed: %s", type(exc).__name__)
+        try:
+            await self.session_factory.close_all()
+        except Exception as exc:  # pragma: no cover - defensive cleanup
+            _LOGGER.warning("HTTP session close failed: %s", type(exc).__name__)
         if self.grocy_client is not None:
-            await self.grocy_client.close()
-        await self.hass.async_add_executor_job(self.store.close)
+            try:
+                await self.grocy_client.close()
+            except Exception as exc:  # pragma: no cover - defensive cleanup
+                _LOGGER.warning("Grocy client close failed: %s", type(exc).__name__)
+        try:
+            await self.hass.async_add_executor_job(self.store.close)
+        except Exception as exc:  # pragma: no cover - defensive cleanup
+            _LOGGER.warning("Store close failed: %s", type(exc).__name__)
 
     def _derive_merchant_snapshot(
         self,
@@ -847,8 +911,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     stock_by_product[entry.product_id] = (
                         stock_by_product.get(entry.product_id, 0.0) + entry.amount
                     )
-            except GroceryHubError:
-                pass
+            except GroceryHubError as exc:
+                _LOGGER.debug("Grocy stock read skipped: %s", self._scrub(str(exc)))
         for prod in self._grocy_products:
             watch_flag = str(prod.userfields.get("watch_price", "")).lower() in {"1", "true", "yes"}
             below_min = prod.min_stock_amount > 0 and (

@@ -1,0 +1,12 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 401,
+  "response": {
+    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+    "title": "Unauthorized",
+    "status": 401,
+    "traceId": "00-f02d23ddd77afd65d6dd99976eacb81c-fe35cd809dd53655-00"
+  }
+}

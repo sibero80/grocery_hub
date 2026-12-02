@@ -13,7 +13,7 @@ Home Assistant custom integration (with a pure-Python domain core) that compares
   - **Tiendas D1** (`d1`)
   - **Euro Supermercados** (`euro`)
   - **La Vaquita** (`vaquita`)
-  - **Grupo Éxito** (`exito`) — *see [Éxito Cloudflare Note](#%C3%A9xito-cloudflare-note)*
+  - **Grupo Éxito** (`exito`)
 - **Grocy integration**: Reads your Grocy product catalog and open shopping list, and persists SKU mappings and historical prices in SQLite.
 - **Price-History & Diagnostics Sidebar Panel**: Registers a self-contained **Grocery Hub** panel (`/grocery_hub`, `<grocery-hub-panel>`) with price history, merchant comparisons, SKU mapping management, quote inspection, and rate-limiter/canary health.
 - **Owner Dialog & Notifications**: Supports **WhatsApp** (`WhatsAppOwnerChannel`) and **Home Assistant actionable notifications** (`ha_notify` / `mobile_app` fallback) for interactive SKU matching and plan approvals.
@@ -64,6 +64,23 @@ The **Grocery Hub** config flow walks through three steps (all settings remain e
 
 ---
 
+## Merchant notes
+
+- **Éxito** is integrated through its VTEX account host (`https://exitocol.vtexcommercestable.com.br`) because `www.exito.com` answers non-browser clients with a Cloudflare Managed Challenge. Product links still open on `www.exito.com`; all traffic stays on the central rate limiter, and any Cloudflare challenge halts the adapter. See [ADR-004](docs/decisions/ADR-004-exito-vtex-account-host.md) and [research/exito](research/exito/README.md).
+- **Éxito login is passwordless.** The account has no password provider, so the adapter uses the VTEX email access key. By default it escalates the OTP to the owner; when the owner-delegated handoff is configured, it fetches the key from the owner's n8n Gmail workflow instead. In Home Assistant, create `<config>/grocery_hub/secrets/exito.json` (mode `0600`) and restart Core (or reload the entry):
+
+  ```json
+  {
+    "code_webhook_url": "http://<n8n-host>:5678/webhook/grocery-hub-exito-access-key",
+    "code_webhook_token": "<n8n header-auth token>",
+    "access_key_login": "<account email that receives the key>"
+  }
+  ```
+
+  For CLI and tests the equivalent env vars are `GROCERY_EXITO_CODE_WEBHOOK`, `GROCERY_EXITO_CODE_WEBHOOK_TOKEN`, and `GROCERY_EXITO_ACCESS_KEY_LOGIN`. Without either configuration the adapter escalates the OTP as before. See [ADR-005](docs/decisions/ADR-005-owner-delegated-email-access-key.md).
+
+---
+
 ## Services
 
 All services are exposed under the `grocery_hub` domain:
@@ -110,6 +127,7 @@ Grocery Hub enforces strict runtime invariants in `custom_components/grocery_hub
 - `custom_components/grocery_hub/core/` — Pure-Python domain core (models, integer-centavo money, invariants, rate limiter, Grocy client, unit parser, matcher, optimizer, planner, SQLite store, merchant adapters).
 - `custom_components/grocery_hub/` — Home Assistant integration glue (`config_flow.py`, `coordinator.py`, `sensor.py`, `services.py`, `diagnostics.py`, `panel/`).
 - `tools/scrub.py` — HAR / JSON / text secret & PII scrubber.
+- `tools/ha_deploy.py` — SSH deployment helper for the integration and `exito.json` (e.g. `python3 -m tools.ha_deploy --host homeassistant.local --user hassio --secrets-file ~/exito.json --restart`).
 - `tests/` — `unit/`, `contract/`, `replay/`, and opt-in `live/` suites.
 
 ```bash

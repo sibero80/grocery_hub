@@ -1,0 +1,622 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": {
+    "postalCode": "110111",
+    "country": "COL",
+    "salesChannel": null,
+    "allowMultipleDeliveries": true,
+    "minimumOrderValue": 0,
+    "items": [
+      {
+        "id": "81933",
+        "requestIndex": 0,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1",
+          "exitocol088"
+        ],
+        "price": 809000,
+        "sellingPrice": 809000,
+        "listPrice": 809000,
+        "availability": "available",
+        "unitMultiplier": 1.0,
+        "measurementUnit": "un"
+      },
+      {
+        "id": "490441",
+        "requestIndex": 1,
+        "quantity": 2,
+        "seller": "1",
+        "sellerChain": [
+          "1",
+          "exitocol088"
+        ],
+        "price": 590000,
+        "sellingPrice": 590000,
+        "listPrice": 590000,
+        "availability": "available",
+        "unitMultiplier": 1.0,
+        "measurementUnit": "un"
+      },
+      {
+        "id": "1825095",
+        "requestIndex": 2,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1",
+          "exitocol088"
+        ],
+        "price": 2110000,
+        "sellingPrice": 2110000,
+        "listPrice": 2110000,
+        "availability": "cannotBeDelivered",
+        "unitMultiplier": 1.0,
+        "measurementUnit": "un"
+      },
+      {
+        "id": "3847628",
+        "requestIndex": 3,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1",
+          "exitocol088"
+        ],
+        "price": null,
+        "sellingPrice": null,
+        "listPrice": null,
+        "availability": "withoutStock",
+        "unitMultiplier": 1.0,
+        "measurementUnit": "un"
+      }
+    ],
+    "logisticsInfo": [
+      {
+        "itemIndex": 0,
+        "selectedSla": null,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": [
+          {
+            "id": "CompraRecoge_Programado (ptorecogida_088)",
+            "name": "CompraRecoge_Programado (ptorecogida_088)",
+            "deliveryChannel": "pickup-in-point",
+            "price": 0,
+            "listPrice": 0,
+            "shippingEstimate": "2h",
+            "shippingEstimateDate": "2026-12-02T16:28:00-05:00",
+            "polygonName": "Exito-Colina-088",
+            "courierName": null,
+            "availableDeliveryWindows": [
+              {
+                "startDateUtc": "2026-12-02T17:00:00+00:00",
+                "endDateUtc": "2026-12-02T18:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-02T18:00:00+00:00",
+                "endDateUtc": "2026-12-02T19:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-02T19:00:00+00:00",
+                "endDateUtc": "2026-12-02T20:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T10:00:00+00:00",
+                "endDateUtc": "2026-12-03T11:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T11:00:00+00:00",
+                "endDateUtc": "2026-12-03T12:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T13:00:00+00:00",
+                "endDateUtc": "2026-12-03T14:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T14:00:00+00:00",
+                "endDateUtc": "2026-12-03T15:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T15:00:00+00:00",
+                "endDateUtc": "2026-12-03T16:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T17:00:00+00:00",
+                "endDateUtc": "2026-12-03T18:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T18:00:00+00:00",
+                "endDateUtc": "2026-12-03T19:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T19:00:00+00:00",
+                "endDateUtc": "2026-12-03T20:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T10:00:00+00:00",
+                "endDateUtc": "2026-12-04T11:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T11:00:00+00:00",
+                "endDateUtc": "2026-12-04T12:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T13:00:00+00:00",
+                "endDateUtc": "2026-12-04T14:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T14:00:00+00:00",
+                "endDateUtc": "2026-12-04T15:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T15:00:00+00:00",
+                "endDateUtc": "2026-12-04T16:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              }
+            ],
+            "deliveryIds": [
+              {
+                "warehouseId": "88_1",
+                "courierId": "CompraRecoge_Programado",
+                "dockId": "1"
+              }
+            ]
+          },
+          {
+            "id": "Domicilio_Programado",
+            "name": "Domicilio_Programado",
+            "deliveryChannel": "delivery",
+            "price": 87000,
+            "listPrice": 87000,
+            "shippingEstimate": "2h",
+            "shippingEstimateDate": "2026-12-02T16:28:00-05:00",
+            "polygonName": "Exito-Colina-088",
+            "courierName": null,
+            "availableDeliveryWindows": [
+              {
+                "startDateUtc": "2026-12-03T12:00:00+00:00",
+                "endDateUtc": "2026-12-03T16:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T16:00:00+00:00",
+                "endDateUtc": "2026-12-03T20:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T08:00:00+00:00",
+                "endDateUtc": "2026-12-04T12:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T12:00:00+00:00",
+                "endDateUtc": "2026-12-04T16:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T16:00:00+00:00",
+                "endDateUtc": "2026-12-04T20:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              }
+            ],
+            "deliveryIds": [
+              {
+                "warehouseId": "88_1",
+                "courierId": "Domicilio_Programado",
+                "dockId": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "itemIndex": 1,
+        "selectedSla": null,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": [
+          {
+            "id": "CompraRecoge_Programado (ptorecogida_088)",
+            "name": "CompraRecoge_Programado (ptorecogida_088)",
+            "deliveryChannel": "pickup-in-point",
+            "price": 0,
+            "listPrice": 0,
+            "shippingEstimate": "2h",
+            "shippingEstimateDate": "2026-12-02T16:28:00-05:00",
+            "polygonName": "Exito-Colina-088",
+            "courierName": null,
+            "availableDeliveryWindows": [
+              {
+                "startDateUtc": "2026-12-02T17:00:00+00:00",
+                "endDateUtc": "2026-12-02T18:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-02T18:00:00+00:00",
+                "endDateUtc": "2026-12-02T19:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-02T19:00:00+00:00",
+                "endDateUtc": "2026-12-02T20:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T10:00:00+00:00",
+                "endDateUtc": "2026-12-03T11:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T11:00:00+00:00",
+                "endDateUtc": "2026-12-03T12:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T13:00:00+00:00",
+                "endDateUtc": "2026-12-03T14:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T14:00:00+00:00",
+                "endDateUtc": "2026-12-03T15:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T15:00:00+00:00",
+                "endDateUtc": "2026-12-03T16:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T17:00:00+00:00",
+                "endDateUtc": "2026-12-03T18:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T18:00:00+00:00",
+                "endDateUtc": "2026-12-03T19:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T19:00:00+00:00",
+                "endDateUtc": "2026-12-03T20:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T10:00:00+00:00",
+                "endDateUtc": "2026-12-04T11:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T11:00:00+00:00",
+                "endDateUtc": "2026-12-04T12:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T13:00:00+00:00",
+                "endDateUtc": "2026-12-04T14:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T14:00:00+00:00",
+                "endDateUtc": "2026-12-04T15:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T15:00:00+00:00",
+                "endDateUtc": "2026-12-04T16:00:59+00:00",
+                "price": 0,
+                "lisPrice": 0,
+                "tax": 0
+              }
+            ],
+            "deliveryIds": [
+              {
+                "warehouseId": "88_1",
+                "courierId": "CompraRecoge_Programado",
+                "dockId": "1"
+              }
+            ]
+          },
+          {
+            "id": "Domicilio_Programado",
+            "name": "Domicilio_Programado",
+            "deliveryChannel": "delivery",
+            "price": 163000,
+            "listPrice": 163000,
+            "shippingEstimate": "2h",
+            "shippingEstimateDate": "2026-12-02T16:28:00-05:00",
+            "polygonName": "Exito-Colina-088",
+            "courierName": null,
+            "availableDeliveryWindows": [
+              {
+                "startDateUtc": "2026-12-03T12:00:00+00:00",
+                "endDateUtc": "2026-12-03T16:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-03T16:00:00+00:00",
+                "endDateUtc": "2026-12-03T20:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T08:00:00+00:00",
+                "endDateUtc": "2026-12-04T12:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T12:00:00+00:00",
+                "endDateUtc": "2026-12-04T16:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              },
+              {
+                "startDateUtc": "2026-12-04T16:00:00+00:00",
+                "endDateUtc": "2026-12-04T20:00:59+00:00",
+                "price": 940000,
+                "lisPrice": 940000,
+                "tax": 0
+              }
+            ],
+            "deliveryIds": [
+              {
+                "warehouseId": "88_1",
+                "courierId": "Domicilio_Programado",
+                "dockId": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "itemIndex": 2,
+        "selectedSla": null,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": []
+      },
+      {
+        "itemIndex": 3,
+        "selectedSla": null,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": []
+      }
+    ],
+    "messages": [
+      {
+        "code": "withoutStock",
+        "text": "El ítem Televisor  LG 85 pulgadas LED Uhd4K Smart TV 85NU855BPSA NANO Magic Control no tiene inventario",
+        "status": "error",
+        "fields": {
+          "ean": "8806096726112",
+          "itemIndex": "3",
+          "skuName": "Televisor  LG 85 pulgadas LED Uhd4K Smart TV 85NU855BPSA NANO Magic Control"
+        }
+      },
+      {
+        "code": "cannotBeDelivered",
+        "text": "El ítem Carne de res molida 97% magra  fresca (450  gr) no pudo ser enviado para las coordenadas seleccionadas",
+        "status": "error",
+        "fields": {
+          "ean": "7707184220837",
+          "itemIndex": "2",
+          "skuName": "Carne de res molida 97% magra  fresca (450  gr)"
+        }
+      }
+    ],
+    "totals": [
+      {
+        "id": "Items",
+        "name": "Total de los items",
+        "value": 1989000
+      }
+    ],
+    "ratesAndBenefitsData": {
+      "rateAndBenefitsIdentifiers": [],
+      "teaser": [
+        {
+          "featured": true,
+          "id": "03a191ab-27db-409e-a622-f26252129af9",
+          "name": "exito1_20_aliado_franja_id45422_cat3_02dic_02dic",
+          "generalValues": {
+            "usuario": "mgaviriaa"
+          },
+          "conditions": {
+            "parameters": [
+              {
+                "name": "RestrictionsBins",
+                "value": "231030,266000,510120,515067,521897,522679,524238,526517,526522,555845,570423,590309,51551332,52143236,54492050,54493931,54549479,54556075,54557039,54597402,55537222,55953970"
+              }
+            ],
+            "minimumQuantity": 0
+          },
+          "effects": {
+            "parameters": [
+              {
+                "name": "PercentualDiscount",
+                "value": "20"
+              }
+            ]
+          },
+          "teaserType": "Profiler"
+        },
+        {
+          "featured": true,
+          "id": "f2ee8d7d-c392-4fce-a257-8644795276a2",
+          "name": "cmp_20_fisi_1403173_mcdo_cat1_ID_45214_DANE_lim_dic02_dic02",
+          "generalValues": {
+            "usuario": "mgaviriaa",
+            "CodigoSincoPromo": "1403173"
+          },
+          "conditions": {
+            "parameters": [
+              {
+                "name": "ZipCodeRange",
+                "value": "5837-5837|inclusive#5579-5579|inclusive#5664-5664|inclusive#5656-5656|inclusive#5360-5360|inclusive#5376-5376|inclusive#5631-5631|inclusive#5615-5615|inclusive#5088-5088|inclusive#5001-5001|inclusive#5266-5266|inclusive#5761-5761|inclusive#5042-5042|inclusive#5212-5212|inclusive#5129-5129|inclusive#5318-5318|inclusive#5079-5079|inclusive#5686-5686|inclusive#5380-5380|inclusive#"
+              }
+            ],
+            "minimumQuantity": 0
+          },
+          "effects": {
+            "parameters": [
+              {
+                "name": "PercentualDiscount",
+                "value": "20"
+              }
+            ]
+          },
+          "teaserType": "Profiler"
+        },
+        {
+          "featured": true,
+          "id": "207e0eac-e9e6-492c-bc79-e4c8ca9db4b0",
+          "name": "exito1_20_aliado_franja_id45422_cat2_02dic_02dic",
+          "generalValues": {
+            "usuario": "angmendez"
+          },
+          "conditions": {
+            "parameters": [
+              {
+                "name": "RestrictionsBins",
+                "value": "231030,266000,510120,515067,521897,522679,524238,526517,526522,555845,570423,590309,51551332,52143236,54492050,54493931,54549479,54556075,54557039,54597402,55537222,55953970"
+              }
+            ],
+            "minimumQuantity": 0
+          },
+          "effects": {
+            "parameters": [
+              {
+                "name": "PercentualDiscount",
+                "value": "20"
+              }
+            ]
+          },
+          "teaserType": "Profiler"
+        }
+      ],
+      "campaigns": [
+        {
+          "id": "1fc52ea1-7296-480f-9abb-5093875721ef",
+          "name": "promo_plu_servicio_gratis_01ene_31dic"
+        }
+      ]
+    },
+    "sellers": [
+      {
+        "id": "1",
+        "name": "exito",
+        "logo": null,
+        "minimumOrderValue": 0
+      }
+    ],
+    "pickupPoints": [
+      {
+        "id": "exitocol088_ptorecogida_088",
+        "friendlyName": "Exito Colina"
+      }
+    ]
+  }
+}

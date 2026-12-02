@@ -1,0 +1,130 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": {
+    "items": [
+      {
+        "id": "490441",
+        "requestIndex": 0,
+        "quantity": 1,
+        "seller": "1",
+        "sellerChain": [
+          "1"
+        ],
+        "tax": 0,
+        "priceValidUntil": null,
+        "price": null,
+        "listPrice": null,
+        "rewardValue": 0,
+        "sellingPrice": null,
+        "offerings": [],
+        "priceTags": [],
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "parentItemIndex": null,
+        "parentAssemblyBinding": null,
+        "availability": "withoutPriceFulfillment",
+        "catalogProvider": "vrn:vtex.catalog-api-proxy:-:exitocol:master:/proxy/authenticated/catalog/pvt/sku/stockkeepingunitbyid/490441",
+        "priceDefinition": null,
+        "priceTable": null
+      }
+    ],
+    "ratesAndBenefitsData": null,
+    "paymentData": {
+      "installmentOptions": [],
+      "paymentSystems": [],
+      "payments": [],
+      "giftCards": [],
+      "giftCardMessages": [],
+      "availableAccounts": [],
+      "availableTokens": [],
+      "availableAssociations": {}
+    },
+    "selectableGifts": [],
+    "marketingData": null,
+    "postalCode": "110111",
+    "country": "COL",
+    "logisticsInfo": [
+      {
+        "itemIndex": 0,
+        "addressId": null,
+        "selectedSla": null,
+        "selectedDeliveryChannel": null,
+        "quantity": 1,
+        "shipsTo": [
+          "COL"
+        ],
+        "slas": [],
+        "deliveryChannels": [
+          {
+            "id": "delivery"
+          }
+        ]
+      }
+    ],
+    "messages": [
+      {
+        "code": "withoutPriceFulfillment",
+        "text": "El ítem Arroz ROA integral (1000  gr) no está disponible",
+        "status": "error",
+        "fields": {
+          "ean": "7702552300111",
+          "itemIndex": "0",
+          "skuName": "Arroz ROA integral (1000  gr)"
+        }
+      }
+    ],
+    "purchaseConditions": {
+      "itemPurchaseConditions": [
+        {
+          "id": "490441",
+          "seller": "1",
+          "sellerChain": [
+            "1"
+          ],
+          "slas": [],
+          "price": null,
+          "listPrice": null
+        }
+      ]
+    },
+    "pickupPoints": [],
+    "subscriptionData": null,
+    "totals": [],
+    "itemMetadata": {
+      "items": [
+        {
+          "id": "490441",
+          "seller": "1",
+          "assemblyOptions": [
+            {
+              "id": "substitute-option",
+              "name": "substitute-option",
+              "required": false,
+              "inputValues": {
+                "text": {
+                  "maximumNumberOfCharacters": 100,
+                  "domain": []
+                }
+              },
+              "composition": null
+            }
+          ],
+          "catalogProvider": "vrn:vtex.catalog-api-proxy:-:exitocol:master:/proxy/authenticated/catalog/pvt/sku/stockkeepingunitbyid/490441"
+        }
+      ]
+    },
+    "sellers": [
+      {
+        "id": "1",
+        "name": "exito",
+        "logo": null,
+        "minimumOrderValue": 0
+      }
+    ],
+    "allowMultipleDeliveries": true,
+    "minimumOrderValue": 0
+  }
+}

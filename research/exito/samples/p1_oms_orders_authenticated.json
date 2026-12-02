@@ -1,0 +1,41 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br",
+    "auth": "VtexIdclientAutCookie_exitocol (owner session; values never stored)"
+  },
+  "status": 200,
+  "response": {
+    "paging": {
+      "total": 33,
+      "pages": 17,
+      "currentPage": 1,
+      "perPage": 2
+    },
+    "list": [
+      {
+        "orderId": "exitocol-replay-01",
+        "sequence": "23974125",
+        "creationDate": "2026-11-10T01:59:14.0000000+00:00",
+        "status": "payment-approved",
+        "statusDescription": "Pagamento Aprovado",
+        "totalValue": 12021000.0,
+        "totalItems": 11,
+        "salesChannel": "1",
+        "currencyCode": "COP",
+        "marketplaceOrderId": null
+      },
+      {
+        "orderId": "exitocol-replay-02",
+        "sequence": "23255826",
+        "creationDate": "2026-09-01T03:02:47.0000000+00:00",
+        "status": "payment-approved",
+        "statusDescription": "Pagamento Aprovado",
+        "totalValue": 35319100.0,
+        "totalItems": 18,
+        "salesChannel": "1",
+        "currencyCode": "COP",
+        "marketplaceOrderId": null
+      }
+    ]
+  }
+}

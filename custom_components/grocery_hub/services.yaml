@@ -24,8 +24,6 @@ quote_list:
       default: false
       selector:
         boolean:
-  response:
-    optional: false
 
 populate_carts:
   name: Populate merchant carts
@@ -58,8 +56,6 @@ populate_carts:
       required: true
       selector:
         boolean:
-  response:
-    optional: true
 
 refresh_prices:
   name: Refresh watchlist prices
@@ -84,8 +80,6 @@ refresh_prices:
       default: false
       selector:
         boolean:
-  response:
-    optional: true
 
 import_orders:
   name: Import historical orders
@@ -117,8 +111,6 @@ import_orders:
       default: true
       selector:
         boolean:
-  response:
-    optional: true
 
 resolve_mapping:
   name: Resolve SKU mapping
@@ -189,8 +181,6 @@ resolve_mapping:
             - same_brand_variant
             - same_brand_other_size
             - substitute
-  response:
-    optional: true
 
 set_cart_policy:
   name: Set pre-existing cart policy
@@ -230,5 +220,3 @@ set_cart_policy:
       required: false
       selector:
         text:
-  response:
-    optional: true

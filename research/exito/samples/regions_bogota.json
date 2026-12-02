@@ -1,0 +1,45 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": [
+    {
+      "id": "U1cjZXhpdG9jb2wwMzU1O2V4aXRvY29sMDQ2O2V4aXRvY29sMDUzO2V4aXRvY29sMDg5O2V4aXRvY29sNDk3O2V4aXRvY29sNTc4O2V4aXRvY29sNTgwO2V4aXRvY29sNjIw",
+      "sellers": [
+        {
+          "id": "exitocol0355",
+          "name": "exitocol0355"
+        },
+        {
+          "id": "exitocol046",
+          "name": "exitocol046"
+        },
+        {
+          "id": "exitocol053",
+          "name": "exitocol053"
+        },
+        {
+          "id": "exitocol089",
+          "name": "exitocol089"
+        },
+        {
+          "id": "exitocol497",
+          "name": "exitocol497"
+        },
+        {
+          "id": "exitocol578",
+          "name": "exitocol578"
+        },
+        {
+          "id": "exitocol580",
+          "name": "exitocol580"
+        },
+        {
+          "id": "exitocol620",
+          "name": "exitocol620"
+        }
+      ]
+    }
+  ]
+}

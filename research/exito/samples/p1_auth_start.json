@@ -1,0 +1,16 @@
+{
+  "request": {
+    "base": "https://exitocol.vtexcommercestable.com.br"
+  },
+  "status": 200,
+  "response": {
+    "showClassicAuthentication": true,
+    "showAccessKeyAuthentication": true,
+    "showPasskeyAuthentication": false,
+    "isAuthenticated": false,
+    "oauthProviders": [
+      "Google",
+      "Facebook"
+    ]
+  }
+}
