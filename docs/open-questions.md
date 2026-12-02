@@ -12,7 +12,7 @@ Non-blocking items from `specs.md` §20 and Phase 0/1 discoveries. Update this f
    - Because `538d0837_playwright-browser` exposes unauthenticated CDP on port `9222`, verify whether port `9222` is published to the host LAN in the add-on network settings and restrict it to the internal Supervisor/add-on network before storing active login sessions in Chromium.
 3. **Vaquita Express (`vaquitaexpress.com.co`) flat shipping fee discrepancy (WP0 / WP2.4)**:
    - Public CMS pages quote conflicting flat delivery fees: `$8.000` (`/domicilios/`), `$9.000` (FAQ), and `$10.000` (T&C), with `$30.000` minimum order and no standing `free_over` threshold (`research/vaquita/README.md`).
-   - `VaquitaAdapter` defaults to a configurable flat fee (`$9.000` / `900_000` centavos); confirm or override via options flow after the first live cart/order check.
+   - `VaquitaAdapter` defaults to a configurable flat fee (`$8.000` / `800_000` centavos); confirm or override via options flow after the first live cart/order check.
 4. **Delivery address, coordinates, and municipality codes (§20.2, WP0-d1 / WP0-euro / WP0-vaquita)**:
    - Provide target Colombian delivery address, `postal_code` (or 5-digit DANE municipality code for Euro), `lat`/`lon` coordinates (required by D1 & Euro VTEX regionalization), and `city`/`neighborhood` (required by Vaquita) via HA config flow or `$GROCERY_SECRETS_DIR` (never committed to git).
 5. **Grocy internal API URL verification (WP-G0)**:

@@ -31,5 +31,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
-        with:
-          integration-path: custom_components/grocery_hub

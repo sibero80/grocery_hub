@@ -1,0 +1,300 @@
+{
+  "title": "Grocery Hub",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Comercios, Grocy y Notificaciones",
+        "description": "Selecciona los comercios colombianos habilitados, la conexión a Grocy, el directorio de secretos y el canal de notificaciones.",
+        "data": {
+          "enabled_merchants": "Comercios habilitados",
+          "secrets_dir": "Ruta del directorio de secretos",
+          "grocy_url": "URL base de Grocy",
+          "grocy_api_key": "Clave API de Grocy",
+          "grocy_verify_ssl": "Verificar certificado TLS de Grocy",
+          "whatsapp_target": "Destinatario de WhatsApp (teléfono o JID)",
+          "whatsapp_account": "Cuenta de WhatsApp (opcional)",
+          "whatsapp_buttons_as_polls": "Emular botones de WhatsApp como encuestas",
+          "fallback_channel": "Canal de notificación de respaldo",
+          "mobile_notify_service": "Servicio notify de app móvil (opcional)"
+        },
+        "data_description": {
+          "secrets_dir": "Directorio con archivos de sesión/login de comercios (por defecto <config>/grocery_hub/secrets).",
+          "grocy_url": "URL interna del complemento, por ejemplo http://a0d7b954-grocy.",
+          "whatsapp_target": "Número o JID de WhatsApp usado por WhatsAppOwnerChannel.",
+          "mobile_notify_service": "Nombre del servicio, p. ej. notify.mobile_app_phone, para respaldo móvil."
+        }
+      },
+      "address": {
+        "title": "Dirección de Entrega",
+        "description": "Configura la dirección colombiana utilizada para simular disponibilidad y costo de envío.",
+        "data": {
+          "postal_code": "Código postal",
+          "dane_code": "Código DANE del municipio (5 dígitos)",
+          "city": "Ciudad",
+          "state": "Departamento",
+          "country": "Código de país",
+          "neighborhood": "Barrio",
+          "street": "Dirección (opcional, redactada en diagnósticos)",
+          "latitude": "Latitud",
+          "longitude": "Longitud"
+        },
+        "data_description": {
+          "dane_code": "Código DANE de 5 dígitos (p. ej. 05001 para Medellín) usado por Euro Supermercados.",
+          "latitude": "Requerida junto con la longitud para tiendas por polígonos como Tiendas D1.",
+          "longitude": "Requerida junto con la latitud para tiendas por polígonos como Tiendas D1."
+        }
+      },
+      "settings": {
+        "title": "Optimizador, Emparejador y Límites de Frecuencia",
+        "description": "Configura los umbrales de emparejamiento, máximo de comercios por cotización y límites de uso cortés por comercio.",
+        "data": {
+          "max_merchants": "Máximo de comercios por plan de compra",
+          "matcher_auto_accept": "Umbral de aceptación automática",
+          "matcher_ask_owner": "Umbral para preguntar al propietario",
+          "matcher_bootstrap_threshold": "Umbral para historial de pedidos",
+          "rate_limit_interval_exito": "Éxito intervalo mínimo (segundos)",
+          "daily_cap_exito": "Éxito límite diario de solicitudes",
+          "rate_limit_interval_d1": "Tiendas D1 intervalo mínimo (segundos)",
+          "daily_cap_d1": "Tiendas D1 límite diario de solicitudes",
+          "rate_limit_interval_euro": "Euro Supermercados intervalo mínimo (segundos)",
+          "daily_cap_euro": "Euro Supermercados límite diario de solicitudes",
+          "rate_limit_interval_vaquita": "La Vaquita intervalo mínimo (segundos)",
+          "daily_cap_vaquita": "La Vaquita límite diario de solicitudes"
+        }
+      }
+    },
+    "error": {
+      "no_merchants": "Selecciona al menos un comercio habilitado.",
+      "invalid_grocy_url": "La URL de Grocy debe comenzar con http:// o https://.",
+      "invalid_postal_code": "El código postal no puede estar vacío.",
+      "incomplete_coordinates": "Ingresa tanto la latitud como la longitud, o deja ambas vacías.",
+      "invalid_coordinates": "La latitud debe estar entre [-90, 90] y la longitud entre [-180, 180].",
+      "invalid_thresholds": "El umbral para preguntar debe ser menor que el umbral automático.",
+      "invalid_rate_limit": "Los intervalos deben ser >= 0.5 s y los límites diarios >= 1.",
+      "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio."
+    },
+    "abort": {
+      "already_configured": "Grocery Hub ya está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de Grocery Hub",
+        "description": "Actualiza comercios, Grocy, dirección de entrega, umbrales, notificaciones y límites por comercio.",
+        "data": {
+          "enabled_merchants": "Comercios habilitados",
+          "secrets_dir": "Ruta del directorio de secretos",
+          "grocy_url": "URL base de Grocy",
+          "grocy_api_key": "Clave API de Grocy (dejar vacío para conservar la actual)",
+          "grocy_verify_ssl": "Verificar certificado TLS de Grocy",
+          "whatsapp_target": "Destinatario de WhatsApp (teléfono o JID)",
+          "whatsapp_account": "Cuenta de WhatsApp (opcional)",
+          "whatsapp_buttons_as_polls": "Emular botones de WhatsApp como encuestas",
+          "fallback_channel": "Canal de notificación de respaldo",
+          "mobile_notify_service": "Servicio notify de app móvil (opcional)",
+          "postal_code": "Código postal",
+          "dane_code": "Código DANE del municipio (5 dígitos)",
+          "city": "Ciudad",
+          "state": "Departamento",
+          "country": "Código de país",
+          "neighborhood": "Barrio",
+          "street": "Dirección (opcional, redactada en diagnósticos)",
+          "latitude": "Latitud",
+          "longitude": "Longitud",
+          "max_merchants": "Máximo de comercios por plan de compra",
+          "matcher_auto_accept": "Umbral de aceptación automática",
+          "matcher_ask_owner": "Umbral para preguntar al propietario",
+          "matcher_bootstrap_threshold": "Umbral para historial de pedidos",
+          "rate_limit_interval_exito": "Éxito intervalo mínimo (segundos)",
+          "daily_cap_exito": "Éxito límite diario de solicitudes",
+          "rate_limit_interval_d1": "Tiendas D1 intervalo mínimo (segundos)",
+          "daily_cap_d1": "Tiendas D1 límite diario de solicitudes",
+          "rate_limit_interval_euro": "Euro Supermercados intervalo mínimo (segundos)",
+          "daily_cap_euro": "Euro Supermercados límite diario de solicitudes",
+          "rate_limit_interval_vaquita": "La Vaquita intervalo mínimo (segundos)",
+          "daily_cap_vaquita": "La Vaquita límite diario de solicitudes"
+        },
+        "data_description": {
+          "secrets_dir": "Directorio con archivos de sesión/login de comercios.",
+          "grocy_url": "URL interna del complemento, por ejemplo http://a0d7b954-grocy.",
+          "whatsapp_target": "Número o JID de WhatsApp usado por WhatsAppOwnerChannel.",
+          "mobile_notify_service": "Nombre del servicio, p. ej. notify.mobile_app_phone, para respaldo móvil.",
+          "dane_code": "Código DANE de 5 dígitos (p. ej. 05001 para Medellín) usado por Euro Supermercados."
+        }
+      }
+    },
+    "error": {
+      "no_merchants": "Selecciona al menos un comercio habilitado.",
+      "invalid_grocy_url": "La URL de Grocy debe comenzar con http:// o https://.",
+      "invalid_postal_code": "El código postal no puede estar vacío.",
+      "incomplete_coordinates": "Ingresa tanto la latitud como la longitud, o deja ambas vacías.",
+      "invalid_coordinates": "La latitud debe estar entre [-90, 90] y la longitud entre [-180, 180].",
+      "invalid_thresholds": "El umbral para preguntar debe ser menor que el umbral automático.",
+      "invalid_rate_limit": "Los intervalos deben ser >= 0.5 s y los límites diarios >= 1.",
+      "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "exito_status": { "name": "Estado de Éxito" },
+      "exito_last_success": { "name": "Último éxito de Éxito" },
+      "exito_circuit_state": { "name": "Estado del circuito de Éxito" },
+      "exito_daily_budget_used": { "name": "Presupuesto diario usado de Éxito" },
+      "d1_status": { "name": "Estado de Tiendas D1" },
+      "d1_last_success": { "name": "Último éxito de Tiendas D1" },
+      "d1_circuit_state": { "name": "Estado del circuito de Tiendas D1" },
+      "d1_daily_budget_used": { "name": "Presupuesto diario usado de Tiendas D1" },
+      "euro_status": { "name": "Estado de Euro Supermercados" },
+      "euro_last_success": { "name": "Último éxito de Euro Supermercados" },
+      "euro_circuit_state": { "name": "Estado del circuito de Euro Supermercados" },
+      "euro_daily_budget_used": { "name": "Presupuesto diario usado de Euro Supermercados" },
+      "vaquita_status": { "name": "Estado de La Vaquita" },
+      "vaquita_last_success": { "name": "Último éxito de La Vaquita" },
+      "vaquita_circuit_state": { "name": "Estado del circuito de La Vaquita" },
+      "vaquita_daily_budget_used": { "name": "Presupuesto diario usado de La Vaquita" },
+      "last_quote_total": { "name": "Total de la última cotización" },
+      "pending_questions": { "name": "Preguntas pendientes" }
+    }
+  },
+  "issues": {
+    "auth_failed": {
+      "title": "Autenticación requerida para {merchant}",
+      "description": "Grocery Hub encontró un fallo de autenticación o desafío en {merchant} ({detail}). Actualiza las cookies de sesión o credenciales antes de reintentar."
+    },
+    "schema_drift": {
+      "title": "Cambio de estructura detectado en {merchant}",
+      "description": "Falló el canary de salud para {merchant} ({detail}). El sitio o la API del comercio puede haber cambiado."
+    }
+  },
+  "services": {
+    "quote_list": {
+      "name": "Cotizar lista de compras",
+      "description": "Analiza una lista de compras o la lista de Grocy, compara comercios habilitados y devuelve un plan óptimo en COP sin modificar carritos.",
+      "fields": {
+        "items": {
+          "name": "Artículos",
+          "description": "Lista de compras en español (separada por saltos de línea o comas) o demandas estructuradas."
+        },
+        "use_grocy_shopping_list": {
+          "name": "Usar lista de Grocy",
+          "description": "Carga los artículos pendientes de la lista de compras de Grocy cuando no se indican artículos."
+        },
+        "request_approval": {
+          "name": "Solicitar aprobación al propietario",
+          "description": "También pregunta al propietario si aprueba el plan resultante por el canal de diálogo."
+        }
+      }
+    },
+    "populate_carts": {
+      "name": "Llenar carritos de comercios",
+      "description": "Agrega artículos a los carritos de un plan cotizado tras la aprobación de política de carrito y aprobación del plan (INV-2; nunca realiza pedidos).",
+      "fields": {
+        "quote_id": {
+          "name": "ID de cotización",
+          "description": "Identificador de la cotización generada."
+        },
+        "basket_hash": {
+          "name": "Hash de la canasta",
+          "description": "Hash SHA-256 exacto aprobado por el propietario."
+        },
+        "max_total": {
+          "name": "Total máximo (centavos)",
+          "description": "Total máximo aprobado en centavos COP enteros."
+        },
+        "approved": {
+          "name": "Aprobado explícitamente",
+          "description": "Debe ser verdadero para autorizar el llenado del carrito."
+        }
+      }
+    },
+    "refresh_prices": {
+      "name": "Actualizar precios observados",
+      "description": "Ejecuta una actualización cortés de precios para productos vigilados en Grocy y canaries de salud.",
+      "fields": {
+        "merchants": {
+          "name": "Comercios",
+          "description": "Subconjunto opcional de IDs de comercios a actualizar."
+        },
+        "force": {
+          "name": "Forzar fuera de horario nocturno",
+          "description": "Permite actualizar fuera de la ventana 01:00-05:00 America/Bogota."
+        }
+      }
+    },
+    "import_orders": {
+      "name": "Importar pedidos históricos",
+      "description": "Importa pedidos pasados de los comercios habilitados a SQLite y opcionalmente inicializa mapeos de SKU.",
+      "fields": {
+        "merchants": {
+          "name": "Comercios",
+          "description": "Subconjunto opcional de IDs de comercios para importar."
+        },
+        "since": {
+          "name": "Desde fecha",
+          "description": "Filtro opcional de fecha ISO (AAAA-MM-DD) para pedidos históricos."
+        },
+        "bootstrap_mappings": {
+          "name": "Inicializar mapeos de SKU",
+          "description": "Mapea automáticamente coincidencias de alta confianza con productos de Grocy."
+        }
+      }
+    },
+    "resolve_mapping": {
+      "name": "Resolver mapeo de SKU",
+      "description": "Confirma o rechaza un mapeo entre producto Grocy y SKU de comercio en SQLite.",
+      "fields": {
+        "grocy_product_id": {
+          "name": "ID de producto Grocy",
+          "description": "ID del producto en Grocy."
+        },
+        "merchant_id": {
+          "name": "ID de comercio",
+          "description": "Identificador del comercio (exito, d1, euro, vaquita)."
+        },
+        "sku": {
+          "name": "SKU del comercio",
+          "description": "Identificador SKU del comercio (opcional si se indica sku_id)."
+        },
+        "sku_id": {
+          "name": "ID interno de fila SKU",
+          "description": "Identificador skus.id en SQLite usado por el panel de mapeos."
+        },
+        "active": {
+          "name": "Activo",
+          "description": "Indica si se activa (true) o desactiva (false) el mapeo."
+        },
+        "decision": {
+          "name": "Decisión de mapeo",
+          "description": "Decisión del propietario (confirm, deactivate o reject)."
+        },
+        "level": {
+          "name": "Nivel de coincidencia",
+          "description": "Clasificación (exact_sku, ean, same_brand_variant, same_brand_other_size, substitute)."
+        }
+      }
+    },
+    "set_cart_policy": {
+      "name": "Definir política de carrito previo",
+      "description": "Registra la decisión del propietario sobre el carrito existente (leave, include o replace) para un comercio.",
+      "fields": {
+        "merchant_id": {
+          "name": "ID de comercio",
+          "description": "Identificador del comercio (exito, d1, euro, vaquita)."
+        },
+        "policy": {
+          "name": "Política",
+          "description": "Política a aplicar: leave, include o replace."
+        },
+        "confirmed_replace": {
+          "name": "Confirmar retiro de artículos (replace)",
+          "description": "Debe ser verdadero cuando la política es replace para confirmar los artículos removidos."
+        },
+        "quote_id": {
+          "name": "ID de cotización",
+          "description": "ID de cotización opcional para asociar la decisión."
+        }
+      }
+    }
+  }
+}

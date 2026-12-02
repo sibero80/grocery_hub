@@ -1,0 +1,459 @@
+"""Config flow and options flow for the Grocery Hub integration (§14)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import voluptuous as vol
+from homeassistant.config_entries import (  # type: ignore[import-not-found]
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback  # type: ignore[import-not-found]
+from homeassistant.helpers import selector  # type: ignore[import-not-found]
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+from .const import (
+    CONF_CITY,
+    CONF_COUNTRY,
+    CONF_DANE_CODE,
+    CONF_ENABLED_MERCHANTS,
+    CONF_FALLBACK_CHANNEL,
+    CONF_GROCY_API_KEY,
+    CONF_GROCY_URL,
+    CONF_GROCY_VERIFY_SSL,
+    CONF_LATITUDE,
+    CONF_LONGITUDE,
+    CONF_MATCHER_ASK_OWNER,
+    CONF_MATCHER_AUTO_ACCEPT,
+    CONF_MATCHER_BOOTSTRAP_THRESHOLD,
+    CONF_MAX_MERCHANTS,
+    CONF_MOBILE_NOTIFY_SERVICE,
+    CONF_NEIGHBORHOOD,
+    CONF_POSTAL_CODE,
+    CONF_SECRETS_DIR,
+    CONF_STATE,
+    CONF_STREET,
+    CONF_WHATSAPP_ACCOUNT,
+    CONF_WHATSAPP_BUTTONS_AS_POLLS,
+    CONF_WHATSAPP_TARGET,
+    DAILY_CAP_KEYS,
+    DEFAULT_CITY,
+    DEFAULT_COUNTRY,
+    DEFAULT_DAILY_CAP,
+    DEFAULT_DANE_CODE,
+    DEFAULT_ENABLED_MERCHANTS,
+    DEFAULT_FALLBACK_CHANNEL,
+    DEFAULT_GROCY_URL,
+    DEFAULT_GROCY_VERIFY_SSL,
+    DEFAULT_MATCHER_ASK_OWNER,
+    DEFAULT_MATCHER_AUTO_ACCEPT,
+    DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
+    DEFAULT_MAX_MERCHANTS,
+    DEFAULT_POSTAL_CODE,
+    DEFAULT_RATE_LIMIT_INTERVAL_S,
+    DEFAULT_SECRETS_DIR,
+    DEFAULT_STATE,
+    DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
+    DOMAIN,
+    FALLBACK_CHANNELS,
+    MERCHANT_DISPLAY_NAMES,
+    RATE_LIMIT_INTERVAL_KEYS,
+    SUPPORTED_MERCHANTS,
+)
+
+
+def default_config_values() -> dict[str, Any]:
+    """Return canonical default configuration values for Grocery Hub."""
+    defaults: dict[str, Any] = {
+        CONF_ENABLED_MERCHANTS: list(DEFAULT_ENABLED_MERCHANTS),
+        CONF_SECRETS_DIR: DEFAULT_SECRETS_DIR,
+        CONF_GROCY_URL: DEFAULT_GROCY_URL,
+        CONF_GROCY_API_KEY: "",
+        CONF_GROCY_VERIFY_SSL: DEFAULT_GROCY_VERIFY_SSL,
+        CONF_WHATSAPP_TARGET: "",
+        CONF_WHATSAPP_ACCOUNT: "",
+        CONF_WHATSAPP_BUTTONS_AS_POLLS: DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
+        CONF_FALLBACK_CHANNEL: DEFAULT_FALLBACK_CHANNEL,
+        CONF_MOBILE_NOTIFY_SERVICE: "",
+        CONF_POSTAL_CODE: DEFAULT_POSTAL_CODE,
+        CONF_DANE_CODE: DEFAULT_DANE_CODE,
+        CONF_CITY: DEFAULT_CITY,
+        CONF_STATE: DEFAULT_STATE,
+        CONF_COUNTRY: DEFAULT_COUNTRY,
+        CONF_NEIGHBORHOOD: "",
+        CONF_STREET: "",
+        CONF_MAX_MERCHANTS: DEFAULT_MAX_MERCHANTS,
+        CONF_MATCHER_AUTO_ACCEPT: DEFAULT_MATCHER_AUTO_ACCEPT,
+        CONF_MATCHER_ASK_OWNER: DEFAULT_MATCHER_ASK_OWNER,
+        CONF_MATCHER_BOOTSTRAP_THRESHOLD: DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
+    }
+    for merchant_id in SUPPORTED_MERCHANTS:
+        defaults[RATE_LIMIT_INTERVAL_KEYS[merchant_id]] = DEFAULT_RATE_LIMIT_INTERVAL_S
+        defaults[DAILY_CAP_KEYS[merchant_id]] = DEFAULT_DAILY_CAP
+    return defaults
+
+
+def get_merged_entry_config(
+    data: Mapping[str, Any],
+    options: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Merge defaults, ConfigEntry.data, and ConfigEntry.options."""
+    merged = default_config_values()
+    for key, val in data.items():
+        if val is not None:
+            merged[key] = val
+    if options:
+        for key, val in options.items():
+            if val is not None:
+                merged[key] = val
+    return merged
+
+
+def _merchant_selector() -> Any:  # noqa: ANN401
+    options = [
+        selector.SelectOptionDict(
+            value=merchant_id,
+            label=MERCHANT_DISPLAY_NAMES.get(merchant_id, merchant_id),
+        )
+        for merchant_id in SUPPORTED_MERCHANTS
+    ]
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            multiple=True,
+            mode=selector.SelectSelectorMode.LIST,
+        )
+    )
+
+
+def _fallback_channel_selector() -> Any:  # noqa: ANN401
+    options = [
+        selector.SelectOptionDict(value=ch, label=ch)
+        for ch in FALLBACK_CHANNELS
+    ]
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _user_schema_dict(defaults: Mapping[str, Any], *, require_api_key: bool) -> dict[Any, Any]:
+    api_key_marker: Any = (
+        vol.Required(CONF_GROCY_API_KEY, default=str(defaults.get(CONF_GROCY_API_KEY, "")))
+        if require_api_key
+        else vol.Optional(CONF_GROCY_API_KEY, default=str(defaults.get(CONF_GROCY_API_KEY, "")))
+    )
+    return {
+        vol.Required(
+            CONF_ENABLED_MERCHANTS,
+            default=list(defaults.get(CONF_ENABLED_MERCHANTS, DEFAULT_ENABLED_MERCHANTS)),
+        ): _merchant_selector(),
+        vol.Optional(
+            CONF_SECRETS_DIR,
+            default=str(defaults.get(CONF_SECRETS_DIR, DEFAULT_SECRETS_DIR)),
+        ): str,
+        vol.Required(
+            CONF_GROCY_URL,
+            default=str(defaults.get(CONF_GROCY_URL, DEFAULT_GROCY_URL)),
+        ): str,
+        api_key_marker: selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
+        vol.Optional(
+            CONF_GROCY_VERIFY_SSL,
+            default=bool(defaults.get(CONF_GROCY_VERIFY_SSL, DEFAULT_GROCY_VERIFY_SSL)),
+        ): bool,
+        vol.Optional(
+            CONF_WHATSAPP_TARGET,
+            default=str(defaults.get(CONF_WHATSAPP_TARGET, "")),
+        ): str,
+        vol.Optional(
+            CONF_WHATSAPP_ACCOUNT,
+            default=str(defaults.get(CONF_WHATSAPP_ACCOUNT, "")),
+        ): str,
+        vol.Optional(
+            CONF_WHATSAPP_BUTTONS_AS_POLLS,
+            default=bool(
+                defaults.get(CONF_WHATSAPP_BUTTONS_AS_POLLS, DEFAULT_WHATSAPP_BUTTONS_AS_POLLS)
+            ),
+        ): bool,
+        vol.Required(
+            CONF_FALLBACK_CHANNEL,
+            default=str(defaults.get(CONF_FALLBACK_CHANNEL, DEFAULT_FALLBACK_CHANNEL)),
+        ): _fallback_channel_selector(),
+        vol.Optional(
+            CONF_MOBILE_NOTIFY_SERVICE,
+            default=str(defaults.get(CONF_MOBILE_NOTIFY_SERVICE, "")),
+        ): str,
+    }
+
+
+def _address_schema_dict(defaults: Mapping[str, Any]) -> dict[Any, Any]:
+    fields: dict[Any, Any] = {
+        vol.Required(
+            CONF_POSTAL_CODE,
+            default=str(defaults.get(CONF_POSTAL_CODE, DEFAULT_POSTAL_CODE)),
+        ): str,
+        vol.Optional(
+            CONF_DANE_CODE,
+            default=str(defaults.get(CONF_DANE_CODE, DEFAULT_DANE_CODE)),
+        ): str,
+        vol.Optional(
+            CONF_CITY,
+            default=str(defaults.get(CONF_CITY, DEFAULT_CITY)),
+        ): str,
+        vol.Optional(
+            CONF_STATE,
+            default=str(defaults.get(CONF_STATE, DEFAULT_STATE)),
+        ): str,
+        vol.Optional(
+            CONF_COUNTRY,
+            default=str(defaults.get(CONF_COUNTRY, DEFAULT_COUNTRY)),
+        ): str,
+        vol.Optional(
+            CONF_NEIGHBORHOOD,
+            default=str(defaults.get(CONF_NEIGHBORHOOD, "")),
+        ): str,
+        vol.Optional(
+            CONF_STREET,
+            default=str(defaults.get(CONF_STREET, "")),
+        ): str,
+    }
+    lat_val = defaults.get(CONF_LATITUDE)
+    lon_val = defaults.get(CONF_LONGITUDE)
+    if lat_val is not None:
+        fields[vol.Optional(CONF_LATITUDE, default=float(lat_val))] = vol.Coerce(float)
+    else:
+        fields[vol.Optional(CONF_LATITUDE)] = vol.Coerce(float)
+    if lon_val is not None:
+        fields[vol.Optional(CONF_LONGITUDE, default=float(lon_val))] = vol.Coerce(float)
+    else:
+        fields[vol.Optional(CONF_LONGITUDE)] = vol.Coerce(float)
+    return fields
+
+
+def _settings_schema_dict(defaults: Mapping[str, Any]) -> dict[Any, Any]:
+    fields: dict[Any, Any] = {
+        vol.Required(
+            CONF_MAX_MERCHANTS,
+            default=int(defaults.get(CONF_MAX_MERCHANTS, DEFAULT_MAX_MERCHANTS)),
+        ): vol.All(vol.Coerce(int), vol.Range(min=1, max=8)),
+        vol.Required(
+            CONF_MATCHER_AUTO_ACCEPT,
+            default=float(defaults.get(CONF_MATCHER_AUTO_ACCEPT, DEFAULT_MATCHER_AUTO_ACCEPT)),
+        ): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=1.0)),
+        vol.Required(
+            CONF_MATCHER_ASK_OWNER,
+            default=float(defaults.get(CONF_MATCHER_ASK_OWNER, DEFAULT_MATCHER_ASK_OWNER)),
+        ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=0.99)),
+        vol.Required(
+            CONF_MATCHER_BOOTSTRAP_THRESHOLD,
+            default=float(
+                defaults.get(
+                    CONF_MATCHER_BOOTSTRAP_THRESHOLD,
+                    DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
+                )
+            ),
+        ): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=1.0)),
+    }
+    for merchant_id in SUPPORTED_MERCHANTS:
+        interval_key = RATE_LIMIT_INTERVAL_KEYS[merchant_id]
+        cap_key = DAILY_CAP_KEYS[merchant_id]
+        fields[
+            vol.Required(
+                interval_key,
+                default=float(defaults.get(interval_key, DEFAULT_RATE_LIMIT_INTERVAL_S)),
+            )
+        ] = vol.All(vol.Coerce(float), vol.Range(min=0.5, max=300.0))
+        fields[
+            vol.Required(
+                cap_key,
+                default=int(defaults.get(cap_key, DEFAULT_DAILY_CAP)),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=50000))
+    return fields
+
+
+def validate_user_input(user_input: Mapping[str, Any]) -> dict[str, str]:
+    """Validate Grocy, merchant selection, and notification fields."""
+    errors: dict[str, str] = {}
+    merchants = [m for m in user_input.get(CONF_ENABLED_MERCHANTS, ()) if m in SUPPORTED_MERCHANTS]
+    if not merchants:
+        errors[CONF_ENABLED_MERCHANTS] = "no_merchants"
+
+    grocy_url = str(user_input.get(CONF_GROCY_URL, "")).strip()
+    if not grocy_url.startswith(("http://", "https://")):
+        errors[CONF_GROCY_URL] = "invalid_grocy_url"
+
+    mobile_service = str(user_input.get(CONF_MOBILE_NOTIFY_SERVICE, "")).strip()
+    if mobile_service and "." not in mobile_service:
+        errors[CONF_MOBILE_NOTIFY_SERVICE] = "invalid_mobile_service"
+
+    return errors
+
+
+def validate_address_input(user_input: Mapping[str, Any]) -> dict[str, str]:
+    """Validate delivery address fields including postal code and coordinates."""
+    errors: dict[str, str] = {}
+    if not str(user_input.get(CONF_POSTAL_CODE, "")).strip():
+        errors[CONF_POSTAL_CODE] = "invalid_postal_code"
+
+    lat = user_input.get(CONF_LATITUDE)
+    lon = user_input.get(CONF_LONGITUDE)
+    if (lat is None) != (lon is None):
+        errors["base"] = "incomplete_coordinates"
+    elif lat is not None and lon is not None:
+        if not -90.0 <= float(lat) <= 90.0:
+            errors[CONF_LATITUDE] = "invalid_coordinates"
+        if not -180.0 <= float(lon) <= 180.0:
+            errors[CONF_LONGITUDE] = "invalid_coordinates"
+
+    return errors
+
+
+def validate_settings_input(user_input: Mapping[str, Any]) -> dict[str, str]:
+    """Validate matcher thresholds, max_merchants, and per-merchant rate limits."""
+    errors: dict[str, str] = {}
+    auto_accept = float(user_input.get(CONF_MATCHER_AUTO_ACCEPT, DEFAULT_MATCHER_AUTO_ACCEPT))
+    ask_owner = float(user_input.get(CONF_MATCHER_ASK_OWNER, DEFAULT_MATCHER_ASK_OWNER))
+    if ask_owner >= auto_accept:
+        errors[CONF_MATCHER_ASK_OWNER] = "invalid_thresholds"
+
+    for merchant_id in SUPPORTED_MERCHANTS:
+        interval = float(
+            user_input.get(
+                RATE_LIMIT_INTERVAL_KEYS[merchant_id],
+                DEFAULT_RATE_LIMIT_INTERVAL_S,
+            )
+        )
+        cap = int(user_input.get(DAILY_CAP_KEYS[merchant_id], DEFAULT_DAILY_CAP))
+        if interval < 0.5 or cap < 1:
+            errors["base"] = "invalid_rate_limit"
+            break
+
+    return errors
+
+
+class GroceryHubConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg, misc]
+    """Multi-step config flow for Grocery Hub."""
+
+    VERSION = 1
+    MINOR_VERSION = 1
+
+    def __init__(self) -> None:
+        """Initialize accumulated config flow state."""
+        super().__init__()
+        self._data: dict[str, Any] = default_config_values()
+
+    async def async_step_user(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Step 1: Merchants, secrets directory, Grocy, and owner notification settings."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = validate_user_input(user_input)
+            if not errors:
+                self._data.update(user_input)
+                return await self.async_step_address()
+
+        defaults = {**self._data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(_user_schema_dict(defaults, require_api_key=True)),
+            errors=errors,
+        )
+
+    async def async_step_address(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Step 2: Delivery address (postal code, DANE, city, neighborhood, coordinates)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = validate_address_input(user_input)
+            if not errors:
+                self._data.update(user_input)
+                return await self.async_step_settings()
+
+        defaults = {**self._data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="address",
+            data_schema=vol.Schema(_address_schema_dict(defaults)),
+            errors=errors,
+        )
+
+    async def async_step_settings(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Step 3: Matcher thresholds, max_merchants, and per-merchant rate limits."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = validate_settings_input(user_input)
+            if not errors:
+                self._data.update(user_input)
+                await self.async_set_unique_id(DOMAIN)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title="Grocery Hub", data=dict(self._data))
+
+        defaults = {**self._data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="settings",
+            data_schema=vol.Schema(_settings_schema_dict(defaults)),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback  # type: ignore[untyped-decorator]
+    def async_get_options_flow(
+        config_entry: Any,  # noqa: ANN401, ARG004
+    ) -> GroceryHubOptionsFlow:
+        """Return the HA 2026.11 OptionsFlow without setting self.config_entry."""
+        return GroceryHubOptionsFlow()
+
+
+class GroceryHubOptionsFlow(OptionsFlow):  # type: ignore[misc]
+    """Options flow allowing live tuning of Grocery Hub configuration."""
+
+    async def async_step_init(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Edit merchants, secrets, address, Grocy, rate limits, thresholds, and dialog."""
+        current = get_merged_entry_config(
+            self.config_entry.data,
+            self.config_entry.options,
+        )
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            errors.update(validate_user_input(user_input))
+            errors.update(validate_address_input(user_input))
+            errors.update(validate_settings_input(user_input))
+            if not errors:
+                # Preserve existing Grocy API key if omitted/blank on options submit.
+                merged_options = dict(user_input)
+                if not str(merged_options.get(CONF_GROCY_API_KEY, "")).strip():
+                    merged_options[CONF_GROCY_API_KEY] = str(
+                        current.get(CONF_GROCY_API_KEY, "")
+                    )
+                return self.async_create_entry(title="", data=merged_options)
+            current = {**current, **user_input}
+
+        schema_dict: dict[Any, Any] = {}
+        schema_dict.update(_user_schema_dict(current, require_api_key=False))
+        schema_dict.update(_address_schema_dict(current))
+        schema_dict.update(_settings_schema_dict(current))
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(schema_dict),
+            errors=errors,
+        )

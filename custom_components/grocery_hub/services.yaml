@@ -1,0 +1,234 @@
+quote_list:
+  name: Quote shopping list
+  description: Parse a shopping list or Grocy shopping list, compare enabled merchants, and return an optimal COP purchase plan without mutating carts.
+  fields:
+    items:
+      name: Items
+      description: Free-text Spanish shopping list (newline or comma separated) or list of item lines.
+      required: false
+      example: "2 leche deslactosada 1L\narroz 1kg x3"
+      selector:
+        text:
+          multiline: true
+    use_grocy_shopping_list:
+      name: Use Grocy shopping list
+      description: Load open items from Grocy when items are not explicitly provided.
+      required: false
+      default: true
+      selector:
+        boolean:
+    request_approval:
+      name: Request owner approval
+      description: Prompt the owner via the dialog channel to approve the generated plan.
+      required: false
+      default: false
+      selector:
+        boolean:
+  response:
+    optional: false
+
+populate_carts:
+  name: Populate merchant carts
+  description: Populate selected merchant carts for a quoted plan after explicit cart-policy and plan approvals (INV-2; never places an order).
+  fields:
+    quote_id:
+      name: Quote ID
+      description: Identifier of the generated quote to populate.
+      required: true
+      selector:
+        text:
+    basket_hash:
+      name: Basket hash
+      description: Exact SHA-256 basket hash of the approved plan.
+      required: true
+      selector:
+        text:
+    max_total:
+      name: Maximum total (centavos)
+      description: Approved maximum total in integer COP centavos.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1000000000
+          mode: box
+    approved:
+      name: Explicitly approved
+      description: Must be true to authorize cart population.
+      required: true
+      selector:
+        boolean:
+  response:
+    optional: true
+
+refresh_prices:
+  name: Refresh watchlist prices
+  description: Run a polite rate-limited price refresh for watched Grocy products and schema-drift canaries.
+  fields:
+    merchants:
+      name: Merchants
+      description: Optional subset of merchant IDs to refresh.
+      required: false
+      selector:
+        select:
+          multiple: true
+          options:
+            - exito
+            - d1
+            - euro
+            - vaquita
+    force:
+      name: Force outside nightly window
+      description: Allow refresh outside 01:00-05:00 America/Bogota.
+      required: false
+      default: false
+      selector:
+        boolean:
+  response:
+    optional: true
+
+import_orders:
+  name: Import historical orders
+  description: Import historical merchant orders into SQLite and optionally bootstrap SKU mappings.
+  fields:
+    merchants:
+      name: Merchants
+      description: Optional subset of merchant IDs to import from.
+      required: false
+      selector:
+        select:
+          multiple: true
+          options:
+            - exito
+            - d1
+            - euro
+            - vaquita
+    since:
+      name: Since date
+      description: Optional ISO date (YYYY-MM-DD) filter for historical orders.
+      required: false
+      example: "2026-01-01"
+      selector:
+        text:
+    bootstrap_mappings:
+      name: Bootstrap SKU mappings
+      description: Auto-map high-confidence order lines to Grocy products.
+      required: false
+      default: true
+      selector:
+        boolean:
+  response:
+    optional: true
+
+resolve_mapping:
+  name: Resolve SKU mapping
+  description: Confirm or deactivate a Grocy-product to merchant-SKU mapping in SQLite.
+  fields:
+    grocy_product_id:
+      name: Grocy product ID
+      description: Target Grocy product ID.
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
+    merchant_id:
+      name: Merchant ID
+      description: Target merchant identifier.
+      required: true
+      selector:
+        select:
+          options:
+            - exito
+            - d1
+            - euro
+            - vaquita
+    sku:
+      name: Merchant SKU
+      description: Merchant SKU identifier (optional when sku_id is provided).
+      required: false
+      selector:
+        text:
+    sku_id:
+      name: Internal SKU row ID
+      description: SQLite skus.id row identifier (used by the price-history panel).
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 10000000
+          mode: box
+    active:
+      name: Active
+      description: Whether the mapping is active (true) or deactivated (false).
+      required: false
+      default: true
+      selector:
+        boolean:
+    decision:
+      name: Mapping decision
+      description: Panel action decision (confirm activates; reject or deactivate disables).
+      required: false
+      selector:
+        select:
+          options:
+            - confirm
+            - deactivate
+            - reject
+    level:
+      name: Match level
+      description: Match classification level.
+      required: false
+      default: exact_sku
+      selector:
+        select:
+          options:
+            - exact_sku
+            - ean
+            - same_brand_variant
+            - same_brand_other_size
+            - substitute
+  response:
+    optional: true
+
+set_cart_policy:
+  name: Set pre-existing cart policy
+  description: Record the owner's cart policy decision (leave, include, or replace) for a merchant.
+  fields:
+    merchant_id:
+      name: Merchant ID
+      description: Target merchant identifier.
+      required: true
+      selector:
+        select:
+          options:
+            - exito
+            - d1
+            - euro
+            - vaquita
+    policy:
+      name: Policy
+      description: Policy to apply to pre-existing cart items.
+      required: true
+      selector:
+        select:
+          options:
+            - leave
+            - include
+            - replace
+    confirmed_replace:
+      name: Confirm item removal (replace)
+      description: Must be true when replacing a non-empty cart after snapshot inspection.
+      required: false
+      default: false
+      selector:
+        boolean:
+    quote_id:
+      name: Quote ID
+      description: Optional quote ID to associate with this decision.
+      required: false
+      selector:
+        text:
+  response:
+    optional: true

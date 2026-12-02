@@ -1,0 +1,1254 @@
+"""DataUpdateCoordinator and runtime wiring for Grocery Hub (§8, §10-§14)."""
+
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
+
+from homeassistant.helpers import issue_registry as ir  # type: ignore[import-not-found]
+from homeassistant.helpers.update_coordinator import (  # type: ignore[import-not-found]
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
+
+from .config_flow import get_merged_entry_config
+from .const import (
+    CONF_CITY,
+    CONF_COUNTRY,
+    CONF_DANE_CODE,
+    CONF_ENABLED_MERCHANTS,
+    CONF_FALLBACK_CHANNEL,
+    CONF_GROCY_API_KEY,
+    CONF_GROCY_URL,
+    CONF_GROCY_VERIFY_SSL,
+    CONF_LATITUDE,
+    CONF_LONGITUDE,
+    CONF_MATCHER_ASK_OWNER,
+    CONF_MATCHER_AUTO_ACCEPT,
+    CONF_MATCHER_BOOTSTRAP_THRESHOLD,
+    CONF_MAX_MERCHANTS,
+    CONF_MOBILE_NOTIFY_SERVICE,
+    CONF_NEIGHBORHOOD,
+    CONF_POSTAL_CODE,
+    CONF_SECRETS_DIR,
+    CONF_STATE,
+    CONF_STREET,
+    CONF_WHATSAPP_ACCOUNT,
+    CONF_WHATSAPP_BUTTONS_AS_POLLS,
+    CONF_WHATSAPP_TARGET,
+    DAILY_CAP_KEYS,
+    DEFAULT_COUNTRY,
+    DEFAULT_DAILY_CAP,
+    DEFAULT_FALLBACK_CHANNEL,
+    DEFAULT_GROCY_URL,
+    DEFAULT_GROCY_VERIFY_SSL,
+    DEFAULT_MATCHER_ASK_OWNER,
+    DEFAULT_MATCHER_AUTO_ACCEPT,
+    DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
+    DEFAULT_MAX_MERCHANTS,
+    DEFAULT_POSTAL_CODE,
+    DEFAULT_RATE_LIMIT_INTERVAL_S,
+    DEFAULT_UPDATE_INTERVAL,
+    DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
+    DOMAIN,
+    EVENT_ERROR,
+    EVENT_QUESTION,
+    EVENT_QUOTE_READY,
+    ISSUE_AUTH_FAILED_PREFIX,
+    ISSUE_SCHEMA_DRIFT_PREFIX,
+    MERCHANT_DISPLAY_NAMES,
+    RATE_LIMIT_INTERVAL_KEYS,
+    SUPPORTED_MERCHANTS,
+)
+from .core.adapters.d1 import D1Adapter
+from .core.adapters.euro import EuroAdapter
+from .core.adapters.exito import ExitoAdapter
+from .core.adapters.vaquita import VaquitaAdapter
+from .core.cache import ResponseCache
+from .core.dialog import DialogLevel, UserDialogChannel
+from .core.dialog_channels import (
+    FallbackDialogChannel,
+    HaNotifyChannel,
+    WhatsAppOwnerChannel,
+)
+from .core.errors import AuthError, GroceryHubError, LoginLockoutError, SchemaDrift
+from .core.grocy_client import GrocyClient
+from .core.grocy_client import GrocyProduct as ClientGrocyProduct
+from .core.http_client import ManagedHttpSessionFactory
+from .core.invariants import LoginAttemptGuard
+from .core.matcher import (
+    BootstrapResult,
+    GrocyProduct,
+    MatcherConfig,
+    bootstrap_from_orders,
+)
+from .core.models import (
+    Address,
+    Answer,
+    Availability,
+    CartItem,
+    CartPolicy,
+    CartPolicyChoice,
+    CartSnapshot,
+    MatchLevel,
+    Merchant,
+    MerchantKind,
+    Option,
+    PlanApproval,
+    PurchasePlan,
+    ShippingQuote,
+)
+from .core.money import Money, ensure_money
+from .core.optimizer import OptimizerConfig
+from .core.planner import PlannerConfig, QuotePlanner, QuoteResult
+from .core.ratelimit import (
+    BOGOTA_TZ,
+    MerchantBudgetStatus,
+    MerchantRateConfig,
+    RateLimiter,
+    is_in_refresh_window,
+)
+from .core.secrets import RedactedSecret, RedactingLogFilter, SecretsLoader, redact_text
+from .core.store import GroceryStore
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+    from homeassistant.core import HomeAssistant  # type: ignore[import-not-found]
+
+    from .const import GroceryHubConfigEntry
+    from .core.adapters.base import MerchantAdapter
+
+_LOGGER = logging.getLogger(__name__)
+if not any(isinstance(f, RedactingLogFilter) for f in _LOGGER.filters):
+    _LOGGER.addFilter(RedactingLogFilter())
+
+_MERCHANT_BASE_URLS: dict[str, str] = {
+    "exito": "https://www.exito.com",
+    "d1": "https://www.d1.com.co",
+    "euro": "https://www.eurosupermercados.com.co",
+    "vaquita": "https://vaquitaexpress.com.co",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class MerchantStatusSnapshot:
+    """Observable per-merchant status exposed to HA sensor entities (§14)."""
+
+    merchant_id: str
+    status: str
+    last_success: datetime | None
+    circuit_state: str
+    daily_budget_used: int
+    daily_cap: int
+    canary_ok: bool | None
+    canary_checked_at: datetime | None
+    last_error: str | None
+    capabilities: dict[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class GroceryHubCoordinatorData:
+    """Top-level coordinator snapshot consumed by Grocery Hub entities."""
+
+    merchants: dict[str, MerchantStatusSnapshot]
+    last_quote_total: Money | None
+    last_quote_id: str | None
+    pending_questions_count: int
+    in_refresh_window: bool
+    grocy_products_count: int
+    updated_at: datetime
+
+
+class _TrackedDialogChannel(UserDialogChannel):
+    """Wraps a UserDialogChannel to track pending questions and emit HA events."""
+
+    def __init__(
+        self,
+        inner: UserDialogChannel,
+        *,
+        on_question_start: Callable[[str, str, Sequence[Option]], None],
+        on_question_end: Callable[[str, Answer | None], None],
+    ) -> None:
+        self._inner = inner
+        self._on_start = on_question_start
+        self._on_end = on_question_end
+
+    async def notify(self, text: str, *, level: DialogLevel = "info") -> None:
+        await self._inner.notify(text, level=level)
+
+    async def ask_choice(
+        self,
+        question_id: str,
+        text: str,
+        options: list[Option],
+        timeout_s: int,
+        default: str | None,
+    ) -> Answer:
+        self._on_start(question_id, text, options)
+        answer: Answer | None = None
+        try:
+            answer = await self._inner.ask_choice(question_id, text, options, timeout_s, default)
+            return answer
+        finally:
+            self._on_end(question_id, answer)
+
+    async def ask_text(
+        self,
+        question_id: str,
+        text: str,
+        timeout_s: int,
+    ) -> Answer:
+        self._on_start(question_id, text, ())
+        answer: Answer | None = None
+        try:
+            answer = await self._inner.ask_text(question_id, text, timeout_s)
+            return answer
+        finally:
+            self._on_end(question_id, answer)
+
+
+def _to_matcher_grocy_product(
+    item: ClientGrocyProduct,
+    barcodes: Sequence[str] = (),
+) -> GrocyProduct:
+    """Convert a GrocyClient product record into a matcher GrocyProduct."""
+    uf = item.userfields
+    preferred = tuple(
+        part.strip().lower()
+        for part in str(uf.get("preferred_merchants", "") or "").split(",")
+        if part.strip()
+    )
+    allow_subs_raw = uf.get("allow_substitutes")
+    allow_subs = (
+        True
+        if allow_subs_raw is None
+        else str(allow_subs_raw).lower() not in {"0", "false"}
+    )
+    return GrocyProduct(
+        id=item.id,
+        name=item.name,
+        brand=str(uf["brand"]).strip() if uf.get("brand") else None,
+        variant=str(uf["variant"]).strip() if uf.get("variant") else None,
+        size_text=str(uf["size_text"]).strip() if uf.get("size_text") else None,
+        barcodes=tuple(barcodes),
+        preferred_merchants=preferred,
+        allow_substitutes=allow_subs,
+    )
+
+
+def build_address_from_config(config: Mapping[str, Any]) -> Address:
+    """Build an Address model from merged config/options values."""
+    postal = str(config.get(CONF_POSTAL_CODE) or "").strip()
+    dane = str(config.get(CONF_DANE_CODE) or "").strip()
+    # Keep 5-digit DANE code accessible via postal_code fallback when postal is unset,
+    # while preserving Colombian 4-72 postal_code when provided.
+    effective_postal = postal or dane or DEFAULT_POSTAL_CODE
+    lat_raw = config.get(CONF_LATITUDE)
+    lon_raw = config.get(CONF_LONGITUDE)
+    lat = float(lat_raw) if lat_raw is not None and lat_raw != "" else None
+    lon = float(lon_raw) if lon_raw is not None and lon_raw != "" else None
+    return Address(
+        postal_code=effective_postal,
+        country=str(config.get(CONF_COUNTRY) or DEFAULT_COUNTRY).strip() or DEFAULT_COUNTRY,
+        state=str(config.get(CONF_STATE) or "").strip() or None,
+        city=str(config.get(CONF_CITY) or "").strip() or None,
+        neighborhood=str(config.get(CONF_NEIGHBORHOOD) or "").strip() or None,
+        street=str(config.get(CONF_STREET) or "").strip() or None,
+        lat=lat,
+        lon=lon,
+    )
+
+
+class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  # type: ignore[misc]
+    """Central HA coordinator orchestrating adapters, Grocy, store, limiter, and planner."""
+
+    config_entry: GroceryHubConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: GroceryHubConfigEntry,
+        *,
+        store: GroceryStore | None = None,
+        adapters: Mapping[str, MerchantAdapter] | None = None,
+        grocy_client: GrocyClient | None = None,
+        dialog_channel: UserDialogChannel | None = None,
+        now_wall: Callable[[], datetime] | None = None,
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=DEFAULT_UPDATE_INTERVAL,
+        )
+        self._config = get_merged_entry_config(entry.data, entry.options)
+        self._now_wall = now_wall or (lambda: datetime.now(tz=UTC))
+
+        data_dir = Path(hass.config.path("grocery_hub"))
+        self._data_dir = data_dir
+        configured_secrets = str(self._config.get(CONF_SECRETS_DIR, "")).strip()
+        env_secrets = os.environ.get("GROCERY_SECRETS_DIR", "").strip()
+        self._secrets_dir = (
+            Path(configured_secrets)
+            if configured_secrets
+            else (Path(env_secrets) if env_secrets else data_dir / "secrets")
+        )
+        self._secrets_loader = SecretsLoader(self._secrets_dir)
+        self._extra_secrets: tuple[RedactedSecret, ...] = ()
+
+        self._enabled_merchants: tuple[str, ...] = tuple(
+            m for m in self._config.get(CONF_ENABLED_MERCHANTS, SUPPORTED_MERCHANTS)
+            if m in SUPPORTED_MERCHANTS
+        ) or SUPPORTED_MERCHANTS
+
+        self.address: Address = build_address_from_config(self._config)
+        self.store: GroceryStore = store or GroceryStore(data_dir / "grocery_hub.db")
+
+        rate_configs = {
+            merchant_id: MerchantRateConfig(
+                min_interval_s=float(
+                    self._config.get(
+                        RATE_LIMIT_INTERVAL_KEYS[merchant_id],
+                        DEFAULT_RATE_LIMIT_INTERVAL_S,
+                    )
+                ),
+                daily_cap=int(
+                    self._config.get(DAILY_CAP_KEYS[merchant_id], DEFAULT_DAILY_CAP)
+                ),
+            )
+            for merchant_id in SUPPORTED_MERCHANTS
+        }
+        self.rate_limiter = RateLimiter(
+            merchant_configs=rate_configs,
+            store=self.store,
+            on_circuit_open=self._on_circuit_open,
+            now_wall=self._now_wall,
+        )
+        self.cache = ResponseCache(store=self.store, now_wall=self._now_wall)
+        self.login_guard = LoginAttemptGuard()
+
+        self.session_factory = ManagedHttpSessionFactory(
+            self.rate_limiter,
+            sessions_dir=data_dir / "sessions",
+            store=self.store,
+            logger=_LOGGER,
+        )
+
+        self._injected_adapters = dict(adapters) if adapters is not None else None
+        self.adapters: dict[str, MerchantAdapter] = (
+            dict(adapters) if adapters is not None else self._build_adapters()
+        )
+
+        self.grocy_client: GrocyClient | None = grocy_client
+        if self.grocy_client is None:
+            raw_key = str(self._config.get(CONF_GROCY_API_KEY, "")).strip()
+            if raw_key:
+                self.grocy_client = GrocyClient(
+                    base_url=str(self._config.get(CONF_GROCY_URL, DEFAULT_GROCY_URL)),
+                    api_key=RedactedSecret(raw_key),
+                    verify_ssl=bool(
+                        self._config.get(CONF_GROCY_VERIFY_SSL, DEFAULT_GROCY_VERIFY_SSL)
+                    ),
+                )
+
+        self._whatsapp_channel: WhatsAppOwnerChannel | None = None
+        base_dialog = dialog_channel or self._build_dialog_channel()
+        self._pending_questions: dict[str, dict[str, Any]] = {}
+        self.dialog: UserDialogChannel = _TrackedDialogChannel(
+            base_dialog,
+            on_question_start=self._on_question_started,
+            on_question_end=self._on_question_resolved,
+        )
+
+        matcher_cfg = MatcherConfig(
+            auto_accept=float(
+                self._config.get(CONF_MATCHER_AUTO_ACCEPT, DEFAULT_MATCHER_AUTO_ACCEPT)
+            ),
+            ask_owner=float(
+                self._config.get(CONF_MATCHER_ASK_OWNER, DEFAULT_MATCHER_ASK_OWNER)
+            ),
+            bootstrap_auto_threshold=float(
+                self._config.get(
+                    CONF_MATCHER_BOOTSTRAP_THRESHOLD,
+                    DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
+                )
+            ),
+        )
+        optimizer_cfg = OptimizerConfig(
+            max_merchants=int(self._config.get(CONF_MAX_MERCHANTS, DEFAULT_MAX_MERCHANTS)),
+        )
+        self.planner = QuotePlanner(
+            adapters=self.adapters,
+            store=self.store,
+            cache=self.cache,
+            dialog=self.dialog,
+            config=PlannerConfig(
+                matcher_config=matcher_cfg,
+                optimizer_config=optimizer_cfg,
+            ),
+            clock=self._now_wall,
+        )
+
+        self._canary_state: dict[str, dict[str, Any]] = {
+            merchant_id: {
+                "ok": None,
+                "status": "unknown",
+                "checked_at": None,
+                "error": None,
+                "capabilities": (
+                    self.adapters[merchant_id].capabilities().to_dict()
+                    if merchant_id in self.adapters
+                    else {}
+                ),
+            }
+            for merchant_id in self._enabled_merchants
+        }
+        self._auth_failures: dict[str, str] = {}
+        self._grocy_products: list[ClientGrocyProduct] = []
+        self._grocy_barcodes: dict[int, tuple[str, ...]] = {}
+        self._product_names: dict[int, str] = {}
+        self._last_quote_result: QuoteResult | None = None
+        self._last_quote_total: Money | None = None
+        self._last_quote_id: str | None = None
+        self._preselected_policies: dict[str, CartPolicyChoice] = {}
+        self._last_nightly_refresh_date: str | None = None
+        self._initialized: bool = False
+
+    def _build_adapters(self) -> dict[str, MerchantAdapter]:
+        built: dict[str, MerchantAdapter] = {}
+        for merchant_id in self._enabled_merchants:
+            if merchant_id == "exito":
+                built[merchant_id] = ExitoAdapter(
+                    self.session_factory,
+                    login_guard=self.login_guard,
+                    default_address=self.address,
+                )
+            elif merchant_id == "d1":
+                built[merchant_id] = D1Adapter(
+                    self.session_factory,
+                    login_guard=self.login_guard,
+                    default_address=self.address,
+                )
+            elif merchant_id == "euro":
+                built[merchant_id] = EuroAdapter(
+                    self.session_factory,
+                    login_guard=self.login_guard,
+                    default_address=self.address,
+                )
+            elif merchant_id == "vaquita":
+                built[merchant_id] = VaquitaAdapter(
+                    self.session_factory,
+                    login_guard=self.login_guard,
+                )
+        return built
+
+    def _build_dialog_channel(self) -> UserDialogChannel:
+        fallback_mode = str(
+            self._config.get(CONF_FALLBACK_CHANNEL, DEFAULT_FALLBACK_CHANNEL)
+        )
+        mobile_service = str(self._config.get(CONF_MOBILE_NOTIFY_SERVICE, "")).strip() or None
+        ha_notify = HaNotifyChannel(
+            self.hass.services,
+            event_subscriber=self.hass.bus,
+            mobile_notify_service=mobile_service if fallback_mode == "mobile_app" else None,
+            now_wall=self._now_wall,
+        )
+        wa_target = str(self._config.get(CONF_WHATSAPP_TARGET, "")).strip()
+        if not wa_target:
+            return ha_notify
+
+        wa_account = str(self._config.get(CONF_WHATSAPP_ACCOUNT, "")).strip() or None
+        wa_channel = WhatsAppOwnerChannel(
+            self.hass.services,
+            self.hass.bus,
+            owner_target=RedactedSecret(wa_target),
+            account=RedactedSecret(wa_account) if wa_account else None,
+            buttons_as_polls=bool(
+                self._config.get(
+                    CONF_WHATSAPP_BUTTONS_AS_POLLS,
+                    DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
+                )
+            ),
+            now_wall=self._now_wall,
+            logger=_LOGGER,
+        )
+        self._whatsapp_channel = wa_channel
+        return FallbackDialogChannel(wa_channel, ha_notify, logger=_LOGGER)
+
+    @property
+    def enabled_merchants(self) -> tuple[str, ...]:
+        """Return tuple of enabled merchant IDs."""
+        return self._enabled_merchants
+
+    @property
+    def pending_questions(self) -> dict[str, dict[str, Any]]:
+        """Return copy of currently unanswered owner questions."""
+        return dict(self._pending_questions)
+
+    def redaction_secrets(self) -> tuple[RedactedSecret, ...]:
+        """Return loaded RedactedSecrets for INV-3 diagnostics/logging scrubbing."""
+        secrets_list: list[RedactedSecret] = list(self._extra_secrets)
+        for key in (
+            CONF_GROCY_API_KEY,
+            CONF_WHATSAPP_TARGET,
+            CONF_WHATSAPP_ACCOUNT,
+            CONF_STREET,
+        ):
+            val = str(self._config.get(key, "")).strip()
+            if val:
+                secrets_list.append(RedactedSecret(val))
+        return tuple(secrets_list)
+
+    def get_canary_statuses(self) -> dict[str, dict[str, Any]]:
+        """Return per-merchant schema-drift canary statuses for the WP8 GUI panel."""
+        return {mid: dict(info) for mid, info in self._canary_state.items()}
+
+    def get_product_names(self) -> dict[int, str]:
+        """Return cached Grocy product ID -> name mapping for the WP8 GUI panel."""
+        return dict(self._product_names)
+
+    def _scrub(self, text: str) -> str:
+        return redact_text(text, extra_secrets=self.redaction_secrets())
+
+    def _fire_event(self, event_type: str, payload: Mapping[str, Any]) -> None:
+        self.hass.bus.async_fire(event_type, dict(payload))
+
+    def _on_question_started(
+        self,
+        question_id: str,
+        text: str,
+        options: Sequence[Option],
+    ) -> None:
+        entry = {
+            "question_id": question_id,
+            "text": self._scrub(text),
+            "options": [opt.to_dict() for opt in options],
+            "asked_at": self._now_wall().isoformat(),
+        }
+        self._pending_questions[question_id] = entry
+        self._fire_event(EVENT_QUESTION, entry)
+
+    def _on_question_resolved(self, question_id: str, answer: Answer | None) -> None:
+        self._pending_questions.pop(question_id, None)
+        if answer is not None and answer.timed_out:
+            self._fire_event(
+                EVENT_QUESTION,
+                {
+                    "question_id": question_id,
+                    "resolved": True,
+                    "timed_out": True,
+                    "value": answer.value,
+                },
+            )
+
+    def _on_circuit_open(self, merchant_id: str, reason: str) -> None:
+        scrubbed = self._scrub(reason)
+        self._fire_event(
+            EVENT_ERROR,
+            {
+                "merchant_id": merchant_id,
+                "error_type": "circuit_open",
+                "detail": scrubbed,
+            },
+        )
+
+    def _create_auth_issue(self, merchant_id: str, detail: str) -> None:
+        scrubbed = self._scrub(detail)
+        self._auth_failures[merchant_id] = scrubbed
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"{ISSUE_AUTH_FAILED_PREFIX}{merchant_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="auth_failed",
+            translation_placeholders={
+                "merchant": MERCHANT_DISPLAY_NAMES.get(merchant_id, merchant_id),
+                "detail": scrubbed,
+            },
+        )
+        self._fire_event(
+            EVENT_ERROR,
+            {
+                "merchant_id": merchant_id,
+                "error_type": "auth_failed",
+                "detail": scrubbed,
+            },
+        )
+
+    def _clear_auth_issue(self, merchant_id: str) -> None:
+        self._auth_failures.pop(merchant_id, None)
+        ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_AUTH_FAILED_PREFIX}{merchant_id}")
+
+    def _create_drift_issue(self, merchant_id: str, detail: str) -> None:
+        scrubbed = self._scrub(detail)
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"{ISSUE_SCHEMA_DRIFT_PREFIX}{merchant_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="schema_drift",
+            translation_placeholders={
+                "merchant": MERCHANT_DISPLAY_NAMES.get(merchant_id, merchant_id),
+                "detail": scrubbed,
+            },
+        )
+        self._fire_event(
+            EVENT_ERROR,
+            {
+                "merchant_id": merchant_id,
+                "error_type": "schema_drift",
+                "detail": scrubbed,
+            },
+        )
+
+    def _clear_drift_issue(self, merchant_id: str) -> None:
+        ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_SCHEMA_DRIFT_PREFIX}{merchant_id}")
+
+    def _init_storage_and_secrets_sync(self) -> dict[str, Any]:
+        """Run blocking directory creation, secret loading, and SQLite init in executor."""
+        self._data_dir.mkdir(parents=True, exist_ok=True)
+        self.store.initialize()
+        for merchant_id in self._enabled_merchants:
+            kind: MerchantKind = "web" if merchant_id == "vaquita" else "vtex"
+            self.store.upsert_merchant(
+                Merchant(
+                    id=merchant_id,
+                    name=MERCHANT_DISPLAY_NAMES.get(merchant_id, merchant_id),
+                    kind=kind,
+                    base_url=_MERCHANT_BASE_URLS.get(merchant_id, ""),
+                    enabled=True,
+                )
+            )
+        tokens = self._secrets_loader.load_tokens_for_scrubbing()
+        latest_quotes = self.store.list_quotes(limit=1)
+        return {"tokens": tokens, "latest_quotes": latest_quotes}
+
+    async def async_initialize(self) -> None:
+        """Initialize SQLite store, secrets redaction, and cached quote metadata off-loop."""
+        if self._initialized:
+            return
+        init_res = await self.hass.async_add_executor_job(self._init_storage_and_secrets_sync)
+        tokens: tuple[RedactedSecret, ...] = init_res["tokens"]
+        self._extra_secrets = tokens
+        for filt in _LOGGER.filters:
+            if isinstance(filt, RedactingLogFilter):
+                filt.update_secrets(self.redaction_secrets())
+
+        latest_quotes = init_res["latest_quotes"]
+        if latest_quotes:
+            self._last_quote_total = latest_quotes[0].plan.total
+            self._last_quote_id = latest_quotes[0].id
+        self._initialized = True
+
+    async def async_shutdown(self) -> None:
+        """Cleanly close HTTP sessions, Grocy client, dialog listeners, and SQLite store."""
+        if self._whatsapp_channel is not None:
+            self._whatsapp_channel.close()
+        await self.session_factory.close_all()
+        if self.grocy_client is not None:
+            await self.grocy_client.close()
+        await self.hass.async_add_executor_job(self.store.close)
+
+    def _derive_merchant_snapshot(
+        self,
+        merchant_id: str,
+        budget: MerchantBudgetStatus,
+    ) -> MerchantStatusSnapshot:
+        canary = self._canary_state.get(merchant_id, {})
+        canary_ok = canary.get("ok")
+        auth_err = self._auth_failures.get(merchant_id)
+        if auth_err:
+            status = "auth_failed"
+            last_error: str | None = auth_err
+        elif canary_ok is False:
+            status = str(canary.get("status", "schema_drift"))
+            last_error = canary.get("error")
+        elif budget.circuit_state == "open":
+            status = "circuit_open"
+            last_error = budget.last_error
+        elif budget.backoff_until is not None:
+            status = "rate_limited"
+            last_error = budget.last_error
+        elif budget.last_error:
+            status = "degraded"
+            last_error = budget.last_error
+        elif canary_ok is True or budget.last_success_at is not None:
+            status = "healthy"
+            last_error = None
+        else:
+            status = "idle"
+            last_error = None
+
+        return MerchantStatusSnapshot(
+            merchant_id=merchant_id,
+            status=status,
+            last_success=budget.last_success_at,
+            circuit_state=budget.circuit_state,
+            daily_budget_used=budget.daily_count,
+            daily_cap=budget.daily_cap,
+            canary_ok=canary_ok if isinstance(canary_ok, bool) else None,
+            canary_checked_at=canary.get("checked_at"),
+            last_error=self._scrub(str(last_error)) if last_error else None,
+            capabilities=dict(canary.get("capabilities", {})),
+        )
+
+    def _build_coordinator_data(self) -> GroceryHubCoordinatorData:
+        now_wall = self._now_wall()
+        merchants: dict[str, MerchantStatusSnapshot] = {}
+        for merchant_id in self._enabled_merchants:
+            budget = self.rate_limiter.get_merchant_budget_status(merchant_id)
+            merchants[merchant_id] = self._derive_merchant_snapshot(merchant_id, budget)
+        return GroceryHubCoordinatorData(
+            merchants=merchants,
+            last_quote_total=self._last_quote_total,
+            last_quote_id=self._last_quote_id,
+            pending_questions_count=len(self._pending_questions),
+            in_refresh_window=is_in_refresh_window(now_wall),
+            grocy_products_count=len(self._grocy_products),
+            updated_at=now_wall,
+        )
+
+    async def _async_refresh_grocy_catalog(self) -> None:
+        if self.grocy_client is None:
+            return
+        try:
+            products = await self.grocy_client.get_products(use_cache=False)
+            barcodes_list = await self.grocy_client.get_product_barcodes(use_cache=False)
+        except AuthError as exc:
+            self._fire_event(
+                EVENT_ERROR,
+                {
+                    "merchant_id": "grocy",
+                    "error_type": "auth_failed",
+                    "detail": self._scrub(str(exc)),
+                },
+            )
+            return
+        except GroceryHubError as exc:
+            _LOGGER.warning("Grocy product refresh failed: %s", self._scrub(str(exc)))
+            return
+        barcode_map: dict[int, list[str]] = {}
+        for bc in barcodes_list:
+            if bc.barcode.strip():
+                barcode_map.setdefault(bc.product_id, []).append(bc.barcode.strip())
+        self._grocy_products = products
+        self._grocy_barcodes = {pid: tuple(codes) for pid, codes in barcode_map.items()}
+        self._product_names = {p.id: p.name for p in products}
+
+    async def async_run_canaries(
+        self,
+        merchants: Sequence[str] | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Run health_canary() sequentially across requested merchants and manage repair issues."""
+        targets = (
+            [m for m in merchants if m in self.adapters]
+            if merchants is not None
+            else list(self.adapters)
+        )
+        results: dict[str, dict[str, Any]] = {}
+        for merchant_id in targets:
+            adapter = self.adapters[merchant_id]
+            checked_at = self._now_wall()
+            caps = adapter.capabilities().to_dict()
+            try:
+                ok = await adapter.health_canary()
+                self._clear_auth_issue(merchant_id)
+                if ok:
+                    self._clear_drift_issue(merchant_id)
+                else:
+                    self._create_drift_issue(merchant_id, "health_canary returned False")
+                entry = {
+                    "ok": bool(ok),
+                    "status": "ok" if ok else "drift",
+                    "checked_at": checked_at,
+                    "error": None if ok else "health_canary returned False",
+                    "capabilities": caps,
+                }
+            except (AuthError, LoginLockoutError) as exc:
+                detail = self._scrub(str(exc))
+                self._create_auth_issue(merchant_id, detail)
+                entry = {
+                    "ok": False,
+                    "status": "error",
+                    "checked_at": checked_at,
+                    "error": detail,
+                    "capabilities": caps,
+                }
+            except SchemaDrift as exc:
+                detail = self._scrub(str(exc))
+                self._create_drift_issue(merchant_id, detail)
+                entry = {
+                    "ok": False,
+                    "status": "drift",
+                    "checked_at": checked_at,
+                    "error": detail,
+                    "capabilities": caps,
+                }
+            except GroceryHubError as exc:
+                detail = self._scrub(str(exc))
+                entry = {
+                    "ok": False,
+                    "status": "error",
+                    "checked_at": checked_at,
+                    "error": detail,
+                    "capabilities": caps,
+                }
+            self._canary_state[merchant_id] = entry
+            results[merchant_id] = dict(entry)
+        return results
+
+    async def async_refresh_prices(
+        self,
+        *,
+        merchants: Sequence[str] | None = None,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Refresh watchlist Grocy product prices and run schema-drift canaries (§10, §14)."""
+        await self.async_initialize()
+        now_wall = self._now_wall()
+        in_window = is_in_refresh_window(now_wall)
+        if not force and not in_window:
+            return {
+                "skipped": True,
+                "reason": "outside_refresh_window",
+                "window": "01:00-05:00 America/Bogota",
+                "canaries": {},
+                "refreshed_products": 0,
+                "observations_recorded": 0,
+            }
+
+        await self._async_refresh_grocy_catalog()
+        canary_results = await self.async_run_canaries(merchants)
+
+        target_merchants = (
+            [m for m in merchants if m in self.adapters]
+            if merchants is not None
+            else list(self.adapters)
+        )
+
+        # Watchlist: products marked watch_price or below min_stock_amount (§14)
+        watched_products: list[ClientGrocyProduct] = []
+        stock_by_product: dict[int, float] = {}
+        if self.grocy_client is not None:
+            try:
+                for entry in await self.grocy_client.get_stock(use_cache=False):
+                    stock_by_product[entry.product_id] = (
+                        stock_by_product.get(entry.product_id, 0.0) + entry.amount
+                    )
+            except GroceryHubError:
+                pass
+        for prod in self._grocy_products:
+            watch_flag = str(prod.userfields.get("watch_price", "")).lower() in {"1", "true", "yes"}
+            below_min = prod.min_stock_amount > 0 and (
+                stock_by_product.get(prod.id, 0.0) < prod.min_stock_amount
+            )
+            if watch_flag or below_min:
+                watched_products.append(prod)
+
+        observations_recorded = 0
+        for prod in watched_products:
+            barcodes = self._grocy_barcodes.get(prod.id, ())
+            ean = barcodes[0] if barcodes else None
+            for merchant_id in target_merchants:
+                adapter = self.adapters[merchant_id]
+                try:
+                    offers = await adapter.search(prod.name, ean=ean, limit=3)
+                except (AuthError, LoginLockoutError) as exc:
+                    self._create_auth_issue(merchant_id, str(exc))
+                    continue
+                except SchemaDrift as exc:
+                    self._create_drift_issue(merchant_id, str(exc))
+                    continue
+                except GroceryHubError:
+                    continue
+
+                for offer in offers:
+                    await self.store.async_record_offer(offer, source="search")
+                    observations_recorded += 1
+
+        self.async_set_updated_data(self._build_coordinator_data())
+        return {
+            "skipped": False,
+            "in_refresh_window": in_window,
+            "canaries": {
+                mid: {
+                    "ok": info["ok"],
+                    "status": info["status"],
+                    "checked_at": (
+                        info["checked_at"].isoformat()
+                        if isinstance(info.get("checked_at"), datetime)
+                        else info.get("checked_at")
+                    ),
+                    "error": info.get("error"),
+                }
+                for mid, info in canary_results.items()
+            },
+            "refreshed_products": len(watched_products),
+            "observations_recorded": observations_recorded,
+        }
+
+    async def _async_update_data(self) -> GroceryHubCoordinatorData:
+        """Periodic coordinator poll: refresh Grocy cache and run nightly watchlist refresh."""
+        try:
+            await self.async_initialize()
+            await self._async_refresh_grocy_catalog()
+
+            now_wall = self._now_wall()
+            bogota_date = now_wall.astimezone(ZoneInfo("America/Bogota")).date().isoformat()
+            if (
+                is_in_refresh_window(now_wall)
+                and self._last_nightly_refresh_date != bogota_date
+            ):
+                self._last_nightly_refresh_date = bogota_date
+                await self.async_refresh_prices(force=True)
+
+            latest_quotes = await self.hass.async_add_executor_job(
+                partial(self.store.list_quotes, limit=1)
+            )
+            if latest_quotes:
+                self._last_quote_total = latest_quotes[0].plan.total
+                self._last_quote_id = latest_quotes[0].id
+
+            return self._build_coordinator_data()
+        except Exception as err:
+            raise UpdateFailed(f"Grocery Hub update failed: {self._scrub(str(err))}") from err
+
+    async def async_quote_list(
+        self,
+        *,
+        items_text_or_demands: str | None = None,
+        use_grocy_shopping_list: bool = True,
+        request_approval: bool = False,
+    ) -> dict[str, Any]:
+        """Run QuotePlanner.quote_list and publish grocery_hub_quote_ready."""
+        await self.async_initialize()
+        await self._async_refresh_grocy_catalog()
+        matcher_products = [
+            _to_matcher_grocy_product(p, self._grocy_barcodes.get(p.id, ()))
+            for p in self._grocy_products
+        ]
+
+        request_input = (items_text_or_demands or "").strip()
+        if not request_input and use_grocy_shopping_list and self.grocy_client is not None:
+            sl_items = await self.grocy_client.get_shopping_list(use_cache=False)
+            lines: list[str] = []
+            for item in sl_items:
+                if item.done:
+                    continue
+                prod_name = self._product_names.get(item.product_id or -1)
+                label = prod_name or item.note or ""
+                if label.strip():
+                    qty_int = max(1, round(item.amount))
+                    lines.append(f"{qty_int} {label.strip()}")
+            request_input = "\n".join(lines)
+
+        try:
+            result = await self.planner.quote_list(
+                request_input,
+                address=self.address,
+                grocy_products=matcher_products,
+                preselected_policies=self._preselected_policies or None,
+            )
+        except (AuthError, LoginLockoutError) as exc:
+            if exc.merchant_id:
+                self._create_auth_issue(exc.merchant_id, str(exc))
+            raise
+        except SchemaDrift as exc:
+            if exc.merchant_id:
+                self._create_drift_issue(exc.merchant_id, str(exc))
+            raise
+
+        self._last_quote_result = result
+        self._last_quote_total = result.plan.total
+        self._last_quote_id = result.plan.quote_id
+
+        approval_payload: dict[str, Any] | None = None
+        if request_approval and result.plan.per_merchant:
+            approval = await self.planner.request_plan_approval(
+                result.plan,
+                availabilities=result.availabilities,
+                shipping_quotes=result.live_shipping_quotes,
+            )
+            approval_payload = approval.to_dict()
+
+        plan_dict = result.plan.to_dict()
+        self._fire_event(
+            EVENT_QUOTE_READY,
+            {
+                "quote_id": result.plan.quote_id,
+                "total": result.plan.total,
+                "basket_hash": result.plan.basket_hash,
+                "merchants": [mp.merchant for mp in result.plan.per_merchant],
+                "unfulfilled_count": len(result.plan.unfulfilled),
+            },
+        )
+        self.async_set_updated_data(self._build_coordinator_data())
+
+        return {
+            "plan": plan_dict,
+            "unparsed_lines": list(result.unparsed_lines),
+            "pending_question_ids": list(result.pending_question_ids),
+            "proposed_grocy_products": [p.to_dict() for p in result.proposed_grocy_products],
+            "approval": approval_payload,
+        }
+
+    async def async_populate_carts(
+        self,
+        *,
+        quote_id: str,
+        basket_hash: str,
+        max_total: int,
+        approved: bool,
+    ) -> dict[str, Any]:
+        """Populate merchant carts for an approved quote (INV-2; NEVER places order)."""
+        await self.async_initialize()
+        checked_max = ensure_money(max_total, field_name="max_total")
+
+        plan: PurchasePlan | None = None
+        availabilities: Sequence[Availability] = ()
+        shipping_quotes: Sequence[ShippingQuote] = ()
+        policies: dict[str, CartPolicyChoice] = dict(self._preselected_policies)
+
+        if (
+            self._last_quote_result is not None
+            and self._last_quote_result.plan.quote_id == quote_id
+        ):
+            plan = self._last_quote_result.plan
+            availabilities = self._last_quote_result.availabilities
+            shipping_quotes = self._last_quote_result.live_shipping_quotes
+            for mid, pol in self._last_quote_result.cart_policies.items():
+                policies.setdefault(mid, pol)
+        else:
+            record = await self.hass.async_add_executor_job(self.store.get_quote, quote_id)
+            if record is not None:
+                plan = record.plan
+
+        if plan is None:
+            raise ValueError(f"Unknown quote_id: {quote_id!r}")
+
+        approval = PlanApproval(
+            quote_id=quote_id,
+            basket_hash=basket_hash,
+            max_total=checked_max,
+            approved_at=self._now_wall(),
+            approved=approved,
+        )
+        snapshots = await self.planner.populate_carts(
+            plan,
+            policies,
+            approval,
+            availabilities=availabilities,
+            shipping_quotes=shipping_quotes,
+        )
+        await self.hass.async_add_executor_job(
+            self.store.update_quote_status,
+            quote_id,
+            "carts_populated",
+        )
+        return {
+            "quote_id": quote_id,
+            "carts": {mid: snap.to_dict() for mid, snap in snapshots.items()},
+        }
+
+    async def async_import_orders(
+        self,
+        *,
+        merchants: Sequence[str] | None = None,
+        since: date | None = None,
+        bootstrap_mappings: bool = True,
+    ) -> dict[str, Any]:
+        """Import historical orders from enabled merchants and optionally bootstrap sku_map."""
+        await self.async_initialize()
+        targets = (
+            [m for m in merchants if m in self.adapters]
+            if merchants is not None
+            else list(self.adapters)
+        )
+        imported_orders = 0
+        all_orders = []
+        for merchant_id in targets:
+            adapter = self.adapters[merchant_id]
+            try:
+                orders = await adapter.get_orders(since=since)
+            except (AuthError, LoginLockoutError) as exc:
+                self._create_auth_issue(merchant_id, str(exc))
+                continue
+            except SchemaDrift as exc:
+                self._create_drift_issue(merchant_id, str(exc))
+                continue
+
+            for order in orders:
+                await self.store.async_record_order(order)
+                all_orders.append(order)
+                imported_orders += 1
+
+        bootstrap_res: BootstrapResult | None = None
+        if bootstrap_mappings and all_orders:
+            await self._async_refresh_grocy_catalog()
+            matcher_products = [
+                _to_matcher_grocy_product(p, self._grocy_barcodes.get(p.id, ()))
+                for p in self._grocy_products
+            ]
+            from .core.planner import _StoreSkuMapAdapter
+
+            sku_store = _StoreSkuMapAdapter(self.store)
+            bootstrap_res = await bootstrap_from_orders(
+                all_orders,
+                matcher_products,
+                sku_map_store=sku_store,
+                dialog=self.dialog,
+                config=self.planner.config.matcher_config,
+                now=self._now_wall(),
+            )
+
+        self.async_set_updated_data(self._build_coordinator_data())
+        return {
+            "imported_orders": imported_orders,
+            "auto_mapped": len(bootstrap_res.auto_mapped) if bootstrap_res else 0,
+            "confirmed_by_owner": len(bootstrap_res.owner_confirmed) if bootstrap_res else 0,
+            "pending_confirmations": (
+                len(bootstrap_res.pending_confirmations) if bootstrap_res else 0
+            ),
+            "unresolved_lines": len(bootstrap_res.unmatched_lines) if bootstrap_res else 0,
+        }
+
+    async def async_resolve_mapping(
+        self,
+        *,
+        grocy_product_id: int,
+        merchant_id: str,
+        sku: str | None = None,
+        sku_id: int | None = None,
+        active: bool = True,
+        level: MatchLevel = "exact_sku",
+    ) -> dict[str, Any]:
+        """Confirm or deactivate a Grocy-product <-> merchant-SKU mapping in SQLite."""
+        await self.async_initialize()
+        if (sku is None or not sku.strip()) and sku_id is None:
+            raise ValueError("Either sku or sku_id must be provided to resolve_mapping")
+
+        def _persist() -> tuple[int, int, str]:
+            resolved_sku_id: int
+            resolved_sku_code: str
+            if sku_id is not None:
+                sku_rec = self.store.get_sku(sku_id)
+                if sku_rec is None:
+                    raise ValueError(f"Unknown sku_id: {sku_id}")
+                if sku_rec.merchant_id != merchant_id:
+                    raise ValueError(
+                        f"sku_id {sku_id} belongs to {sku_rec.merchant_id!r}, not {merchant_id!r}"
+                    )
+                resolved_sku_id = sku_rec.id
+                resolved_sku_code = sku_rec.sku
+            else:
+                assert sku is not None
+                resolved_sku_code = sku.strip()
+                sku_rec = self.store.get_sku_by_merchant_sku(merchant_id, resolved_sku_code)
+                resolved_sku_id = (
+                    sku_rec.id
+                    if sku_rec is not None
+                    else self.store.upsert_sku(
+                        merchant_id,
+                        resolved_sku_code,
+                        resolved_sku_code,
+                        seen_at=self._now_wall(),
+                    )
+                )
+            map_id = self.store.upsert_sku_map(
+                grocy_product_id,
+                merchant_id,
+                resolved_sku_id,
+                level=level,
+                confirmed_by="owner",
+                confirmed_at=self._now_wall(),
+                active=active,
+            )
+            return map_id, resolved_sku_id, resolved_sku_code
+
+        map_id, resolved_sku_id, resolved_sku_code = await self.hass.async_add_executor_job(
+            _persist
+        )
+        await self.store.async_record_audit(
+            "owner",
+            "resolve_mapping",
+            (
+                f"grocy_product_id={grocy_product_id} merchant={merchant_id} "
+                f"sku={resolved_sku_code} sku_id={resolved_sku_id} active={active}"
+            ),
+        )
+        return {
+            "map_id": map_id,
+            "grocy_product_id": grocy_product_id,
+            "merchant_id": merchant_id,
+            "sku": resolved_sku_code,
+            "sku_id": resolved_sku_id,
+            "active": active,
+            "level": level,
+        }
+
+    async def async_set_cart_policy(
+        self,
+        *,
+        merchant_id: str,
+        policy: CartPolicy,
+        confirmed_replace: bool = False,
+        quote_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Record an explicit INV-2 cart policy choice for a merchant."""
+        await self.async_initialize()
+        adapter = self.adapters.get(merchant_id)
+        if adapter is None:
+            raise ValueError(f"Merchant {merchant_id!r} is not enabled")
+
+        snapshot: CartSnapshot | None = None
+        removed_items: tuple[CartItem, ...] = ()
+        confirmed_by_owner = policy != "replace"
+        if policy == "replace":
+            snapshot = await adapter.snapshot_cart()
+            await self.store.async_save_cart_snapshot(snapshot)
+            if not snapshot.is_empty:
+                if not confirmed_replace:
+                    raise ValueError(
+                        "confirmed_replace=True is required when replacing a non-empty cart"
+                    )
+                removed_items = snapshot.items
+                confirmed_by_owner = True
+
+        choice = CartPolicyChoice(
+            merchant_id=merchant_id,
+            policy=policy,
+            decided_at=self._now_wall(),
+            timed_out=False,
+            snapshot=snapshot,
+            removed_items_confirmed=removed_items,
+            confirmed_by_owner=confirmed_by_owner,
+        )
+        self._preselected_policies[merchant_id] = choice
+        await self.store.async_record_audit(
+            "owner",
+            "set_cart_policy",
+            f"merchant={merchant_id} policy={policy} quote_id={quote_id or ''}",
+        )
+        return choice.to_dict()
+
+
+# Ensure BOGOTA_TZ stays referenced for callers inspecting timezone constants.
+__all__ = [
+    "BOGOTA_TZ",
+    "GroceryHubCoordinator",
+    "GroceryHubCoordinatorData",
+    "MerchantStatusSnapshot",
+    "build_address_from_config",
+]

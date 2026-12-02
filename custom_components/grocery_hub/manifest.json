@@ -1,0 +1,14 @@
+{
+  "domain": "grocery_hub",
+  "name": "Grocery Hub",
+  "after_dependencies": ["whatsapp"],
+  "codeowners": ["@grocery-hub"],
+  "config_flow": true,
+  "dependencies": ["http", "panel_custom"],
+  "documentation": "https://github.com/grocery-hub/grocery-hub",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/grocery-hub/grocery-hub/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

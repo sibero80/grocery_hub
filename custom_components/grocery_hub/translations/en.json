@@ -1,0 +1,300 @@
+{
+  "title": "Grocery Hub",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Merchants, Grocy, and Notifications",
+        "description": "Select enabled Colombian merchants, Grocy connection, secrets directory, and owner notification settings.",
+        "data": {
+          "enabled_merchants": "Enabled merchants",
+          "secrets_dir": "Secrets directory path",
+          "grocy_url": "Grocy base URL",
+          "grocy_api_key": "Grocy API key",
+          "grocy_verify_ssl": "Verify Grocy TLS certificate",
+          "whatsapp_target": "WhatsApp owner target (phone or JID)",
+          "whatsapp_account": "WhatsApp account (optional)",
+          "whatsapp_buttons_as_polls": "Emulate WhatsApp buttons as polls",
+          "fallback_channel": "Fallback notification channel",
+          "mobile_notify_service": "Mobile app notify service (optional)"
+        },
+        "data_description": {
+          "secrets_dir": "Directory containing merchant login/session files (defaults to <config>/grocery_hub/secrets).",
+          "grocy_url": "Internal add-on URL such as http://a0d7b954-grocy.",
+          "whatsapp_target": "Phone number or WhatsApp JID used by WhatsAppOwnerChannel.",
+          "mobile_notify_service": "Service name like notify.mobile_app_phone when using mobile_app fallback."
+        }
+      },
+      "address": {
+        "title": "Delivery Address",
+        "description": "Configure the Colombian delivery address used for availability and shipping simulations.",
+        "data": {
+          "postal_code": "Postal code",
+          "dane_code": "DANE municipality code (5 digits)",
+          "city": "City",
+          "state": "Department / State",
+          "country": "Country code",
+          "neighborhood": "Neighborhood",
+          "street": "Street address (optional, redacted in diagnostics)",
+          "latitude": "Latitude",
+          "longitude": "Longitude"
+        },
+        "data_description": {
+          "dane_code": "5-digit DANE code (e.g. 05001 for Medellín) used by Euro Supermercados.",
+          "latitude": "Required alongside longitude for polygon stores such as D1.",
+          "longitude": "Required alongside latitude for polygon stores such as D1."
+        }
+      },
+      "settings": {
+        "title": "Optimizer, Matcher, and Rate Limits",
+        "description": "Configure matching thresholds, max merchants per quote, and per-merchant polite throttling limits.",
+        "data": {
+          "max_merchants": "Max merchants per purchase plan",
+          "matcher_auto_accept": "Matcher auto-accept threshold",
+          "matcher_ask_owner": "Matcher ask-owner threshold",
+          "matcher_bootstrap_threshold": "Order-history bootstrap threshold",
+          "rate_limit_interval_exito": "Éxito min interval (seconds)",
+          "daily_cap_exito": "Éxito daily request cap",
+          "rate_limit_interval_d1": "Tiendas D1 min interval (seconds)",
+          "daily_cap_d1": "Tiendas D1 daily request cap",
+          "rate_limit_interval_euro": "Euro Supermercados min interval (seconds)",
+          "daily_cap_euro": "Euro Supermercados daily request cap",
+          "rate_limit_interval_vaquita": "La Vaquita min interval (seconds)",
+          "daily_cap_vaquita": "La Vaquita daily request cap"
+        }
+      }
+    },
+    "error": {
+      "no_merchants": "Select at least one enabled merchant.",
+      "invalid_grocy_url": "Grocy URL must start with http:// or https://.",
+      "invalid_postal_code": "Postal code cannot be empty.",
+      "incomplete_coordinates": "Provide both latitude and longitude, or leave both empty.",
+      "invalid_coordinates": "Latitude must be in [-90, 90] and longitude in [-180, 180].",
+      "invalid_thresholds": "Ask-owner threshold must be strictly lower than auto-accept threshold.",
+      "invalid_rate_limit": "Rate-limit intervals must be >= 0.5 s and daily caps >= 1.",
+      "invalid_mobile_service": "Mobile notify service must be in domain.service format."
+    },
+    "abort": {
+      "already_configured": "Grocery Hub is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Grocery Hub Options",
+        "description": "Update merchants, Grocy settings, delivery address, thresholds, notifications, and per-merchant rate limits.",
+        "data": {
+          "enabled_merchants": "Enabled merchants",
+          "secrets_dir": "Secrets directory path",
+          "grocy_url": "Grocy base URL",
+          "grocy_api_key": "Grocy API key (leave blank to keep current)",
+          "grocy_verify_ssl": "Verify Grocy TLS certificate",
+          "whatsapp_target": "WhatsApp owner target (phone or JID)",
+          "whatsapp_account": "WhatsApp account (optional)",
+          "whatsapp_buttons_as_polls": "Emulate WhatsApp buttons as polls",
+          "fallback_channel": "Fallback notification channel",
+          "mobile_notify_service": "Mobile app notify service (optional)",
+          "postal_code": "Postal code",
+          "dane_code": "DANE municipality code (5 digits)",
+          "city": "City",
+          "state": "Department / State",
+          "country": "Country code",
+          "neighborhood": "Neighborhood",
+          "street": "Street address (optional, redacted in diagnostics)",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "max_merchants": "Max merchants per purchase plan",
+          "matcher_auto_accept": "Matcher auto-accept threshold",
+          "matcher_ask_owner": "Matcher ask-owner threshold",
+          "matcher_bootstrap_threshold": "Order-history bootstrap threshold",
+          "rate_limit_interval_exito": "Éxito min interval (seconds)",
+          "daily_cap_exito": "Éxito daily request cap",
+          "rate_limit_interval_d1": "Tiendas D1 min interval (seconds)",
+          "daily_cap_d1": "Tiendas D1 daily request cap",
+          "rate_limit_interval_euro": "Euro Supermercados min interval (seconds)",
+          "daily_cap_euro": "Euro Supermercados daily request cap",
+          "rate_limit_interval_vaquita": "La Vaquita min interval (seconds)",
+          "daily_cap_vaquita": "La Vaquita daily request cap"
+        },
+        "data_description": {
+          "secrets_dir": "Directory containing merchant login/session files.",
+          "grocy_url": "Internal add-on URL such as http://a0d7b954-grocy.",
+          "whatsapp_target": "Phone number or WhatsApp JID used by WhatsAppOwnerChannel.",
+          "mobile_notify_service": "Service name like notify.mobile_app_phone when using mobile_app fallback.",
+          "dane_code": "5-digit DANE code (e.g. 05001 for Medellín) used by Euro Supermercados."
+        }
+      }
+    },
+    "error": {
+      "no_merchants": "Select at least one enabled merchant.",
+      "invalid_grocy_url": "Grocy URL must start with http:// or https://.",
+      "invalid_postal_code": "Postal code cannot be empty.",
+      "incomplete_coordinates": "Provide both latitude and longitude, or leave both empty.",
+      "invalid_coordinates": "Latitude must be in [-90, 90] and longitude in [-180, 180].",
+      "invalid_thresholds": "Ask-owner threshold must be strictly lower than auto-accept threshold.",
+      "invalid_rate_limit": "Rate-limit intervals must be >= 0.5 s and daily caps >= 1.",
+      "invalid_mobile_service": "Mobile notify service must be in domain.service format."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "exito_status": { "name": "Éxito status" },
+      "exito_last_success": { "name": "Éxito last success" },
+      "exito_circuit_state": { "name": "Éxito circuit state" },
+      "exito_daily_budget_used": { "name": "Éxito daily budget used" },
+      "d1_status": { "name": "Tiendas D1 status" },
+      "d1_last_success": { "name": "Tiendas D1 last success" },
+      "d1_circuit_state": { "name": "Tiendas D1 circuit state" },
+      "d1_daily_budget_used": { "name": "Tiendas D1 daily budget used" },
+      "euro_status": { "name": "Euro Supermercados status" },
+      "euro_last_success": { "name": "Euro Supermercados last success" },
+      "euro_circuit_state": { "name": "Euro Supermercados circuit state" },
+      "euro_daily_budget_used": { "name": "Euro Supermercados daily budget used" },
+      "vaquita_status": { "name": "La Vaquita status" },
+      "vaquita_last_success": { "name": "La Vaquita last success" },
+      "vaquita_circuit_state": { "name": "La Vaquita circuit state" },
+      "vaquita_daily_budget_used": { "name": "La Vaquita daily budget used" },
+      "last_quote_total": { "name": "Last quote total" },
+      "pending_questions": { "name": "Pending questions" }
+    }
+  },
+  "issues": {
+    "auth_failed": {
+      "title": "Authentication required for {merchant}",
+      "description": "Grocery Hub encountered an authentication failure or challenge for {merchant} ({detail}). Update session cookies or credentials before retrying."
+    },
+    "schema_drift": {
+      "title": "Schema drift detected for {merchant}",
+      "description": "The health canary for {merchant} failed ({detail}). The merchant site or API shape may have changed."
+    }
+  },
+  "services": {
+    "quote_list": {
+      "name": "Quote shopping list",
+      "description": "Parse a shopping list or Grocy shopping list, compare enabled merchants, and return an optimal COP purchase plan without mutating carts.",
+      "fields": {
+        "items": {
+          "name": "Items",
+          "description": "Free-text Spanish shopping list (newline/comma separated) or structured demand entries."
+        },
+        "use_grocy_shopping_list": {
+          "name": "Use Grocy shopping list",
+          "description": "Load open items from Grocy's shopping list when items are not explicitly supplied."
+        },
+        "request_approval": {
+          "name": "Request owner approval",
+          "description": "Also ask the owner to approve the resulting purchase plan via the dialog channel."
+        }
+      }
+    },
+    "populate_carts": {
+      "name": "Populate merchant carts",
+      "description": "Populate selected merchant carts for a quoted plan after explicit cart-policy and plan approvals (INV-2; never places an order).",
+      "fields": {
+        "quote_id": {
+          "name": "Quote ID",
+          "description": "Identifier of the generated quote to populate into carts."
+        },
+        "basket_hash": {
+          "name": "Basket hash",
+          "description": "Exact SHA-256 basket hash being approved by the owner."
+        },
+        "max_total": {
+          "name": "Maximum total (centavos)",
+          "description": "Maximum approved total in integer COP centavos."
+        },
+        "approved": {
+          "name": "Explicitly approved",
+          "description": "Must be true to authorize cart population."
+        }
+      }
+    },
+    "refresh_prices": {
+      "name": "Refresh watchlist prices",
+      "description": "Run a polite rate-limited price refresh for watched Grocy products and merchant health canaries.",
+      "fields": {
+        "merchants": {
+          "name": "Merchants",
+          "description": "Optional subset of merchant IDs to refresh."
+        },
+        "force": {
+          "name": "Force outside nightly window",
+          "description": "Allow refresh outside the 01:00-05:00 America/Bogota scheduled window."
+        }
+      }
+    },
+    "import_orders": {
+      "name": "Import historical orders",
+      "description": "Import past orders from enabled merchants into SQLite and optionally bootstrap SKU mappings.",
+      "fields": {
+        "merchants": {
+          "name": "Merchants",
+          "description": "Optional subset of merchant IDs to import orders from."
+        },
+        "since": {
+          "name": "Since date",
+          "description": "Optional ISO date (YYYY-MM-DD) filter for historical orders."
+        },
+        "bootstrap_mappings": {
+          "name": "Bootstrap SKU mappings",
+          "description": "Automatically map high-confidence matches against Grocy products."
+        }
+      }
+    },
+    "resolve_mapping": {
+      "name": "Resolve SKU mapping",
+      "description": "Confirm or reject a Grocy-product to merchant-SKU mapping in SQLite.",
+      "fields": {
+        "grocy_product_id": {
+          "name": "Grocy product ID",
+          "description": "Target Grocy product ID."
+        },
+        "merchant_id": {
+          "name": "Merchant ID",
+          "description": "Merchant identifier (exito, d1, euro, vaquita)."
+        },
+        "sku": {
+          "name": "Merchant SKU",
+          "description": "Merchant SKU identifier (optional when sku_id is given)."
+        },
+        "sku_id": {
+          "name": "Internal SKU row ID",
+          "description": "SQLite skus.id row identifier used by the Mapping Manager panel."
+        },
+        "active": {
+          "name": "Active",
+          "description": "Whether to activate (true) or deactivate (false) this mapping."
+        },
+        "decision": {
+          "name": "Mapping decision",
+          "description": "Owner decision (confirm, deactivate, or reject)."
+        },
+        "level": {
+          "name": "Match level",
+          "description": "Match classification (exact_sku, ean, same_brand_variant, same_brand_other_size, substitute)."
+        }
+      }
+    },
+    "set_cart_policy": {
+      "name": "Set pre-existing cart policy",
+      "description": "Record the owner's cart policy decision (leave, include, or replace) for a merchant.",
+      "fields": {
+        "merchant_id": {
+          "name": "Merchant ID",
+          "description": "Merchant identifier (exito, d1, euro, vaquita)."
+        },
+        "policy": {
+          "name": "Policy",
+          "description": "Policy to apply: leave, include, or replace."
+        },
+        "confirmed_replace": {
+          "name": "Confirm item removal (replace)",
+          "description": "Must be true when policy is replace to confirm snapshot item removal."
+        },
+        "quote_id": {
+          "name": "Quote ID",
+          "description": "Optional quote ID to scope this policy choice."
+        }
+      }
+    }
+  }
+}
