@@ -1,0 +1,1698 @@
+"""End-to-end quote & gated cart-population pipeline (§8, INV-1..INV-8, NFR-3)."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Final
+
+from .adapters.base import MerchantAdapter, execute_guarded_add_to_cart
+from .cache import DEFAULT_CACHE_TTLS, ResponseCache
+from .errors import (
+    CartPolicyRequiredError,
+    PlanApprovalRequiredError,
+    Unavailable,
+)
+from .invariants import (
+    assert_adapter_has_no_place_order,
+    assert_order_placement_disabled,
+    validate_cart_mutation_gate,
+)
+from .matcher import (
+    ConfirmedBy,
+    GrocyProduct,
+    MatcherConfig,
+    ProposedGrocyProduct,
+    SkuMapping,
+    SkuMapStore,
+    match_demand,
+    token_set_similarity,
+)
+from .models import (
+    Address,
+    Availability,
+    CartPolicyChoice,
+    CartSnapshot,
+    Demand,
+    Match,
+    MerchantPlan,
+    Offer,
+    PlanApproval,
+    PlanItem,
+    PurchasePlan,
+    QtySku,
+    ShippingQuote,
+    compute_basket_hash,
+)
+from .models import (
+    Option as DialogOption,
+)
+from .money import Money, format_cop, multiply_money, sum_money
+from .optimizer import (
+    MerchantShippingModel,
+    OptimizerConfig,
+    build_shipping_model_from_observations,
+    compute_max_total,
+    optimize_top_k_plans,
+    reprice_plan_with_live_shipping,
+)
+from .units import extract_attributes, normalize_offer, tokenize_product
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+    from .dialog import UserDialogChannel
+    from .store import GroceryStore
+
+DEFAULT_SEARCH_TTL_S: Final[float] = DEFAULT_CACHE_TTLS["search"]
+DEFAULT_AVAILABILITY_TTL_S: Final[float] = DEFAULT_CACHE_TTLS["availability"]
+
+# Split on newlines, semicolons, or commas NOT acting as decimal separators (e.g. 1,5L).
+_LIST_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"(?<!\d),(?!\d)|[\n;]+")
+_BULLET_PREFIX_RE: Final[re.Pattern[str]] = re.compile(r"^\s*(?:[-*•]+|\d+[.)])\s+")
+_TRAILING_MULT_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|\s)\(?\s*[xX*]\s*(\d+)\s*\)?\s*$"
+)
+_LEADING_MULT_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(?:[xX*]\s*(\d+)|(\d+)\s*[xX*])\s+(.+?)\s*$"
+)
+_LEADING_COUNT_UNIT_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(\d+)\s+(uds?|unds?|unidades?|paquetes?|pqts?|bolsas?|cajas?|botellas?|latas?)\s+(.+?)\s*$",
+    re.IGNORECASE,
+)
+_LEADING_BARE_QTY_RE: Final[re.Pattern[str]] = re.compile(r"^\s*(\d+)\s+(.+?)\s*$")
+_UNIT_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "g",
+        "gr",
+        "grs",
+        "gramo",
+        "gramos",
+        "kg",
+        "kilo",
+        "kilos",
+        "ml",
+        "l",
+        "lt",
+        "lts",
+        "litro",
+        "litros",
+        "cc",
+        "cm3",
+        "oz",
+        "lb",
+        "lbs",
+        "libra",
+        "libras",
+    }
+)
+_CONVERSATIONAL_PREFIXES: Final[tuple[str, ...]] = (
+    "hola",
+    "buenos dias",
+    "buenas tardes",
+    "buenas noches",
+    "por favor",
+    "gracias",
+    "necesito que",
+    "quiero que",
+    "me puedes",
+    "puedes",
+    "cuanto",
+    "cuánto",
+    "lo de siempre",
+    "como siempre",
+    "algo para",
+    "algo de",
+    "cualquier cosa",
+)
+_MAX_DETERMINISTIC_WORDS: Final[int] = 10
+
+
+class StaleQuoteError(Unavailable):
+    """Raised when a quote's search or availability/shipping data exceeds TTL (§8)."""
+
+
+@dataclass(frozen=True, slots=True)
+class PlannerConfig:
+    """Configuration for the end-to-end quote & cart-population pipeline (§8)."""
+
+    max_candidates_per_pair: int = 5
+    search_ttl_s: float = DEFAULT_SEARCH_TTL_S
+    availability_ttl_s: float = DEFAULT_AVAILABILITY_TTL_S
+    cart_policy_timeout_s: int = 600
+    plan_approval_timeout_s: int = 1800
+    matcher_config: MatcherConfig = field(default_factory=MatcherConfig)
+    optimizer_config: OptimizerConfig = field(default_factory=OptimizerConfig)
+    default_shipping_models: Mapping[str, MerchantShippingModel] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.max_candidates_per_pair <= 0:
+            raise ValueError("PlannerConfig.max_candidates_per_pair must be > 0")
+        if self.search_ttl_s < 0 or self.availability_ttl_s < 0:
+            raise ValueError("PlannerConfig TTLs must be >= 0")
+        if self.cart_policy_timeout_s <= 0 or self.plan_approval_timeout_s <= 0:
+            raise ValueError("PlannerConfig timeouts must be > 0")
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteResult:
+    """Complete output of running the §8 UC-1 quote pipeline."""
+
+    plan: PurchasePlan
+    demands: tuple[Demand, ...]
+    unparsed_lines: tuple[str, ...]
+    cart_policies: Mapping[str, CartPolicyChoice]
+    existing_carts: Mapping[str, CartSnapshot]
+    candidate_plans: tuple[PurchasePlan, ...]
+    proposed_grocy_products: tuple[ProposedGrocyProduct, ...]
+    pending_question_ids: tuple[str, ...]
+    availabilities: tuple[Availability, ...]
+    live_shipping_quotes: tuple[ShippingQuote, ...]
+
+
+def _parse_confirmed_by(value: str) -> ConfirmedBy:
+    """Narrow stored confirmed_by string to ConfirmedBy literal."""
+    if value == "auto":
+        return "auto"
+    if value == "owner":
+        return "owner"
+    if value == "order_history":
+        return "order_history"
+    raise ValueError(f"Invalid confirmed_by value in store: {value!r}")
+
+
+class _StoreSkuMapAdapter(SkuMapStore):
+    """Bridges core/matcher.py SkuMapStore protocol onto core/store.py GroceryStore."""
+
+    def __init__(
+        self,
+        store: GroceryStore,
+        known_offers: Mapping[tuple[str, str], Offer] | None = None,
+    ) -> None:
+        self._store = store
+        self._known_offers = known_offers or {}
+
+    def get_active_mapping(
+        self,
+        grocy_product_id: int,
+        merchant_id: str,
+    ) -> SkuMapping | None:
+        entry = self._store.get_sku_map(grocy_product_id, merchant_id, active_only=True)
+        if entry is None:
+            return None
+        sku_rec = self._store.get_sku(entry.sku_id)
+        if sku_rec is None:
+            return None
+        return SkuMapping(
+            grocy_product_id=entry.grocy_product_id,
+            merchant_id=entry.merchant_id,
+            sku=sku_rec.sku,
+            level=entry.level,
+            confirmed_by=_parse_confirmed_by(entry.confirmed_by),
+            confirmed_at=entry.confirmed_at,
+            active=entry.active,
+        )
+
+    def list_active_mappings(self, grocy_product_id: int) -> Sequence[SkuMapping]:
+        entries = self._store.get_sku_maps_for_product(grocy_product_id, active_only=True)
+        mappings: list[SkuMapping] = []
+        for entry in entries:
+            sku_rec = self._store.get_sku(entry.sku_id)
+            if sku_rec is None:
+                continue
+            mappings.append(
+                SkuMapping(
+                    grocy_product_id=entry.grocy_product_id,
+                    merchant_id=entry.merchant_id,
+                    sku=sku_rec.sku,
+                    level=entry.level,
+                    confirmed_by=_parse_confirmed_by(entry.confirmed_by),
+                    confirmed_at=entry.confirmed_at,
+                    active=entry.active,
+                )
+            )
+        return mappings
+
+    def save_mapping(self, mapping: SkuMapping) -> None:
+        sku_rec = self._store.get_sku_by_merchant_sku(mapping.merchant_id, mapping.sku)
+        if sku_rec is None:
+            offer = self._known_offers.get((mapping.merchant_id, mapping.sku))
+            if offer is not None:
+                sku_id = self._store.upsert_sku(
+                    offer.merchant_id,
+                    offer.sku,
+                    offer.name,
+                    ean=offer.ean,
+                    brand=offer.brand,
+                    pack_qty=offer.pack_qty,
+                    pack_unit=offer.pack_unit,
+                    url=offer.url,
+                    seen_at=offer.observed_at,
+                )
+            else:
+                sku_id = self._store.upsert_sku(
+                    mapping.merchant_id,
+                    mapping.sku,
+                    mapping.sku,
+                    seen_at=mapping.confirmed_at,
+                )
+        else:
+            sku_id = sku_rec.id
+
+        self._store.upsert_sku_map(
+            mapping.grocy_product_id,
+            mapping.merchant_id,
+            sku_id,
+            level=mapping.level,
+            confirmed_by=mapping.confirmed_by,
+            confirmed_at=mapping.confirmed_at,
+            active=mapping.active,
+        )
+
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _default_now() -> datetime:
+    return datetime.now(tz=UTC)
+
+
+def _looks_unparseable_segment(segment: str) -> bool:
+    """Return True if segment looks conversational, ambiguous, or non-item prose."""
+    stripped = segment.strip()
+    if not stripped:
+        return True
+    if "?" in stripped or "¿" in stripped:
+        return True
+    if not any(ch.isalpha() for ch in stripped):
+        return True
+    lowered = stripped.casefold()
+    for prefix in _CONVERSATIONAL_PREFIXES:
+        if lowered == prefix or lowered.startswith(f"{prefix} "):
+            return True
+    words = lowered.split()
+    return len(words) > _MAX_DETERMINISTIC_WORDS
+
+
+def _link_grocy_product(
+    demand: Demand,
+    grocy_products: Sequence[GrocyProduct],
+) -> tuple[Demand, GrocyProduct | None]:
+    """Match a Demand to an existing GrocyProduct when unambiguous."""
+    if demand.grocy_product_id is not None:
+        for gp in grocy_products:
+            if gp.id == demand.grocy_product_id:
+                return demand, gp
+        return demand, None
+
+    if not grocy_products:
+        return demand, None
+
+    demand_tokens = tokenize_product(demand.raw_text)
+    demand_attrs = extract_attributes(demand.raw_text)
+    best_gp: GrocyProduct | None = None
+    best_score = 0.0
+
+    for gp in sorted(grocy_products, key=lambda p: p.id):
+        gp_text = " ".join(
+            part for part in (gp.name, gp.brand or "", gp.variant or "", gp.size_text or "") if part
+        )
+        gp_tokens = tokenize_product(gp_text)
+        gp_attrs = extract_attributes(gp_text)
+        # Do not auto-link across conflicting dietary attributes
+        if (
+            ("deslactosada" in demand_attrs) != ("deslactosada" in gp_attrs)
+            or ("sin_azucar" in demand_attrs) != ("sin_azucar" in gp_attrs)
+        ):
+            continue
+        score = token_set_similarity(demand_tokens.tokens, gp_tokens.tokens, use_rapidfuzz=False)
+        if score > best_score:
+            best_score = score
+            best_gp = gp
+
+    if best_gp is not None and best_score >= 0.85:
+        linked = Demand(
+            request_item_id=demand.request_item_id,
+            raw_text=demand.raw_text,
+            qty=demand.qty,
+            grocy_product_id=best_gp.id,
+            unit=demand.unit,
+            allow_substitutes=demand.allow_substitutes and best_gp.allow_substitutes,
+            brand_lock=demand.brand_lock,
+        )
+        return linked, best_gp
+
+    return demand, None
+
+
+def parse_shopping_list(
+    text: str,
+    *,
+    grocy_products: Sequence[GrocyProduct] = (),
+) -> tuple[list[Demand], list[str]]:
+    """Parse Spanish/es-CO shopping text into Demands and unparsed lines (§8.1)."""
+    if not text or not text.strip():
+        return [], []
+
+    demands: list[Demand] = []
+    unparsed: list[str] = []
+    item_idx = 0
+
+    for raw_part in _LIST_SPLIT_RE.split(text):
+        cleaned = _BULLET_PREFIX_RE.sub("", raw_part).strip()
+        if not cleaned:
+            continue
+        if _looks_unparseable_segment(cleaned):
+            unparsed.append(cleaned)
+            continue
+
+        qty = 1.0
+        unit: str | None = None
+        item_text = cleaned
+
+        # Check leading multiplier: "2x leche", "x3 arroz"
+        lead_mult = _LEADING_MULT_RE.match(item_text)
+        if lead_mult is not None:
+            raw_qty = lead_mult.group(1) or lead_mult.group(2)
+            assert raw_qty is not None
+            qty_val = int(raw_qty)
+            if qty_val > 0:
+                qty = float(qty_val)
+                item_text = lead_mult.group(3).strip()
+        else:
+            # Check leading count+unit: "2 paquetes arepas", "3 uds huevos"
+            lead_cu = _LEADING_COUNT_UNIT_RE.match(item_text)
+            if lead_cu is not None:
+                qty_val = int(lead_cu.group(1))
+                if qty_val > 0:
+                    qty = float(qty_val)
+                    unit = lead_cu.group(2).lower()
+                    item_text = lead_cu.group(3).strip()
+            else:
+                # Check leading bare integer: "2 leche deslactosada 1L"
+                # Do NOT consume "2" in "2 kg arroz" (where next token is a measurement unit).
+                lead_bare = _LEADING_BARE_QTY_RE.match(item_text)
+                if lead_bare is not None:
+                    rest = lead_bare.group(2).strip()
+                    first_word = rest.split()[0].casefold().rstrip(".,;")
+                    if first_word not in _UNIT_TOKENS:
+                        qty_val = int(lead_bare.group(1))
+                        if qty_val > 0:
+                            qty = float(qty_val)
+                            item_text = rest
+
+        # Check trailing multiplier: "arroz 1kg x3", "huevos x 12", "aceite * 2"
+        trail_mult = _TRAILING_MULT_RE.search(item_text)
+        if trail_mult is not None:
+            trail_qty = int(trail_mult.group(1))
+            candidate_prefix = item_text[: trail_mult.start()].strip()
+            if trail_qty > 0 and candidate_prefix and any(ch.isalpha() for ch in candidate_prefix):
+                qty = float(trail_qty)
+                item_text = candidate_prefix
+
+        if _looks_unparseable_segment(item_text):
+            unparsed.append(cleaned)
+            continue
+
+        item_idx += 1
+        demand = Demand(
+            request_item_id=f"item-{item_idx:03d}",
+            raw_text=item_text,
+            qty=qty,
+            unit=unit,
+        )
+        linked_demand, _ = _link_grocy_product(demand, grocy_products)
+        demands.append(linked_demand)
+
+    return demands, unparsed
+
+
+async def resolve_cart_policies(
+    adapters: Mapping[str, MerchantAdapter],
+    dialog: UserDialogChannel,
+    *,
+    store: GroceryStore | None = None,
+    quote_id: str = "quote",
+    timeout_s: int = 600,
+    preselected_policies: Mapping[str, CartPolicyChoice] | None = None,
+    now: datetime | None = None,
+) -> tuple[dict[str, CartPolicyChoice], dict[str, CartSnapshot]]:
+    """Inspect existing carts and resolve INV-2 cart policies before quoting/mutating."""
+    ts = _to_utc(now) if now is not None else _default_now()
+    resolved_policies: dict[str, CartPolicyChoice] = {}
+    existing_carts: dict[str, CartSnapshot] = {}
+
+    for merchant_id in sorted(adapters):
+        adapter = adapters[merchant_id]
+        cart = await adapter.read_cart()
+        existing_carts[merchant_id] = cart
+
+        if cart.is_empty:
+            resolved_policies[merchant_id] = CartPolicyChoice(
+                merchant_id=merchant_id,
+                policy="leave",
+                decided_at=ts,
+                timed_out=False,
+            )
+            continue
+
+        preselected = preselected_policies.get(merchant_id) if preselected_policies else None
+        if preselected is not None and (
+            preselected.policy != "replace" or preselected.confirmed_by_owner
+        ):
+            resolved_policies[merchant_id] = preselected
+            continue
+
+        items_summary = ", ".join(
+            f"{item.qty}x {item.name} ({format_cop(item.line_total)})"
+            for item in cart.items
+        )
+        policy_qid = f"cart_policy:{quote_id}:{merchant_id}"
+        ans = await dialog.ask_choice(
+            policy_qid,
+            (
+                f"Tu carrito en {merchant_id} ya tiene {len(cart.items)} artículo(s) "
+                f"({format_cop(cart.subtotal)}): {items_summary}. "
+                "¿Qué hacemos con ese carrito?"
+            ),
+            [
+                DialogOption(
+                    id="leave",
+                    label="Dejar intacto (leave)",
+                    description="No tocar el carrito actual y cotizar aparte",
+                ),
+                DialogOption(
+                    id="include",
+                    label="Incluir en el plan (include)",
+                    description="Mantener artículos actuales y agregar los nuevos",
+                ),
+                DialogOption(
+                    id="replace",
+                    label="Reemplazar carrito (replace)",
+                    description="Guardar respaldo, confirmar eliminación y reemplazar",
+                ),
+            ],
+            timeout_s,
+            "leave",
+        )
+
+        chosen_policy = (
+            ans.value
+            if (not ans.timed_out and ans.value in {"leave", "include", "replace"})
+            else "leave"
+        )
+        if chosen_policy != "replace":
+            resolved_policies[merchant_id] = CartPolicyChoice(
+                merchant_id=merchant_id,
+                policy=chosen_policy,  # type: ignore[arg-type]
+                decided_at=ts,
+                timed_out=ans.timed_out,
+                snapshot=cart,
+            )
+            continue
+
+        # INV-2: replace requires snapshot_cart + persistence + explicit second confirmation
+        snapshot = await adapter.snapshot_cart()
+        if store is not None:
+            await store.async_save_cart_snapshot(snapshot)
+            await store.async_record_audit(
+                "planner",
+                "cart_snapshot",
+                (
+                    f"merchant={merchant_id} snapshot_id={snapshot.snapshot_id} "
+                    f"items={len(snapshot.items)}"
+                ),
+                ts=ts,
+            )
+
+        removed_list = ", ".join(
+            f"{item.qty}x {item.name} [SKU {item.sku}]"
+            for item in snapshot.items
+        )
+        confirm_qid = f"cart_replace_confirm:{quote_id}:{merchant_id}:{snapshot.snapshot_id}"
+        confirm_ans = await dialog.ask_choice(
+            confirm_qid,
+            (
+                f"Confirmar reemplazo en {merchant_id}. Se eliminarán exactamente: "
+                f"{removed_list}. Respaldo guardado ({snapshot.snapshot_id}). ¿Confirmas?"
+            ),
+            [
+                DialogOption(
+                    id="confirm_replace",
+                    label="Sí, reemplazar carrito",
+                ),
+                DialogOption(
+                    id="cancel_leave",
+                    label="No, dejar carrito intacto",
+                ),
+            ],
+            timeout_s,
+            "cancel_leave",
+        )
+
+        if not confirm_ans.timed_out and confirm_ans.value == "confirm_replace":
+            resolved_policies[merchant_id] = CartPolicyChoice(
+                merchant_id=merchant_id,
+                policy="replace",
+                decided_at=ts,
+                timed_out=False,
+                snapshot=snapshot,
+                removed_items_confirmed=snapshot.items,
+                confirmed_by_owner=True,
+            )
+        else:
+            resolved_policies[merchant_id] = CartPolicyChoice(
+                merchant_id=merchant_id,
+                policy="leave",
+                decided_at=ts,
+                timed_out=confirm_ans.timed_out,
+                snapshot=snapshot,
+                removed_items_confirmed=(),
+                confirmed_by_owner=False,
+            )
+
+    return resolved_policies, existing_carts
+
+
+def find_stale_items(
+    plan: PurchasePlan,
+    *,
+    now: datetime | None = None,
+    search_ttl_s: float = DEFAULT_SEARCH_TTL_S,
+    availability_ttl_s: float = DEFAULT_AVAILABILITY_TTL_S,
+    availabilities: Sequence[Availability] = (),
+    shipping_quotes: Sequence[ShippingQuote] = (),
+) -> list[str]:
+    """Return human-readable staleness violations against search/availability TTLs (§8)."""
+    ref_now = _to_utc(now) if now is not None else _default_now()
+    stale: list[str] = []
+
+    gen_age = (ref_now - _to_utc(plan.generated_at)).total_seconds()
+    if gen_age > availability_ttl_s:
+        stale.append(
+            f"Quote {plan.quote_id!r} availability/shipping age {int(gen_age)}s "
+            f"exceeds TTL {int(availability_ttl_s)}s"
+        )
+
+    for mp in plan.per_merchant:
+        for item in mp.items:
+            item_age = (ref_now - _to_utc(item.observed_at)).total_seconds()
+            if item_age > search_ttl_s:
+                stale.append(
+                    f"Item {item.sku!r} at {mp.merchant!r} search age {int(item_age)}s "
+                    f"exceeds TTL {int(search_ttl_s)}s"
+                )
+
+    for avail in availabilities:
+        avail_age = (ref_now - _to_utc(avail.checked_at)).total_seconds()
+        if avail_age > availability_ttl_s:
+            stale.append(
+                f"Availability for ({avail.merchant_id!r}, {avail.sku!r}) age "
+                f"{int(avail_age)}s exceeds TTL {int(availability_ttl_s)}s"
+            )
+
+    for quote in shipping_quotes:
+        quote_age = (ref_now - _to_utc(quote.observed_at)).total_seconds()
+        if quote_age > availability_ttl_s:
+            stale.append(
+                f"ShippingQuote for {quote.merchant_id!r} age {int(quote_age)}s "
+                f"exceeds TTL {int(availability_ttl_s)}s"
+            )
+
+    return stale
+
+
+async def refresh_plan_if_stale(
+    plan: PurchasePlan,
+    adapters: Mapping[str, MerchantAdapter],
+    address: Address,
+    *,
+    store: GroceryStore | None = None,
+    now: datetime | None = None,
+    config: PlannerConfig | None = None,
+    availabilities: Sequence[Availability] = (),
+    shipping_quotes: Sequence[ShippingQuote] = (),
+) -> tuple[PurchasePlan, bool]:
+    """Re-check availability and shipping if plan exceeds TTL; return (plan, refreshed)."""
+    cfg = config or PlannerConfig()
+    ref_now = _to_utc(now) if now is not None else _default_now()
+    stale_reasons = find_stale_items(
+        plan,
+        now=ref_now,
+        search_ttl_s=cfg.search_ttl_s,
+        availability_ttl_s=cfg.availability_ttl_s,
+        availabilities=availabilities,
+        shipping_quotes=shipping_quotes,
+    )
+    if not stale_reasons:
+        return plan, False
+
+    refreshed_quotes: dict[str, ShippingQuote] = {}
+    refreshed_merchants: list[MerchantPlan] = []
+    warnings: list[str] = list(plan.warnings)
+
+    for mp in sorted(plan.per_merchant, key=lambda m: m.merchant):
+        adapter = adapters.get(mp.merchant)
+        if adapter is None:
+            raise StaleQuoteError(
+                f"Cannot refresh stale plan for unknown merchant {mp.merchant!r}",
+                merchant_id=mp.merchant,
+            )
+
+        qty_by_key: dict[tuple[str, str | None], int] = {}
+        for item in mp.items:
+            key = (item.sku, item.seller)
+            qty_by_key[key] = qty_by_key.get(key, 0) + item.qty
+        qty_skus = [
+            QtySku(sku=sku, qty=qty, seller=seller)
+            for (sku, seller), qty in sorted(qty_by_key.items())
+        ]
+
+        fresh_avails = await adapter.check_availability(qty_skus, address)
+        avail_by_sku = {a.sku: a for a in fresh_avails}
+        for sku, req_qty in [(q.sku, q.qty) for q in qty_skus]:
+            avail = avail_by_sku.get(sku)
+            if avail is None or not avail.deliverable:
+                reason = avail.reason if avail is not None else "missing_availability"
+                raise StaleQuoteError(
+                    f"SKU {sku!r} at {mp.merchant!r} became undeliverable ({reason}) on re-check",
+                    merchant_id=mp.merchant,
+                )
+            if avail.max_qty is not None and req_qty > avail.max_qty:
+                raise StaleQuoteError(
+                    (
+                        f"SKU {sku!r} at {mp.merchant!r} max_qty={avail.max_qty} "
+                        f"< {req_qty} on recheck"
+                    ),
+                    merchant_id=mp.merchant,
+                )
+
+        # Refresh item observed_at timestamps & live prices via search when search TTL expired
+        item_ts_map: dict[str, datetime] = {}
+        refreshed_offers_by_sku: dict[str, Offer] = {}
+        has_stale_search = any(
+            (ref_now - _to_utc(it.observed_at)).total_seconds() > cfg.search_ttl_s
+            for it in mp.items
+        )
+        if has_stale_search:
+            searched_skus: set[str] = set()
+            for it in mp.items:
+                if (ref_now - _to_utc(it.observed_at)).total_seconds() <= cfg.search_ttl_s:
+                    item_ts_map[it.sku] = it.observed_at
+                    continue
+                if it.sku in searched_skus:
+                    continue
+                searched_skus.add(it.sku)
+                found = await adapter.search(it.name, limit=cfg.max_candidates_per_pair)
+                matched_offer = next((o for o in found if o.sku == it.sku), None)
+                if matched_offer is not None:
+                    try:
+                        normalized_offer = normalize_offer(matched_offer)
+                    except ValueError:
+                        normalized_offer = matched_offer
+                    refreshed_offers_by_sku[it.sku] = normalized_offer
+                    item_ts_map[it.sku] = normalized_offer.observed_at
+                    if normalized_offer.price != it.unit_price:
+                        warnings.append(
+                            f"Price changed on refresh for {it.sku!r} at {mp.merchant!r}: "
+                            f"{format_cop(it.unit_price)} -> {format_cop(normalized_offer.price)}"
+                        )
+                else:
+                    item_ts_map[it.sku] = ref_now
+
+        updated_items_list: list[PlanItem] = []
+        for it in mp.items:
+            ro = refreshed_offers_by_sku.get(it.sku)
+            if ro is not None:
+                new_unit_price = ro.price
+                new_unit_norm = ro.unit_price_norm
+                new_norm_unit = ro.norm_unit
+                new_obs_at = ro.observed_at
+            else:
+                new_unit_price = it.unit_price
+                new_unit_norm = it.unit_price_norm
+                new_norm_unit = it.norm_unit
+                new_obs_at = item_ts_map.get(it.sku, it.observed_at)
+
+            updated_items_list.append(
+                PlanItem(
+                    demand_id=it.demand_id,
+                    grocy_product_id=it.grocy_product_id,
+                    sku=it.sku,
+                    name=it.name,
+                    qty=it.qty,
+                    unit_price=new_unit_price,
+                    unit_price_norm=new_unit_norm,
+                    norm_unit=new_norm_unit,
+                    line_total=multiply_money(new_unit_price, it.qty),
+                    match_level=it.match_level,
+                    substitution=it.substitution,
+                    observed_at=new_obs_at,
+                    seller=it.seller,
+                )
+            )
+        updated_items = tuple(updated_items_list)
+        new_subtotal = sum_money(item.line_total for item in updated_items)
+        refreshed_merchants.append(
+            MerchantPlan(
+                merchant=mp.merchant,
+                subtotal=new_subtotal,
+                shipping_fee=mp.shipping_fee,
+                eta=mp.eta,
+                free_shipping_gap=mp.free_shipping_gap,
+                items=updated_items,
+            )
+        )
+
+        quote = await adapter.estimate_shipping(qty_skus, address)
+        refreshed_quotes[mp.merchant] = quote
+        if store is not None:
+            await store.async_record_shipping_obs(quote)
+
+    new_total = sum_money(m.subtotal + m.shipping_fee for m in refreshed_merchants)
+    updated_plan = PurchasePlan(
+        quote_id=plan.quote_id,
+        generated_at=ref_now,
+        total=new_total,
+        basket_hash=compute_basket_hash(refreshed_merchants, currency=plan.currency),
+        max_total=compute_max_total(
+            new_total, tolerance_bps=cfg.optimizer_config.max_total_tolerance_bps
+        ),
+        per_merchant=tuple(refreshed_merchants),
+        unfulfilled=plan.unfulfilled,
+        alternatives=plan.alternatives,
+        warnings=tuple(dict.fromkeys(warnings)),
+        currency=plan.currency,
+    )
+    repriced = reprice_plan_with_live_shipping(
+        updated_plan,
+        refreshed_quotes,
+        config=cfg.optimizer_config,
+    )
+    if store is not None:
+        await store.async_save_quote(
+            repriced.quote_id, {"refreshed": True}, repriced, status="refreshed"
+        )
+    return repriced, True
+
+
+async def request_plan_approval(
+    plan: PurchasePlan,
+    dialog: UserDialogChannel,
+    *,
+    timeout_s: int = 1800,
+    now: datetime | None = None,
+    config: PlannerConfig | None = None,
+    availabilities: Sequence[Availability] = (),
+    shipping_quotes: Sequence[ShippingQuote] = (),
+    check_staleness: bool = True,
+) -> PlanApproval:
+    """Ask owner for explicit PlanApproval bound to basket_hash & max_total (INV-2 / AC-10)."""
+    cfg = config or PlannerConfig()
+    ref_now = _to_utc(now) if now is not None else _default_now()
+
+    if check_staleness:
+        stale = find_stale_items(
+            plan,
+            now=ref_now,
+            search_ttl_s=cfg.search_ttl_s,
+            availability_ttl_s=cfg.availability_ttl_s,
+            availabilities=availabilities,
+            shipping_quotes=shipping_quotes,
+        )
+        if stale:
+            raise StaleQuoteError(
+                "Plan cannot be presented for approval before refreshing stale observations: "
+                + "; ".join(stale)
+            )
+
+    merchant_parts = [
+        (
+            f"{mp.merchant}: {len(mp.items)} art. ({format_cop(mp.subtotal)} + "
+            f"envío {format_cop(mp.shipping_fee)})"
+        )
+        for mp in plan.per_merchant
+    ]
+    unfulfilled_note = (
+        f" | No disponibles: {len(plan.unfulfilled)}" if plan.unfulfilled else ""
+    )
+    summary = (
+        f"Plan {plan.quote_id} | Total {format_cop(plan.total)} "
+        f"(máx {format_cop(plan.max_total)}) | Hash {plan.basket_hash[:12]} | "
+        + " ; ".join(merchant_parts)
+        + unfulfilled_note
+    )
+
+    question_id = f"plan_approval:{plan.quote_id}:{plan.basket_hash[:12]}"
+    ans = await dialog.ask_choice(
+        question_id,
+        f"¿Aprobar este plan de compra para llenar carritos? {summary}",
+        [
+            DialogOption(id="approve", label="Aprobar plan"),
+            DialogOption(id="reject", label="Rechazar / Cancelar"),
+        ],
+        timeout_s,
+        "reject",
+    )
+
+    is_approved = (not ans.timed_out) and (ans.value == "approve")
+    return PlanApproval(
+        quote_id=plan.quote_id,
+        basket_hash=plan.basket_hash,
+        max_total=plan.max_total,
+        approved_at=ref_now,
+        approved=is_approved,
+        approver="owner",
+    )
+
+
+def _aggregate_qty_skus(items: Sequence[QtySku]) -> list[QtySku]:
+    """Aggregate QtySkus by (sku, seller) so simulation/cart gates receive unique keys."""
+    totals: dict[tuple[str, str | None], int] = {}
+    for item in items:
+        key = (item.sku, item.seller)
+        totals[key] = totals.get(key, 0) + item.qty
+    return [
+        QtySku(sku=sku, qty=qty, seller=seller)
+        for (sku, seller), qty in sorted(totals.items(), key=lambda kv: (kv[0][0], kv[0][1] or ""))
+    ]
+
+
+def _aggregate_merchant_qty_skus(merchant_plan: MerchantPlan) -> list[QtySku]:
+    """Aggregate PlanItems by (sku, seller) so INV-2 gate receives unique QtySkus."""
+    return _aggregate_qty_skus(
+        [QtySku(sku=item.sku, qty=item.qty, seller=item.seller) for item in merchant_plan.items]
+    )
+
+
+def _normalize_include_shipping_quote(
+    raw_quote: ShippingQuote,
+    *,
+    existing_subtotal: Money,
+    used_combined: bool,
+) -> ShippingQuote:
+    """Normalize a live ShippingQuote against existing_subtotal for INV-2 'include' policy."""
+    if existing_subtotal <= 0:
+        return raw_quote
+
+    norm_min_order = (
+        max(0, raw_quote.min_order - existing_subtotal)
+        if raw_quote.min_order is not None
+        else None
+    )
+    norm_free_over = (
+        max(0, raw_quote.free_over - existing_subtotal)
+        if raw_quote.free_over is not None
+        else None
+    )
+    if used_combined:
+        norm_subtotal = max(0, raw_quote.subtotal - existing_subtotal)
+        norm_fee = raw_quote.fee
+    else:
+        norm_subtotal = raw_quote.subtotal
+        combined_subtotal = existing_subtotal + raw_quote.subtotal
+        norm_fee = (
+            0
+            if raw_quote.free_over is not None and combined_subtotal >= raw_quote.free_over
+            else raw_quote.fee
+        )
+
+    return ShippingQuote(
+        merchant_id=raw_quote.merchant_id,
+        subtotal=norm_subtotal,
+        fee=norm_fee,
+        eta_text=raw_quote.eta_text,
+        eta_min_hours=raw_quote.eta_min_hours,
+        eta_max_hours=raw_quote.eta_max_hours,
+        window=raw_quote.window,
+        min_order=norm_min_order,
+        free_over=norm_free_over,
+        observed_at=raw_quote.observed_at,
+    )
+
+
+async def _guarded_adapter_add(
+    adapter: MerchantAdapter,
+    *,
+    items: Sequence[QtySku],
+    plan: PurchasePlan,
+    policy_choice: CartPolicyChoice | None,
+    plan_approval: PlanApproval | None,
+) -> CartSnapshot:
+    """Invoke INV-2 guarded add_to_cart cleanly for both real and MockMerchantAdapters."""
+    # Check policy/approval first via execute_guarded_add_to_cart unless adapter provides
+    # add_to_cart_with_approval (MockMerchantAdapter's wrapper calls execute_guarded_add_to_cart).
+    add_with_approval = getattr(adapter, "add_to_cart_with_approval", None)
+    if callable(add_with_approval):
+        result = await add_with_approval(
+            list(items),
+            plan=plan,
+            policy_choice=policy_choice,
+            plan_approval=plan_approval,
+        )
+        assert isinstance(result, CartSnapshot)
+        return result
+
+    return await execute_guarded_add_to_cart(
+        adapter,
+        items=items,
+        plan=plan,
+        policy_choice=policy_choice,
+        plan_approval=plan_approval,
+    )
+
+
+async def populate_carts(
+    plan: PurchasePlan,
+    policies: Mapping[str, CartPolicyChoice],
+    approval: PlanApproval | None,
+    adapters: Mapping[str, MerchantAdapter],
+    *,
+    store: GroceryStore | None = None,
+    now: datetime | None = None,
+    config: PlannerConfig | None = None,
+    check_staleness: bool = True,
+    availabilities: Sequence[Availability] = (),
+    shipping_quotes: Sequence[ShippingQuote] = (),
+    skip_leave_non_empty: bool = True,
+) -> dict[str, CartSnapshot]:
+    """Populate merchant carts only after INV-2 dual approval and staleness checks (AC-9/AC-10)."""
+    assert_order_placement_disabled()
+    cfg = config or PlannerConfig()
+    ref_now = _to_utc(now) if now is not None else _default_now()
+
+    if check_staleness:
+        stale = find_stale_items(
+            plan,
+            now=ref_now,
+            search_ttl_s=cfg.search_ttl_s,
+            availability_ttl_s=cfg.availability_ttl_s,
+            availabilities=availabilities,
+            shipping_quotes=shipping_quotes,
+        )
+        if stale:
+            raise StaleQuoteError(
+                "Refusing to populate carts from stale plan: " + "; ".join(stale)
+            )
+
+    if approval is None or not approval.approved:
+        raise PlanApprovalRequiredError(
+            "INV-2 violation: explicit PlanApproval is required before populating carts"
+        )
+
+    results: dict[str, CartSnapshot] = {}
+    skipped_any = False
+
+    for mp in sorted(plan.per_merchant, key=lambda m: m.merchant):
+        adapter = adapters.get(mp.merchant)
+        if adapter is None:
+            raise Unavailable(
+                f"No adapter configured for merchant {mp.merchant!r}",
+                merchant_id=mp.merchant,
+            )
+        assert_adapter_has_no_place_order(adapter)
+
+        policy_choice = policies.get(mp.merchant)
+        if policy_choice is None:
+            raise CartPolicyRequiredError(
+                f"INV-2 violation: missing CartPolicyChoice for {mp.merchant!r}",
+                merchant_id=mp.merchant,
+            )
+
+        current_cart = await adapter.read_cart()
+        qty_skus = _aggregate_merchant_qty_skus(mp)
+
+        if (
+            policy_choice.policy == "leave"
+            and not current_cart.is_empty
+            and skip_leave_non_empty
+        ):
+            # Validate approval hash/max_total/items even when leaving cart untouched
+            if approval.quote_id != plan.quote_id or approval.basket_hash != plan.basket_hash:
+                raise PlanApprovalRequiredError(
+                    "INV-2 violation: PlanApproval mismatch",
+                    merchant_id=mp.merchant,
+                )
+            if plan.total > approval.max_total:
+                raise PlanApprovalRequiredError(
+                    "INV-2 / INV-7 violation: plan total exceeds max_total",
+                    merchant_id=mp.merchant,
+                )
+            results[mp.merchant] = current_cart
+            skipped_any = True
+            if store is not None:
+                await store.async_record_audit(
+                    "planner",
+                    "cart_populate_skipped_leave",
+                    f"merchant={mp.merchant} quote_id={plan.quote_id}",
+                    ts=ref_now,
+                )
+            continue
+
+        # Enforce full INV-2 dual-approval gate and execute add_to_cart (handling replace snapshot)
+        validate_cart_mutation_gate(
+            merchant_id=mp.merchant,
+            items_to_add=qty_skus,
+            plan=plan,
+            policy_choice=policy_choice,
+            plan_approval=approval,
+            current_cart=current_cart,
+        )
+
+        if (
+            policy_choice.policy == "replace"
+            and policy_choice.snapshot is not None
+            and store is not None
+        ):
+            existing_snaps = await store.async_get_latest_cart_snapshot(mp.merchant)
+            if (
+                existing_snaps is None
+                or existing_snaps.snapshot_id != policy_choice.snapshot.snapshot_id
+            ):
+                await store.async_save_cart_snapshot(policy_choice.snapshot)
+
+        updated_cart = await _guarded_adapter_add(
+            adapter,
+            items=qty_skus,
+            plan=plan,
+            policy_choice=policy_choice,
+            plan_approval=approval,
+        )
+        results[mp.merchant] = updated_cart
+
+        if store is not None:
+            await store.async_record_audit(
+                "planner",
+                "cart_populated",
+                (
+                    f"merchant={mp.merchant} quote_id={plan.quote_id} "
+                    f"policy={policy_choice.policy} items={len(qty_skus)}"
+                ),
+                ts=ref_now,
+            )
+
+    if store is not None:
+        status = "partially_populated" if skipped_any else "populated"
+        # Update status only if quote exists in store
+        if await store.async_get_quote(plan.quote_id) is not None:
+            await asyncio.to_thread(store.update_quote_status, plan.quote_id, status)
+
+    return results
+
+
+async def restore_cart_from_snapshot(
+    merchant_id: str,
+    snapshot_id: str | None,
+    adapter: MerchantAdapter,
+    store: GroceryStore,
+    *,
+    now: datetime | None = None,
+) -> CartSnapshot:
+    """One-tap restore of a saved CartSnapshot for merchant_id (INV-2 / AC-9)."""
+    ref_now = _to_utc(now) if now is not None else _default_now()
+    snapshots = await asyncio.to_thread(store.list_cart_snapshots, merchant_id, limit=100)
+    target: CartSnapshot | None = None
+    if snapshot_id:
+        target = next((snap for snap in snapshots if snap.snapshot_id == snapshot_id), None)
+    elif snapshots:
+        target = snapshots[0]
+
+    if target is None:
+        raise Unavailable(
+            f"No saved CartSnapshot {snapshot_id!r} found for merchant {merchant_id!r}",
+            merchant_id=merchant_id,
+        )
+
+    await adapter.restore_cart(target)
+    await store.async_record_audit(
+        "planner",
+        "cart_restored",
+        f"merchant={merchant_id} snapshot_id={target.snapshot_id}",
+        ts=ref_now,
+    )
+    return await adapter.read_cart()
+
+
+class QuotePlanner:
+    """Orchestrates UC-1 quote generation, top-K re-simulation, approval, and cart population."""
+
+    def __init__(
+        self,
+        *,
+        adapters: Mapping[str, MerchantAdapter],
+        store: GroceryStore,
+        cache: ResponseCache,
+        dialog: UserDialogChannel,
+        config: PlannerConfig | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.adapters = dict(adapters)
+        self.store = store
+        self.cache = cache
+        self.dialog = dialog
+        self.config = config or PlannerConfig()
+        self._clock = clock or _default_now
+
+    async def _search_merchant_candidates(
+        self,
+        merchant_id: str,
+        adapter: MerchantAdapter,
+        demand: Demand,
+        *,
+        ean: str | None,
+        address_hash: str,
+    ) -> list[Offer]:
+        """Fetch normalized Offers for (merchant, demand) using ResponseCache -> adapter.search."""
+        query_key = f"{demand.raw_text.strip().lower()}|ean={ean or ''}"
+        cached = self.cache.get(
+            merchant_id,
+            "search",
+            query_key,
+            address_hash=address_hash,
+        )
+        if isinstance(cached, list):
+            offers = [Offer.from_dict(item) for item in cached]
+            return offers[: self.config.max_candidates_per_pair]
+
+        raw_offers = await adapter.search(
+            demand.raw_text,
+            ean=ean,
+            limit=self.config.max_candidates_per_pair,
+        )
+        normalized: list[Offer] = []
+        for offer in raw_offers[: self.config.max_candidates_per_pair]:
+            try:
+                normalized.append(normalize_offer(offer))
+            except ValueError:
+                normalized.append(offer)
+
+        self.cache.set(
+            merchant_id,
+            "search",
+            query_key,
+            [o.to_dict() for o in normalized],
+            address_hash=address_hash,
+            ttl_seconds=self.config.search_ttl_s,
+        )
+        return normalized
+
+    async def _check_merchant_availability_batched(
+        self,
+        merchant_id: str,
+        adapter: MerchantAdapter,
+        qty_skus: list[QtySku],
+        address: Address,
+    ) -> list[Availability]:
+        """Check availability in ONE batched stateless call per merchant (with cache)."""
+        if not qty_skus:
+            return []
+
+        addr_hash = address.address_hash()
+        results_by_sku: dict[str, Availability] = {}
+        uncached: list[QtySku] = []
+
+        for req in qty_skus:
+            cached_raw = self.cache.get(
+                merchant_id,
+                "availability",
+                f"sku={req.sku}|qty={req.qty}|seller={req.seller or ''}",
+                address_hash=addr_hash,
+            )
+            if isinstance(cached_raw, dict):
+                avail = Availability.from_dict(cached_raw)
+                results_by_sku[req.sku] = avail
+            else:
+                uncached.append(req)
+
+        if uncached:
+            fetched = await adapter.check_availability(uncached, address)
+            for avail in fetched:
+                results_by_sku[avail.sku] = avail
+                matching_req = next((q for q in uncached if q.sku == avail.sku), None)
+                qty_tag = matching_req.qty if matching_req is not None else 1
+                seller_tag = matching_req.seller if matching_req is not None else ""
+                self.cache.set(
+                    merchant_id,
+                    "availability",
+                    f"sku={avail.sku}|qty={qty_tag}|seller={seller_tag or ''}",
+                    avail.to_dict(),
+                    address_hash=addr_hash,
+                    ttl_seconds=self.config.availability_ttl_s,
+                )
+
+        return [results_by_sku[q.sku] for q in qty_skus if q.sku in results_by_sku]
+
+    async def _build_shipping_models(
+        self,
+        matches_by_merchant: Mapping[str, list[Match]],
+        qty_by_demand: Mapping[str, int],
+        address: Address,
+        cart_policies: Mapping[str, CartPolicyChoice],
+        existing_carts: Mapping[str, CartSnapshot],
+    ) -> dict[str, MerchantShippingModel]:
+        """Build shipping models from stored history, cold-start probe, or defaults."""
+        models: dict[str, MerchantShippingModel] = {}
+
+        for merchant_id in sorted(self.adapters):
+            history = await self.store.async_get_shipping_history(merchant_id, limit=50)
+            if history:
+                base_model = build_shipping_model_from_observations(history)
+            elif merchant_id in self.config.default_shipping_models:
+                base_model = self.config.default_shipping_models[merchant_id]
+            else:
+                # Cold start: probe shipping once using unique candidate SKUs
+                m_matches = matches_by_merchant.get(merchant_id, [])
+                if m_matches:
+                    probe_skus = [
+                        QtySku(
+                            sku=m.offer.sku,
+                            qty=qty_by_demand.get(m.demand_id, 1),
+                            seller=m.offer.seller,
+                        )
+                        for m in m_matches[:3]
+                    ]
+                    # Deduplicate probe SKUs by (sku, seller)
+                    dedup_probe: dict[tuple[str, str | None], QtySku] = {}
+                    for q in probe_skus:
+                        key = (q.sku, q.seller)
+                        if key not in dedup_probe:
+                            dedup_probe[key] = q
+                    quote = await self.adapters[merchant_id].estimate_shipping(
+                        list(dedup_probe.values()),
+                        address,
+                    )
+                    await self.store.async_record_shipping_obs(quote)
+                    base_model = build_shipping_model_from_observations([quote])
+                else:
+                    base_model = MerchantShippingModel(merchant_id=merchant_id)
+
+            # Adjust thresholds if existing cart items are included under INV-2 "include"
+            policy = cart_policies.get(merchant_id)
+            existing = existing_carts.get(merchant_id)
+            if (
+                policy is not None
+                and policy.policy == "include"
+                and existing is not None
+                and existing.subtotal > 0
+            ):
+                adjusted_min = (
+                    max(0, base_model.min_order - existing.subtotal)
+                    if base_model.min_order is not None
+                    else None
+                )
+                adjusted_free = (
+                    max(0, base_model.free_over - existing.subtotal)
+                    if base_model.free_over is not None
+                    else None
+                )
+                adjusted_tiers = tuple(
+                    (max(0, min_sub - existing.subtotal), fee)
+                    for min_sub, fee in base_model.tiers
+                )
+                models[merchant_id] = MerchantShippingModel(
+                    merchant_id=merchant_id,
+                    tiers=adjusted_tiers,
+                    default_fee=base_model.default_fee,
+                    free_over=adjusted_free,
+                    min_order=adjusted_min,
+                    eta_text=base_model.eta_text,
+                )
+            else:
+                models[merchant_id] = base_model
+
+        return models
+
+    async def quote_list(
+        self,
+        request_text_or_demands: str | Sequence[Demand],
+        *,
+        address: Address,
+        grocy_products: Sequence[GrocyProduct] = (),
+        preselected_policies: Mapping[str, CartPolicyChoice] | None = None,
+        quote_id: str | None = None,
+    ) -> QuoteResult:
+        """Run the full §8 UC-1 quote pipeline and persist the winning PurchasePlan."""
+        assert_order_placement_disabled()
+        for adapter in self.adapters.values():
+            assert_adapter_has_no_place_order(adapter)
+
+        await self.store.async_initialize()
+        now_ts = _to_utc(self._clock())
+
+        if isinstance(request_text_or_demands, str):
+            raw_demands, unparsed_lines = parse_shopping_list(
+                request_text_or_demands,
+                grocy_products=grocy_products,
+            )
+            request_payload: Any = {
+                "raw_text": request_text_or_demands,
+                "address_hash": address.address_hash(),
+            }
+        else:
+            raw_demands = []
+            for d in request_text_or_demands:
+                linked, _ = _link_grocy_product(d, grocy_products)
+                raw_demands.append(linked)
+            unparsed_lines = []
+            request_payload = {
+                "demands": [d.to_dict() for d in raw_demands],
+                "address_hash": address.address_hash(),
+            }
+
+        if quote_id is None:
+            digest = hashlib.sha256(
+                json.dumps(request_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            resolved_quote_id = f"quote-{digest[:12]}"
+        else:
+            resolved_quote_id = quote_id
+
+        # Step 2: INV-2 cart policy check before quoting/mutating
+        cart_policies, existing_carts = await resolve_cart_policies(
+            self.adapters,
+            self.dialog,
+            store=self.store,
+            quote_id=resolved_quote_id,
+            timeout_s=self.config.cart_policy_timeout_s,
+            preselected_policies=preselected_policies,
+            now=now_ts,
+        )
+
+        # Step 3: Candidate retrieval + normalization + deterministic matching
+        addr_hash = address.address_hash()
+        grocy_by_id = {gp.id: gp for gp in grocy_products}
+        known_offers_by_key: dict[tuple[str, str], Offer] = {}
+        all_matches: list[Match] = []
+        proposed_grocy: list[ProposedGrocyProduct] = []
+        pending_qids: list[str] = []
+
+        # Collect candidate offers first so _StoreSkuMapAdapter can resolve SKUs cleanly
+        offers_per_demand: dict[str, list[Offer]] = {}
+        for demand in raw_demands:
+            gp = grocy_by_id.get(demand.grocy_product_id) if demand.grocy_product_id else None
+            ean = gp.barcodes[0] if gp is not None and gp.barcodes else None
+            demand_offers: list[Offer] = []
+            for merchant_id in sorted(self.adapters):
+                adapter = self.adapters[merchant_id]
+                found = await self._search_merchant_candidates(
+                    merchant_id,
+                    adapter,
+                    demand,
+                    ean=ean,
+                    address_hash=addr_hash,
+                )
+                for offer in found:
+                    known_offers_by_key[(offer.merchant_id, offer.sku)] = offer
+                    demand_offers.append(offer)
+                    await self.store.async_record_offer(offer, source="search")
+            offers_per_demand[demand.request_item_id] = demand_offers
+
+        sku_map_adapter = _StoreSkuMapAdapter(self.store, known_offers=known_offers_by_key)
+
+        expected_brands: dict[str, str] = {}
+        for demand in raw_demands:
+            gp = grocy_by_id.get(demand.grocy_product_id) if demand.grocy_product_id else None
+            if gp is not None and gp.brand:
+                expected_brands[demand.request_item_id] = gp.brand
+
+            match_res = await match_demand(
+                demand,
+                offers_per_demand[demand.request_item_id],
+                grocy_product=gp,
+                sku_map_store=sku_map_adapter,
+                dialog=self.dialog,
+                config=self.config.matcher_config,
+                now=now_ts,
+            )
+            all_matches.extend(match_res.matches)
+            if match_res.proposed_grocy_product is not None:
+                proposed_grocy.append(match_res.proposed_grocy_product)
+            pending_qids.extend(match_res.pending_question_ids)
+
+        # Step 4: Batched stateless availability check (1 call per merchant, NEVER mutates cart)
+        qty_by_demand = {
+            d.request_item_id: max(1, int(d.qty) if float(d.qty).is_integer() else int(d.qty) + 1)
+            for d in raw_demands
+        }
+        matches_by_merchant: dict[str, list[Match]] = {}
+        for match in all_matches:
+            matches_by_merchant.setdefault(match.offer.merchant_id, []).append(match)
+
+        all_availabilities: list[Availability] = []
+        for merchant_id in sorted(self.adapters):
+            m_matches = matches_by_merchant.get(merchant_id, [])
+            if not m_matches:
+                continue
+            max_qty_by_sku: dict[tuple[str, str | None], int] = {}
+            for match in m_matches:
+                key = (match.offer.sku, match.offer.seller)
+                req_qty = qty_by_demand.get(match.demand_id, 1)
+                if req_qty > max_qty_by_sku.get(key, 0):
+                    max_qty_by_sku[key] = req_qty
+            qty_skus = [
+                QtySku(sku=sku, qty=qty, seller=seller)
+                for (sku, seller), qty in sorted(max_qty_by_sku.items())
+            ]
+            avails = await self._check_merchant_availability_batched(
+                merchant_id,
+                self.adapters[merchant_id],
+                qty_skus,
+                address,
+            )
+            avail_by_sku = {a.sku: a for a in avails}
+            all_availabilities.extend(avails)
+
+            for sku, avail in avail_by_sku.items():
+                offer_opt = known_offers_by_key.get((merchant_id, sku))
+                if offer_opt is not None:
+                    await self.store.async_record_offer(
+                        offer_opt,
+                        available=avail.deliverable,
+                        deliverable=avail.deliverable,
+                        source="simulation",
+                    )
+
+        # Step 5: Optimize top-K and re-simulate actual per-merchant baskets (§8.5)
+        shipping_models = await self._build_shipping_models(
+            matches_by_merchant,
+            qty_by_demand,
+            address,
+            cart_policies,
+            existing_carts,
+        )
+
+        include_warnings: list[str] = []
+        for merchant_id, policy in sorted(cart_policies.items()):
+            cart = existing_carts.get(merchant_id)
+            if policy.policy == "include" and cart is not None and not cart.is_empty:
+                include_warnings.append(
+                    f"Included existing cart at {merchant_id!r} "
+                    f"({len(cart.items)} item(s), {format_cop(cart.subtotal)})"
+                )
+        if unparsed_lines:
+            include_warnings.append(
+                f"{len(unparsed_lines)} request line(s) could not be parsed deterministically"
+            )
+
+        candidate_plans = optimize_top_k_plans(
+            raw_demands,
+            all_matches,
+            all_availabilities,
+            shipping_models,
+            config=self.config.optimizer_config,
+            quote_id=resolved_quote_id,
+            generated_at=now_ts,
+            expected_brands=expected_brands or None,
+            warnings=include_warnings,
+        )
+
+        # Re-simulate real baskets for each candidate plan (memoized per merchant basket)
+        sim_memo: dict[
+            tuple[str, tuple[tuple[str, int, str | None], ...], int],
+            ShippingQuote,
+        ] = {}
+        repriced_plans: list[PurchasePlan] = []
+        live_quotes_recorded: list[ShippingQuote] = []
+
+        for cand_plan in candidate_plans:
+            if not cand_plan.per_merchant:
+                repriced_plans.append(cand_plan)
+                continue
+
+            live_quotes_for_plan: dict[str, ShippingQuote] = {}
+            for mp in cand_plan.per_merchant:
+                qty_skus = _aggregate_merchant_qty_skus(mp)
+                mp_policy = cart_policies.get(mp.merchant)
+                existing_cart = existing_carts.get(mp.merchant)
+                include_existing = (
+                    mp_policy is not None
+                    and mp_policy.policy == "include"
+                    and existing_cart is not None
+                    and existing_cart.subtotal > 0
+                )
+                existing_sub = (
+                    existing_cart.subtotal
+                    if include_existing and existing_cart is not None
+                    else 0
+                )
+                memo_key = (
+                    mp.merchant,
+                    tuple((q.sku, q.qty, q.seller) for q in qty_skus),
+                    existing_sub,
+                )
+                if memo_key not in sim_memo:
+                    used_combined = False
+                    if include_existing and existing_cart is not None:
+                        combined_skus = _aggregate_qty_skus(
+                            [*existing_cart.to_qty_skus(), *qty_skus]
+                        )
+                        try:
+                            raw_quote = await self.adapters[mp.merchant].estimate_shipping(
+                                combined_skus,
+                                address,
+                            )
+                            used_combined = True
+                        except Unavailable:
+                            raw_quote = await self.adapters[mp.merchant].estimate_shipping(
+                                qty_skus,
+                                address,
+                            )
+                        live_quotes_recorded.append(raw_quote)
+                        await self.store.async_record_shipping_obs(raw_quote)
+                        normalized_quote = _normalize_include_shipping_quote(
+                            raw_quote,
+                            existing_subtotal=existing_sub,
+                            used_combined=used_combined,
+                        )
+                    else:
+                        normalized_quote = await self.adapters[mp.merchant].estimate_shipping(
+                            qty_skus,
+                            address,
+                        )
+                        live_quotes_recorded.append(normalized_quote)
+                        await self.store.async_record_shipping_obs(normalized_quote)
+                    sim_memo[memo_key] = normalized_quote
+                live_quotes_for_plan[mp.merchant] = sim_memo[memo_key]
+
+            repriced_plans.append(
+                reprice_plan_with_live_shipping(
+                    cand_plan,
+                    live_quotes_for_plan,
+                    config=self.config.optimizer_config,
+                )
+            )
+
+        best_plan = min(
+            repriced_plans,
+            key=lambda p: (
+                len(p.unfulfilled),
+                p.total,
+                len(p.per_merchant),
+                tuple(mp.merchant for mp in p.per_merchant),
+                p.basket_hash,
+            ),
+        )
+
+        # Step 8: Persist quote and audit log
+        await self.store.async_save_quote(
+            best_plan.quote_id,
+            request_payload,
+            best_plan,
+            status="proposed",
+            created_at=now_ts,
+        )
+        await self.store.async_record_audit(
+            "planner",
+            "quote_generated",
+            (
+                f"quote_id={best_plan.quote_id} total={best_plan.total} "
+                f"merchants={len(best_plan.per_merchant)} unfulfilled={len(best_plan.unfulfilled)}"
+            ),
+            ts=now_ts,
+        )
+
+        return QuoteResult(
+            plan=best_plan,
+            demands=tuple(raw_demands),
+            unparsed_lines=tuple(unparsed_lines),
+            cart_policies=cart_policies,
+            existing_carts=existing_carts,
+            candidate_plans=tuple(repriced_plans),
+            proposed_grocy_products=tuple(proposed_grocy),
+            pending_question_ids=tuple(dict.fromkeys(pending_qids)),
+            availabilities=tuple(all_availabilities),
+            live_shipping_quotes=tuple(live_quotes_recorded),
+        )
+
+    async def request_plan_approval(
+        self,
+        plan: PurchasePlan,
+        *,
+        availabilities: Sequence[Availability] = (),
+        shipping_quotes: Sequence[ShippingQuote] = (),
+        check_staleness: bool = True,
+    ) -> PlanApproval:
+        """Ask the owner to explicitly approve a generated PurchasePlan."""
+        return await request_plan_approval(
+            plan,
+            self.dialog,
+            timeout_s=self.config.plan_approval_timeout_s,
+            now=self._clock(),
+            config=self.config,
+            availabilities=availabilities,
+            shipping_quotes=shipping_quotes,
+            check_staleness=check_staleness,
+        )
+
+    async def populate_carts(
+        self,
+        plan: PurchasePlan,
+        policies: Mapping[str, CartPolicyChoice],
+        approval: PlanApproval | None,
+        *,
+        check_staleness: bool = True,
+        availabilities: Sequence[Availability] = (),
+        shipping_quotes: Sequence[ShippingQuote] = (),
+        skip_leave_non_empty: bool = True,
+    ) -> dict[str, CartSnapshot]:
+        """Populate carts after INV-2 dual approval and staleness checks."""
+        return await populate_carts(
+            plan,
+            policies,
+            approval,
+            self.adapters,
+            store=self.store,
+            now=self._clock(),
+            config=self.config,
+            check_staleness=check_staleness,
+            availabilities=availabilities,
+            shipping_quotes=shipping_quotes,
+            skip_leave_non_empty=skip_leave_non_empty,
+        )
+
+    async def restore_cart_from_snapshot(
+        self,
+        merchant_id: str,
+        snapshot_id: str | None = None,
+    ) -> CartSnapshot:
+        """One-tap restore of a persisted CartSnapshot for merchant_id."""
+        adapter = self.adapters.get(merchant_id)
+        if adapter is None:
+            raise Unavailable(
+                f"No adapter configured for merchant {merchant_id!r}",
+                merchant_id=merchant_id,
+            )
+        return await restore_cart_from_snapshot(
+            merchant_id,
+            snapshot_id,
+            adapter,
+            self.store,
+            now=self._clock(),
+        )

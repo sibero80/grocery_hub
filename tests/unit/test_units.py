@@ -1,0 +1,237 @@
+"""Unit tests for core/units.py using 260 real-world Spanish grocery titles."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from custom_components.grocery_hub.core.models import Offer
+from custom_components.grocery_hub.core.units import (
+    PackSpec,
+    extract_attributes,
+    normalize_offer,
+    normalize_unit_price,
+    parse_pack,
+    parse_pack_optional,
+    tokenize_product,
+)
+
+pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+D1_TITLES_PATH = REPO_ROOT / "research/d1/samples/titles.json"
+EURO_TITLES_PATH = REPO_ROOT / "research/euro/samples/titles.json"
+VAQUITA_TITLES_PATH = REPO_ROOT / "research/vaquita/samples/titles.json"
+
+
+def _load_all_sample_records() -> list[tuple[str, str, int | None]]:
+    """Load (merchant, title, price_pesos_or_None) from all WP0 sample title files."""
+    records: list[tuple[str, str, int | None]] = []
+
+    d1_items = json.loads(D1_TITLES_PATH.read_text(encoding="utf-8"))
+    for item in d1_items:
+        records.append(("d1", str(item["name"]), int(item["price_cop"])))
+
+    euro_data = json.loads(EURO_TITLES_PATH.read_text(encoding="utf-8"))
+    for item in euro_data["titles"]:
+        records.append(("euro", str(item["title"]), int(item["price_cop_pesos"])))
+
+    vaquita_data = json.loads(VAQUITA_TITLES_PATH.read_text(encoding="utf-8"))
+    for title in vaquita_data["titles"]:
+        records.append(("vaquita", str(title), None))
+
+    return records
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected_qty", "expected_unit", "expected_count", "expected_base", "expected_norm"),
+    [
+        ("500g", 500.0, "g", 1, 5.0, "100g"),
+        ("3000GR", 3000.0, "g", 1, 30.0, "100g"),
+        ("1.5 L", 1.5, "l", 1, 1.5, "L"),
+        ("1,5L", 1.5, "l", 1, 1.5, "L"),
+        ("1,5 L", 1.5, "l", 1, 1.5, "L"),
+        ("6x1L", 1.0, "l", 6, 6.0, "L"),
+        ("6 x 900 ml", 900.0, "ml", 6, 5.4, "L"),
+        ("6 und x 1000 ml", 1000.0, "ml", 6, 6.0, "L"),
+        ("x6", 1.0, "und", 6, 6.0, "unit"),
+        ("x 12", 1.0, "und", 12, 12.0, "unit"),
+        ("X 12 UND", 1.0, "und", 12, 12.0, "unit"),
+        ("pqt x 4", 1.0, "pqt", 4, 4.0, "unit"),
+        ("2 paquetes", 1.0, "pqt", 2, 2.0, "unit"),
+        ("pack x 3", 1.0, "pack", 3, 3.0, "unit"),
+        ("500 cc", 500.0, "ml", 1, 0.5, "L"),
+        ("250 cm3", 250.0, "ml", 1, 0.25, "L"),
+        ("ARROZ CASTELLANO  x 5LB", 5.0, "lb", 1, 25.0, "100g"),
+        ("ARROZ EURO  x  5 LIBRAS", 5.0, "lb", 1, 25.0, "100g"),
+        ("Mantequilla 16 oz", 16.0, "oz", 1, 4.5359237, "100g"),
+        ("Arroz Integral Diana 1.000 G", 1000.0, "g", 1, 10.0, "100g"),
+        ("Aceite Vegetal Imatá 3.000 Ml", 3000.0, "ml", 1, 3.0, "L"),
+        ("Solomito De Res Peso Aprox 2.3KG", 2.3, "kg", 1, 23.0, "100g"),
+        ("Leche Alpina Deslactosada Bolsa x 1100ml x 6 Unidades", 1100.0, "ml", 6, 6.6, "L"),
+        ("Bebida Energizante Red Bull Energy Lata x 250ml x 4 Unidades", 250.0, "ml", 4, 1.0, "L"),
+        ("Leche Saborizada Alpin Pack X3 185 Ml", 185.0, "ml", 3, 0.555, "L"),
+        ("Leche Alqueria 1000Ml Deslactosada Facil Sixpack", 1000.0, "ml", 6, 6.0, "L"),
+        ("LECHE DESLACTOSADA ALQUERIA P4LL5*1000ML", 1000.0, "ml", 5, 5.0, "L"),
+        ("Ponky 33G 4Un Leche Vainilla", 33.0, "g", 4, 1.32, "100g"),
+        ("Chocolatina Jet 12G 12Un Leche Calcio", 12.0, "g", 12, 1.44, "100g"),
+        ("Detergente Líquido Bonaropa 3 Litros", 3.0, "l", 1, 3.0, "L"),
+        ("Menudencia Fina Paulandia Bandeja Kilo", 1.0, "kg", 1, 10.0, "100g"),
+        ("Arandano Bandeja Unidad", 1.0, "und", 1, 1.0, "unit"),
+        ("Dispensador de Aceite Red Flag X1 U", 1.0, "und", 1, 1.0, "unit"),
+        ("Limpiador De Pisos Aromax 3 Acciones x 1000ml", 1000.0, "ml", 1, 1.0, "L"),
+        ("Esparcible Vegetal 4 en 1 Don Olio 250 G", 250.0, "g", 1, 2.5, "100g"),
+        ("Leche en Polvo Deslactosada Latti X 350 Gr", 350.0, "g", 1, 3.5, "100g"),
+    ],
+)
+def test_parse_pack_tricky_spanish_cases(
+    raw: str,
+    expected_qty: float,
+    expected_unit: str,
+    expected_count: int,
+    expected_base: float,
+    expected_norm: str,
+) -> None:
+    spec = parse_pack(raw)
+    assert isinstance(spec, PackSpec)
+    assert spec.qty == pytest.approx(expected_qty)
+    assert spec.unit == expected_unit
+    assert spec.count == expected_count
+    assert spec.base_amount == pytest.approx(expected_base)
+    assert spec.norm_unit == expected_norm
+    assert spec.raw_text
+
+
+def test_parse_pack_optional_returns_none_when_absent() -> None:
+    assert parse_pack_optional("Banano") is None
+    assert parse_pack_optional("   ") is None
+    fallback = parse_pack("Banano")
+    assert fallback == PackSpec(
+        qty=1.0,
+        unit="und",
+        count=1,
+        base_amount=1.0,
+        norm_unit="unit",
+        raw_text="Banano",
+    )
+
+
+def test_normalize_unit_price_exact_integer_centavos_inv8() -> None:
+    # 3.750 COP = 375_000 centavos for 900 ml => 375_000 / 0.9 = 416_666.666... -> 416_667
+    unit_price, norm_unit = normalize_unit_price(375_000, "900 ml")
+    assert type(unit_price) is int
+    assert unit_price == 416_667
+    assert norm_unit == "L"
+
+    # 1.990 COP = 199_000 centavos for 500 g => 199_000 / 5 = 39_800 per 100g
+    rice_unit_price, rice_norm = normalize_unit_price(199_000, "Arroz Diana 500 G")
+    assert type(rice_unit_price) is int
+    assert rice_unit_price == 39_800
+    assert rice_norm == "100g"
+
+    # 6 x 900 ml = 5.4 L at 21.600 COP (2_160_000 centavos) => 400_000 centavos / L
+    pack_unit_price, pack_norm = normalize_unit_price(2_160_000, "6 x 900 ml")
+    assert type(pack_unit_price) is int
+    assert pack_unit_price == 400_000
+    assert pack_norm == "L"
+
+    # Custom lb_grams support (avoirdupois vs Colombian 500g)
+    col_lb_price, _ = normalize_unit_price(1_000_000, "1 lb")
+    us_lb_price, _ = normalize_unit_price(1_000_000, "1 lb", lb_grams=Decimal("453.59237"))
+    assert col_lb_price == 200_000
+    assert us_lb_price > col_lb_price
+
+
+def test_normalize_unit_price_rejects_float_and_bool_inv8() -> None:
+    with pytest.raises(TypeError, match="integer centavos"):
+        normalize_unit_price(3750.0, "900 ml")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="integer centavos"):
+        normalize_unit_price(True, "900 ml")
+
+
+def test_normalize_offer_populates_pack_and_unit_price() -> None:
+    now = datetime.now(tz=UTC)
+    offer = Offer(
+        merchant_id="euro",
+        sku="21891",
+        name="LECHE UHT DESLACTOSADA EUROMAX x 900ML",
+        brand="Euromax",
+        price=359_000,
+        observed_at=now,
+    )
+    normalized = normalize_offer(offer)
+    assert normalized.pack_qty == pytest.approx(900.0)
+    assert normalized.pack_unit == "ml"
+    assert normalized.norm_unit == "L"
+    assert type(normalized.unit_price_norm) is int
+    assert normalized.unit_price_norm == 398_889
+
+
+def test_real_world_titles_across_d1_euro_vaquita() -> None:
+    records = _load_all_sample_records()
+    assert len(records) >= 250  # 77 + 60 + 123 = 260 real-world titles
+
+    d1_count = sum(1 for m, _, _ in records if m == "d1")
+    euro_count = sum(1 for m, _, _ in records if m == "euro")
+    vaquita_count = sum(1 for m, _, _ in records if m == "vaquita")
+    assert d1_count == 77
+    assert euro_count == 60
+    assert vaquita_count == 123
+
+    for merchant, title, price_pesos in records:
+        spec = parse_pack(title)
+        assert spec.qty > 0, f"{merchant}: {title}"
+        assert spec.count >= 1, f"{merchant}: {title}"
+        assert spec.base_amount > 0, f"{merchant}: {title}"
+        assert spec.norm_unit in {"100g", "L", "unit"}, f"{merchant}: {title}"
+
+        sample_centavos = (price_pesos * 100) if (price_pesos and price_pesos > 0) else 500_000
+        unit_price, norm_unit = normalize_unit_price(sample_centavos, spec)
+        assert type(unit_price) is int
+        assert unit_price >= 0
+        assert norm_unit == spec.norm_unit
+
+        tokens = tokenize_product(title)
+        assert tokens.normalized_text
+
+
+def test_real_world_specific_titles_normalize_accurately() -> None:
+    # Verify representative D1 / Euro / Vaquita tricky cases explicitly
+    assert parse_pack("Arroz Integral Diana 1.000 G").base_amount == pytest.approx(10.0)
+    assert parse_pack("Aceite Vegetal Imatá 3.000 Ml").base_amount == pytest.approx(3.0)
+    assert parse_pack("Leche en Polvo Entera Latti 1000 Grs").norm_unit == "100g"
+    assert parse_pack("ARROZ DONA PEPA  x 3000GR").base_amount == pytest.approx(30.0)
+    assert parse_pack("ARROZ ROA  x 5LB").base_amount == pytest.approx(25.0)
+    assert parse_pack(
+        "Leche Alpina Deslactosada Bolsa x 1100ml x 6 Unidades"
+    ).base_amount == pytest.approx(6.6)
+    assert parse_pack(
+        "Leche Alqueria 1000Ml Deslactosada Facil Sixpack"
+    ).base_amount == pytest.approx(6.0)
+
+
+def test_extract_attributes_and_tokenize_product() -> None:
+    attrs_milk = extract_attributes("Leche Alquería Deslactosada Semidescremada 0% Grasa Light")
+    assert {"deslactosada", "semidescremada", "sin_grasa", "light"} <= attrs_milk
+
+    attrs_oil = extract_attributes("Aceite Oliva Extravir Castell D F 500 Ml")
+    assert "extra_virgen" in attrs_oil
+    assert "oliva" in attrs_oil
+
+    attrs_bread = extract_attributes("Pan Integral Tajado Sin Azúcar")
+    assert {"integral", "tajado", "sin_azucar"} <= attrs_bread
+
+    toks = tokenize_product(
+        "LECHE DESLACTOSADA ALQUERIA BOLS *1000ML",
+        brand="Alquería",
+    )
+    assert toks.brand_tokens == ("alqueria",)
+    assert "bolsa" in toks.packaging
+    assert "deslactosada" in toks.attributes
+    assert "leche" in toks.core_tokens
+    assert "alqueria" not in toks.core_tokens
+    assert toks.pack is not None
+    assert toks.pack.base_amount == pytest.approx(1.0)
