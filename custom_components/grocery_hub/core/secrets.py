@@ -35,7 +35,7 @@ _VTEX_COOKIE_TOKEN_RE = re.compile(
 _URL_TOKEN_PARAM_RE = re.compile(
     r"(?i)([?&](?:token|access_token|refresh_token|id_token|auth|auth_token|api_key|"
     r"apikey|key|secret|password|passwd|session|session_id|sessionid|sig|signature|code)=)"
-    r"([^&#\s\"']+)"
+    r"(?!\.\.\.|<[^>]+>|\[[A-Z_]+REDACTED\]|\*\*\*REDACTED\*\*\*)([^&#\s\"'`>)]+)"
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _INTL_PHONE_RE = re.compile(
@@ -46,7 +46,9 @@ _CO_PHONE_RE = re.compile(
 )
 _JSON_ADDRESS_KV_RE = re.compile(
     r'(?i)("(?:street|address|addressLine|address_line|complement|receiverName|'
-    r'receiver_name|formattedAddress)"\s*:\s*)"((?:\\.|[^"\\])*)"'
+    r'receiver_name|formattedAddress)"\s*:\s*")'
+    r'(?!\.\.\.|<[^>]+>|[^"]*\.\.\."|\[ADDRESS_REDACTED\]"|\*\*\*REDACTED\*\*\*")'
+    r'((?:\\.|[^"\\])*)"'
 )
 _CO_STREET_RE = re.compile(
     r"(?i)\b(?:Calle|Cll?\.?|Carrera|Cra\.?|Kr\.?|Avenida|Av\.?|Diagonal|Diag\.?|"

@@ -438,6 +438,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     input_path = Path(args.input)
+    if input_path.is_dir():
+        if not args.check:
+            parser.error("Directory input is only supported with --check")
+        dirty_paths: list[str] = []
+        for candidate in sorted(input_path.rglob("*")):
+            if (
+                not candidate.is_file()
+                or "__pycache__" in candidate.parts
+                or candidate.suffix.lower() not in {".json", ".har", ".txt", ".md"}
+            ):
+                continue
+            raw = candidate.read_text(encoding="utf-8")
+            is_json = candidate.suffix.lower() in {".json", ".har"}
+            if not is_clean(raw, extra_secrets, is_json=is_json):
+                dirty_paths.append(str(candidate))
+        if dirty_paths:
+            sys.stderr.write(
+                f"Unscrubbed content detected in {len(dirty_paths)} file(s): "
+                f"{', '.join(dirty_paths)}\n"
+            )
+            return 1
+        return 0
+
     raw = input_path.read_text(encoding="utf-8")
     is_json = input_path.suffix.lower() in {".json", ".har"}
 

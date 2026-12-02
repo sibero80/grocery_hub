@@ -210,5 +210,7 @@ def test_scrub_har_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     assert "050021" in scrubbed_text
     assert "Mozilla/5.0" in scrubbed_text
 
-    # --check passes after scrubbing
+    # --check passes after scrubbing (both file and directory)
     assert scrub.main([str(out_path), "--secrets-file", str(secrets_file), "--check"]) == 0
+    har_path.unlink()
+    assert scrub.main([str(tmp_path), "--secrets-file", str(secrets_file), "--check"]) == 0
