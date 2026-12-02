@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -39,9 +39,15 @@ from custom_components.grocery_hub.core import (
     verify_no_homeassistant_imports,
 )
 from custom_components.grocery_hub.core.adapters.exito import (
+    EXITO_DEFAULT_CONFIG,
     ExitoAdapter,
 )
-from custom_components.grocery_hub.core.adapters.vtex import VtexAdapter, VtexConfig
+from custom_components.grocery_hub.core.adapters.vtex import (
+    VTEX_MAX_CATALOG_RESULTS,
+    VtexAdapter,
+    VtexConfig,
+    parse_vtex_resources_header,
+)
 from custom_components.grocery_hub.core.errors import (
     CartPolicyRequiredError,
     PlanApprovalRequiredError,
@@ -253,11 +259,15 @@ class StatefulVtexReplayServer:
     """In-memory VTEX server replaying scrubbed WP0 samples + stateful orderForm."""
 
     def __init__(self) -> None:
-        self.leche_is = _load_json(_EURO_SAMPLES / "01_p2_intelligent_search_leche.json")
-        self.arroz_is = _load_json(
-            _EURO_SAMPLES / "02_p2_intelligent_search_regional_arroz_promo.json"
+        self.leche_is = self._rebrand_sellers_for_exito(
+            _load_json(_EURO_SAMPLES / "01_p2_intelligent_search_leche.json")
         )
-        self.ean_legacy = _load_json(_EURO_SAMPLES / "03_p2_legacy_search_ean.json")["products"]
+        self.arroz_is = self._rebrand_sellers_for_exito(
+            _load_json(_EURO_SAMPLES / "02_p2_intelligent_search_regional_arroz_promo.json")
+        )
+        self.ean_legacy = self._rebrand_sellers_for_exito(
+            _load_json(_EURO_SAMPLES / "03_p2_legacy_search_ean.json")["products"]
+        )
         self.sim_mixed = _load_json(
             _EURO_SAMPLES / "05_p3_p5_simulation_medellin_mixed.json"
         )["response"]
@@ -275,6 +285,21 @@ class StatefulVtexReplayServer:
             "9648": ("LECHE ALPINA UHT DESLACTOSADA x 1000ML", 879_000),
             "9678": ("ARROZ ROA x 5LB", 932_000),
         }
+
+    @staticmethod
+    def _rebrand_sellers_for_exito(payload: Any) -> Any:
+        products = payload.get("products") if isinstance(payload, dict) else payload
+        if isinstance(products, list):
+            for product in products:
+                if not isinstance(product, dict):
+                    continue
+                for item in product.get("items", []):
+                    if not isinstance(item, dict):
+                        continue
+                    for seller in item.get("sellers", []):
+                        if isinstance(seller, dict) and "sellerName" in seller:
+                            seller["sellerName"] = "Éxito"
+        return payload
 
     def _build_order_form(self) -> dict[str, Any]:
         form = copy.deepcopy(self.order_form_template)
@@ -857,6 +882,347 @@ async def test_inv1_denylist_and_no_place_order_and_nfr3() -> None:
     # NFR-3: zero homeassistant imports inside core/.
     assert verify_no_homeassistant_imports() == []
     assert_no_homeassistant_imports()
+
+
+def test_exito_default_config_no_cloudflare_bypass_host() -> None:
+    assert EXITO_DEFAULT_CONFIG.base_url == "https://www.exito.com"
+    assert "vtexcommercestable" not in EXITO_DEFAULT_CONFIG.base_url
+    assert EXITO_DEFAULT_CONFIG.first_party_seller_pattern == r"[eé]xito"
+    assert EXITO_DEFAULT_CONFIG.allow_third_party_sellers is False
+
+
+def test_parse_vtex_resources_header_and_cap() -> None:
+    assert VTEX_MAX_CATALOG_RESULTS == 2500
+    assert parse_vtex_resources_header("0-49/1234") == (0, 49, 1234)
+    assert parse_vtex_resources_header("50-99/5000") == (50, 99, 2500)
+    assert parse_vtex_resources_header("0--1/0") == (0, -1, 0)
+    assert parse_vtex_resources_header(None) is None
+    assert parse_vtex_resources_header("") is None
+    assert parse_vtex_resources_header("invalid") is None
+    assert parse_vtex_resources_header("50-10/100") is None
+
+
+async def test_p2_legacy_catalog_http_206_partial_content() -> None:
+    server = StatefulVtexReplayServer()
+
+    def router_206(req: RecordedRequest, cookies: dict[str, str]) -> FakeHttpResponse:
+        _ = cookies
+        parsed = urlparse(req.url)
+        qs = parse_qs(parsed.query)
+        if parsed.path == "/api/io/_v/api/intelligent-search/product_search/":
+            return FakeHttpResponse(503, {"error": "temporarily unavailable"})
+        if parsed.path == "/api/catalog_system/pub/products/search":
+            start = int(qs.get("_from", ["0"])[0])
+            end = int(qs.get("_to", ["9"])[0])
+            if end >= 50:
+                products = [
+                    {
+                        "productName": f"Producto {idx}",
+                        "linkText": f"producto-{idx}",
+                        "items": [
+                            {
+                                "itemId": f"sku-{idx}",
+                                "name": f"Producto {idx}",
+                                "sellers": [
+                                    {
+                                        "sellerId": "1",
+                                        "sellerName": "Éxito",
+                                        "commertialOffer": {"Price": 2000 + idx, "ListPrice": 2500},
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                    for idx in range(start, end + 1)
+                ]
+                return FakeHttpResponse(
+                    206,
+                    products,
+                    headers={"resources": f"{start}-{end}/75"},
+                )
+            return FakeHttpResponse(
+                206,
+                server.leche_is["products"],
+                headers={"resources": "0-49/1234"},
+            )
+        return FakeHttpResponse(404, {})
+
+    factory = FakeHttpSessionFactory(router_206)
+    adapter = ExitoAdapter(factory)
+
+    offers = await adapter.search("leche", limit=5)
+    assert len(offers) == 5
+    assert offers[0].sku == "21891"
+    ensure_money(offers[0].price)
+
+    # Multi-page HTTP 206 pagination when limit > 50 uses resources header.
+    def paginated_206(req: RecordedRequest, cookies: dict[str, str]) -> FakeHttpResponse:
+        _ = cookies
+        parsed = urlparse(req.url)
+        qs = parse_qs(parsed.query)
+        if parsed.path == "/api/io/_v/api/intelligent-search/product_search/":
+            return FakeHttpResponse(503, {"error": "fallback"})
+        start = int(qs.get("_from", ["0"])[0])
+        end = int(qs.get("_to", ["49"])[0])
+        products = [
+            {
+                "productName": f"Item {idx}",
+                "linkText": f"item-{idx}",
+                "items": [
+                    {
+                        "itemId": f"p-{idx}",
+                        "name": f"Item {idx}",
+                        "sellers": [
+                            {
+                                "sellerId": "1",
+                                "sellerName": "Éxito",
+                                "commertialOffer": {"Price": 1500 + idx},
+                            }
+                        ],
+                    }
+                ],
+            }
+            for idx in range(start, end + 1)
+        ]
+        return FakeHttpResponse(206, products, headers={"resources": f"{start}-{end}/75"})
+
+    paged_factory = FakeHttpSessionFactory(paginated_206)
+    paged_adapter = ExitoAdapter(paged_factory)
+    many_offers = await paged_adapter.search("item", limit=60)
+    assert len(many_offers) == 60
+    assert many_offers[0].sku == "p-0"
+    assert many_offers[59].sku == "p-59"
+    legacy_reqs = [
+        r
+        for r in paged_factory.for_merchant("exito").requests
+        if "/api/catalog_system/pub/products/search" in r.url
+    ]
+    assert len(legacy_reqs) == 2
+    assert parse_qs(urlparse(legacy_reqs[0].url).query)["_from"] == ["0"]
+    assert parse_qs(urlparse(legacy_reqs[0].url).query)["_to"] == ["49"]
+    assert parse_qs(urlparse(legacy_reqs[1].url).query)["_from"] == ["50"]
+    assert parse_qs(urlparse(legacy_reqs[1].url).query)["_to"] == ["59"]
+
+
+async def test_p2_legacy_catalog_pagination_with_filtered_third_party_items() -> None:
+    def filtered_paged_router(req: RecordedRequest, cookies: dict[str, str]) -> FakeHttpResponse:
+        _ = cookies
+        parsed = urlparse(req.url)
+        qs = parse_qs(parsed.query)
+        if parsed.path == "/api/io/_v/api/intelligent-search/product_search/":
+            return FakeHttpResponse(503, {"error": "fallback"})
+        start = int(qs["_from"][0])
+        end = int(qs["_to"][0])
+        assert start <= end
+        total_raw = 90
+        capped_end = min(end, total_raw - 1)
+        products = []
+        for idx in range(start, capped_end + 1):
+            is_third_party = idx % 5 == 4
+            seller_name = "Tienda Externa SAS" if is_third_party else "Éxito"
+            seller_id = "ext-1" if is_third_party else "1"
+            products.append(
+                {
+                    "productName": f"Item {idx}",
+                    "linkText": f"item-{idx}",
+                    "items": [
+                        {
+                            "itemId": f"fp-{idx}",
+                            "name": f"Item {idx}",
+                            "sellers": [
+                                {
+                                    "sellerId": seller_id,
+                                    "sellerName": seller_name,
+                                    "commertialOffer": {"Price": 2000 + idx},
+                                }
+                            ],
+                        }
+                    ],
+                }
+            )
+        return FakeHttpResponse(
+            206,
+            products,
+            headers={"resources": f"{start}-{capped_end}/{total_raw}"},
+        )
+
+    factory = FakeHttpSessionFactory(filtered_paged_router)
+    adapter = ExitoAdapter(factory)
+    offers = await adapter.search("item", limit=60)
+
+    assert len(offers) == 60
+    assert all(not o.sku.endswith(("4", "9")) for o in offers)
+    legacy_reqs = [
+        r
+        for r in factory.for_merchant("exito").requests
+        if "/api/catalog_system/pub/products/search" in r.url
+    ]
+    assert len(legacy_reqs) >= 3
+    for req in legacy_reqs:
+        qs = parse_qs(urlparse(req.url).query)
+        assert int(qs["_from"][0]) <= int(qs["_to"][0])
+    assert int(parse_qs(urlparse(legacy_reqs[2].url).query)["_from"][0]) >= 60
+
+
+async def test_fetch_offers_by_sku_ids_batches_of_25_and_deduplicates() -> None:
+    def sku_router(req: RecordedRequest, cookies: dict[str, str]) -> FakeHttpResponse:
+        _ = cookies
+        parsed = urlparse(req.url)
+        assert parsed.path == "/api/catalog_system/pub/products/search"
+        qs = parse_qs(parsed.query)
+        fqs = qs.get("fq", [])
+        chunk_skus = [entry.removeprefix("skuId:") for entry in fqs]
+        products = [
+            {
+                "productName": f"Producto {sku}",
+                "linkText": f"prod-{sku}",
+                "items": [
+                    {
+                        "itemId": sku,
+                        "name": f"SKU {sku}",
+                        "sellers": [
+                            {
+                                "sellerId": "1",
+                                "sellerName": "Éxito",
+                                "commertialOffer": {"Price": 4200, "ListPrice": 5000},
+                            }
+                        ],
+                    },
+                    {
+                        # Unrequested sibling SKU should be ignored by fetch_offers_by_sku_ids.
+                        "itemId": f"unrequested-{sku}",
+                        "name": f"Sibling {sku}",
+                        "sellers": [
+                            {
+                                "sellerId": "1",
+                                "sellerName": "Éxito",
+                                "commertialOffer": {"Price": 9900},
+                            }
+                        ],
+                    },
+                ],
+            }
+            for sku in chunk_skus
+        ]
+        # Return HTTP 206 on batch 1 and HTTP 200 on batch 2.
+        status = 206 if len(chunk_skus) == 25 else 200
+        return FakeHttpResponse(status, products)
+
+    factory = FakeHttpSessionFactory(sku_router)
+    adapter = ExitoAdapter(factory)
+
+    sku_ids = [f"sku-{i}" for i in range(1, 31)] + ["sku-1"]  # 30 unique + 1 duplicate
+    offers = await adapter.fetch_offers_by_sku_ids(sku_ids)
+
+    assert len(offers) == 30
+    assert [o.sku for o in offers] == [f"sku-{i}" for i in range(1, 31)]
+    for offer in offers:
+        ensure_money(offer.price)
+        assert offer.price == 420_000
+        assert offer.list_price == 500_000
+        assert offer.promo is True
+
+    reqs = factory.for_merchant("exito").requests
+    assert len(reqs) == 2
+    qs1 = parse_qs(urlparse(reqs[0].url).query)
+    qs2 = parse_qs(urlparse(reqs[1].url).query)
+    assert len(qs1["fq"]) == 25
+    assert qs1["_from"] == ["0"]
+    assert qs1["_to"] == ["24"]
+    assert len(qs2["fq"]) == 5
+    assert qs2["_from"] == ["0"]
+    assert qs2["_to"] == ["4"]
+
+
+async def test_first_party_seller_filtering_exito_and_third_party_opt_in() -> None:
+    payload = {
+        "products": [
+            {
+                "productName": "Café Molido 500g",
+                "linkText": "cafe-molido-500g",
+                "items": [
+                    {
+                        "itemId": "1001",
+                        "name": "Café Molido 500g",
+                        "sellers": [
+                            {
+                                "sellerId": "ext-1",
+                                "sellerName": "Tienda Externa SAS",
+                                "sellerDefault": True,
+                                "commertialOffer": {"Price": 15000, "ListPrice": 15000},
+                            },
+                            {
+                                "sellerId": "1",
+                                "sellerName": "Éxito",
+                                "sellerDefault": False,
+                                "commertialOffer": {"Price": 18900, "ListPrice": 21000},
+                            },
+                        ],
+                    }
+                ],
+            },
+            {
+                "productName": "Cafetera Marketplace",
+                "linkText": "cafetera-marketplace",
+                "items": [
+                    {
+                        "itemId": "1002",
+                        "name": "Cafetera Marketplace",
+                        "sellers": [
+                            {
+                                "sellerId": "ext-2",
+                                "sellerName": "Tienda Externa SAS",
+                                "sellerDefault": True,
+                                "commertialOffer": {"Price": 89000, "ListPrice": 89000},
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "productName": "Azúcar Sin SellerName",
+                "linkText": "azucar-sin-sellername",
+                "items": [
+                    {
+                        "itemId": "1003",
+                        "name": "Azúcar Sin SellerName",
+                        "sellers": [
+                            {
+                                "sellerId": "1",
+                                "commertialOffer": {"Price": 4500, "ListPrice": 4500},
+                            }
+                        ],
+                    }
+                ],
+            },
+        ]
+    }
+
+    def seller_router(req: RecordedRequest, cookies: dict[str, str]) -> FakeHttpResponse:
+        _ = (req, cookies)
+        return FakeHttpResponse(200, payload)
+
+    # Default EXITO_DEFAULT_CONFIG: prefers "Éxito" over cheaper "Tienda Externa SAS",
+    # drops marketplace-only item 1002, and falls back cleanly when sellerName is absent.
+    strict_adapter = ExitoAdapter(FakeHttpSessionFactory(seller_router))
+    strict_offers = await strict_adapter.search("cafe", limit=10)
+    assert [o.sku for o in strict_offers] == ["1001", "1003"]
+    assert strict_offers[0].seller == "1"
+    assert strict_offers[0].price == 1_890_000
+    assert strict_offers[1].price == 450_000
+
+    # When allow_third_party_sellers=True, item 1001 still picks "Éxito", and item 1002 is kept.
+    permissive_cfg = replace(EXITO_DEFAULT_CONFIG, allow_third_party_sellers=True)
+    permissive_adapter = ExitoAdapter(
+        FakeHttpSessionFactory(seller_router),
+        config=permissive_cfg,
+    )
+    permissive_offers = await permissive_adapter.search("cafe", limit=10)
+    assert [o.sku for o in permissive_offers] == ["1001", "1002", "1003"]
+    assert permissive_offers[0].seller == "1"
+    assert permissive_offers[0].price == 1_890_000
+    assert permissive_offers[1].seller == "ext-2"
+    assert permissive_offers[1].price == 8_900_000
 
 
 @pytest.mark.live

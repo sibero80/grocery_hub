@@ -26,6 +26,7 @@ from custom_components.grocery_hub.core.optimizer import (
     build_shipping_model_from_observations,
     build_shipping_models_from_observations,
     compute_max_total,
+    find_exclusive_demands_by_merchant,
     optimize_purchase_plan,
     optimize_top_k_plans,
     reprice_plan_with_live_shipping,
@@ -872,3 +873,150 @@ def test_empty_demands_fractional_qty_missing_avail_and_reprice_warnings() -> No
     repriced_missing = reprice_plan_with_live_shipping(plan, [])
     assert repriced_missing.total == plan.total
     assert any("No live shipping quote" in w for w in repriced_missing.warnings)
+
+
+def test_min_savings_per_extra_merchant_consolidation_and_exclusives() -> None:
+    """Extra merchants require >= min_savings_per_extra_merchant unless carrying soloAqui items."""
+    shipping = {
+        "a": MerchantShippingModel(merchant_id="a", default_fee=0),
+        "b": MerchantShippingModel(merchant_id="b", default_fee=0),
+    }
+    threshold = 5_000_00  # $5.000 COP in centavos
+
+    # (a) $800 savings < $5.000 threshold consolidates to 1 store ("a")
+    demands = [
+        Demand(request_item_id="d1", raw_text="arroz", qty=1),
+        Demand(request_item_id="d2", raw_text="aceite", qty=1),
+    ]
+    matches_small_savings = [
+        Match("d1", _make_offer("a", "a-1", 10_000_00), "exact_sku", 1.0, True),
+        Match("d1", _make_offer("b", "b-1", 12_000_00), "exact_sku", 1.0, True),
+        Match("d2", _make_offer("a", "a-2", 10_800_00), "exact_sku", 1.0, True),
+        Match("d2", _make_offer("b", "b-2", 10_000_00), "exact_sku", 1.0, True),
+    ]
+    avails_small = [
+        _make_avail(m.offer.merchant_id, m.offer.sku) for m in matches_small_savings
+    ]
+
+    # Default min_savings_per_extra_merchant == 0 takes the $800 split
+    default_cfg = OptimizerConfig()
+    assert default_cfg.min_savings_per_extra_merchant == 0
+    split_default = optimize_purchase_plan(
+        demands, matches_small_savings, avails_small, shipping, config=default_cfg
+    )
+    assert [mp.merchant for mp in split_default.per_merchant] == ["a", "b"]
+    assert split_default.total == 20_000_00
+
+    consolidated = optimize_purchase_plan(
+        demands,
+        matches_small_savings,
+        avails_small,
+        shipping,
+        config=OptimizerConfig(min_savings_per_extra_merchant=threshold),
+    )
+    assert [mp.merchant for mp in consolidated.per_merchant] == ["a"]
+    assert consolidated.total == 20_800_00
+    assert len(consolidated.unfulfilled) == 0
+
+    # (b) $15.000 savings >= $5.000 threshold keeps the 2-store split
+    matches_big_savings = [
+        Match("d1", _make_offer("a", "a-1", 10_000_00), "exact_sku", 1.0, True),
+        Match("d1", _make_offer("b", "b-1", 25_000_00), "exact_sku", 1.0, True),
+        Match("d2", _make_offer("a", "a-2", 25_000_00), "exact_sku", 1.0, True),
+        Match("d2", _make_offer("b", "b-2", 10_000_00), "exact_sku", 1.0, True),
+    ]
+    avails_big = [_make_avail(m.offer.merchant_id, m.offer.sku) for m in matches_big_savings]
+    kept_split = optimize_purchase_plan(
+        demands,
+        matches_big_savings,
+        avails_big,
+        shipping,
+        config=OptimizerConfig(min_savings_per_extra_merchant=threshold),
+    )
+    assert [mp.merchant for mp in kept_split.per_merchant] == ["a", "b"]
+    assert kept_split.total == 20_000_00
+
+    # Exact threshold boundary (savings == $5.000) keeps the 2-store split
+    matches_exact = [
+        Match("d1", _make_offer("a", "a-1", 10_000_00), "exact_sku", 1.0, True),
+        Match("d1", _make_offer("b", "b-1", 16_000_00), "exact_sku", 1.0, True),
+        Match("d2", _make_offer("a", "a-2", 15_000_00), "exact_sku", 1.0, True),
+        Match("d2", _make_offer("b", "b-2", 10_000_00), "exact_sku", 1.0, True),
+    ]
+    avails_exact = [_make_avail(m.offer.merchant_id, m.offer.sku) for m in matches_exact]
+    kept_exact = optimize_purchase_plan(
+        demands,
+        matches_exact,
+        avails_exact,
+        shipping,
+        config=OptimizerConfig(min_savings_per_extra_merchant=threshold),
+    )
+    assert [mp.merchant for mp in kept_exact.per_merchant] == ["a", "b"]
+
+    # (c) Exclusive item (soloAqui) prevents dropping the second store
+    matches_exclusive = [
+        Match("d1", _make_offer("a", "a-1", 10_000_00), "exact_sku", 1.0, True),
+        # d2 is ONLY available at "b"
+        Match("d2", _make_offer("b", "b-2", 10_000_00), "exact_sku", 1.0, True),
+    ]
+    avails_exclusive = [
+        _make_avail(m.offer.merchant_id, m.offer.sku) for m in matches_exclusive
+    ]
+    exclusive_plan = optimize_purchase_plan(
+        demands,
+        matches_exclusive,
+        avails_exclusive,
+        shipping,
+        config=OptimizerConfig(min_savings_per_extra_merchant=threshold),
+    )
+    assert [mp.merchant for mp in exclusive_plan.per_merchant] == ["a", "b"]
+    assert len(exclusive_plan.unfulfilled) == 0
+
+    # Strict Money validation (INV-8)
+    with pytest.raises(TypeError, match="integer centavos"):
+        OptimizerConfig(min_savings_per_extra_merchant=5000.0)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="integer centavos"):
+        OptimizerConfig(min_savings_per_extra_merchant=True)
+    with pytest.raises(ValueError, match="non-negative"):
+        OptimizerConfig(min_savings_per_extra_merchant=-100)
+
+
+def test_find_exclusive_demands_by_merchant_solo_aqui() -> None:
+    """find_exclusive_demands_by_merchant identifies items only sold at one plan merchant."""
+    shipping = {
+        m: MerchantShippingModel(merchant_id=m, default_fee=0)
+        for m in ("a", "b", "c")
+    }
+    demands = [
+        Demand(request_item_id="d_shared", raw_text="arroz", qty=1),
+        Demand(request_item_id="d_only_a", raw_text="cafe", qty=1),
+        Demand(request_item_id="d_only_b_in_plan", raw_text="queso", qty=1),
+    ]
+    matches = [
+        Match("d_shared", _make_offer("a", "a-sh", 5_000_00), "exact_sku", 1.0, True),
+        Match("d_shared", _make_offer("b", "b-sh", 5_500_00), "exact_sku", 1.0, True),
+        Match("d_only_a", _make_offer("a", "a-1", 4_000_00), "exact_sku", 1.0, True),
+        Match("d_only_b_in_plan", _make_offer("b", "b-2", 6_000_00), "exact_sku", 1.0, True),
+        # Merchant "c" is NOT in the resulting plan and must be ignored when checking plan merchants
+        Match("d_only_b_in_plan", _make_offer("c", "c-2", 9_000_00), "exact_sku", 1.0, True),
+    ]
+    avails = [_make_avail(m.offer.merchant_id, m.offer.sku) for m in matches]
+
+    plan = optimize_purchase_plan(demands, matches, avails, shipping)
+    assert [mp.merchant for mp in plan.per_merchant] == ["a", "b"]
+
+    solo_from_matches = find_exclusive_demands_by_merchant(plan, matches)
+    assert solo_from_matches == {
+        "a": ("d_only_a",),
+        "b": ("d_only_b_in_plan",),
+    }
+
+    solo_from_mapping = find_exclusive_demands_by_merchant(
+        plan,
+        {
+            "d_shared": ("a", "b"),
+            "d_only_a": ("a",),
+            "d_only_b_in_plan": ("b", "c"),
+        },
+    )
+    assert solo_from_mapping == solo_from_matches

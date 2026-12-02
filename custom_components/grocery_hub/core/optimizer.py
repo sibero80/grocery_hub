@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal
@@ -222,6 +223,7 @@ class OptimizerConfig:
     exact_match_levels: frozenset[MatchLevel] = EXACT_MATCH_LEVELS
     require_auto_match: bool = True
     require_availability_record: bool = True
+    min_savings_per_extra_merchant: Money = 0
 
     def __post_init__(self) -> None:
         _ensure_strict_int(
@@ -233,6 +235,10 @@ class OptimizerConfig:
             minimum=0,
         )
         _ensure_strict_int(self.top_k_plans, field_name="OptimizerConfig.top_k_plans", minimum=1)
+        ensure_money(
+            self.min_savings_per_extra_merchant,
+            field_name="OptimizerConfig.min_savings_per_extra_merchant",
+        )
 
         merged_penalties: dict[MatchLevel, Money] = dict(DEFAULT_SUBSTITUTION_PENALTIES)
         for level, penalty in self.substitution_penalties.items():
@@ -808,6 +814,11 @@ def _derive_deterministic_quote_id(
             for m_id in sorted(shipping_models)
         ],
         "max_merchants": config.max_merchants,
+        **(
+            {"min_savings_per_extra_merchant": config.min_savings_per_extra_merchant}
+            if config.min_savings_per_extra_merchant > 0
+            else {}
+        ),
     }
     digest = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -916,6 +927,73 @@ def _format_plan_summary(
     else:
         diff_str = " (same total)"
     return f"{label} ({merchants_str}): {fulfilled}/{total_demands} items{diff_str}"
+
+
+def _fails_extra_merchant_savings_guard(
+    entry: tuple[_ObjectiveKey, _Assignment, tuple[MerchantPlan, ...], Money],
+    all_entries: Sequence[
+        tuple[_ObjectiveKey, _Assignment, tuple[MerchantPlan, ...], Money]
+    ],
+    min_savings_per_extra_merchant: Money,
+) -> bool:
+    """Return True if extra merchant(s) fail the min_savings_per_extra_merchant guard."""
+    if min_savings_per_extra_merchant <= 0:
+        return False
+    obj, _, per_merchant, _ = entry
+    merchant_count = len(per_merchant)
+    if merchant_count <= 1:
+        return False
+    unfulfilled_count = obj[0]
+    effective_cost = obj[1]
+    for other_obj, _, other_pm, _ in all_entries:
+        other_count = len(other_pm)
+        if other_count == 0 or other_count >= merchant_count:
+            continue
+        if other_obj[0] > unfulfilled_count:
+            continue
+        required_savings = (merchant_count - other_count) * min_savings_per_extra_merchant
+        if other_obj[1] - effective_cost < required_savings:
+            return True
+    return False
+
+
+def find_exclusive_demands_by_merchant(
+    plan: PurchasePlan,
+    candidates: (
+        Sequence[Match] | Mapping[str, Sequence[Match] | Sequence[str] | AbstractSet[str]]
+    ),
+) -> dict[str, tuple[str, ...]]:
+    """Return demand_ids available only at each merchant among the plan's merchants."""
+    plan_merchants = {mp.merchant for mp in plan.per_merchant}
+    if not plan_merchants:
+        return {}
+
+    merchants_by_demand: dict[str, set[str]] = {}
+    if isinstance(candidates, Mapping):
+        for demand_id, entries in candidates.items():
+            bucket = merchants_by_demand.setdefault(demand_id, set())
+            for entry in entries:
+                m_id = entry.offer.merchant_id if isinstance(entry, Match) else entry
+                if m_id in plan_merchants:
+                    bucket.add(m_id)
+    else:
+        for match in candidates:
+            if match.offer.merchant_id in plan_merchants:
+                merchants_by_demand.setdefault(match.demand_id, set()).add(
+                    match.offer.merchant_id
+                )
+
+    exclusive: dict[str, tuple[str, ...]] = {}
+    for mp in sorted(plan.per_merchant, key=lambda item: item.merchant):
+        exclusive_ids = sorted(
+            {
+                item.demand_id
+                for item in mp.items
+                if merchants_by_demand.get(item.demand_id) == {mp.merchant}
+            }
+        )
+        exclusive[mp.merchant] = tuple(exclusive_ids)
+    return exclusive
 
 
 def optimize_top_k_plans(
@@ -1141,9 +1219,21 @@ def optimize_top_k_plans(
                     b_hash,
                 )
 
+    all_entries = list(distinct_solutions.values())
     ranked_entries = sorted(
         distinct_solutions.items(),
-        key=lambda item: (item[1][0], item[0]),
+        key=lambda item: (
+            item[1][0][0],
+            _fails_extra_merchant_savings_guard(
+                item[1], all_entries, cfg.min_savings_per_extra_merchant
+            ),
+            item[1][0][1],
+            item[1][0][2],
+            item[1][0][3],
+            item[1][0][4],
+            item[1][0][5],
+            item[0],
+        ),
     )
     top_entries = ranked_entries[: cfg.top_k_plans]
 

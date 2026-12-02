@@ -18,6 +18,8 @@ COLOMBIAN_LB_GRAMS: Final[Decimal] = Decimal("500")
 AVOIRDUPOIS_OZ_GRAMS: Final[Decimal] = Decimal("28.349523125")
 FLUID_OZ_ML: Final[Decimal] = Decimal("29.5735295625")
 GALLON_ML: Final[Decimal] = Decimal("3785.411784")
+# Per-package sanity cap (40 kg or 40 L) for bulk-pack total-measure disambiguation.
+BULK_TOTAL_PACK_CAP_BASE: Final[Decimal] = Decimal("40000")
 
 _MASS_FACTORS_G: Final[dict[str, tuple[str, Decimal]]] = {
     "mg": ("mg", Decimal("0.001")),
@@ -60,6 +62,14 @@ _VOLUME_FACTORS_ML: Final[dict[str, tuple[str, Decimal]]] = {
     "galones": ("gal", GALLON_ML),
 }
 
+_LENGTH_FACTORS_M: Final[dict[str, tuple[str, Decimal]]] = {
+    "m": ("m", Decimal("1")),
+    "mt": ("m", Decimal("1")),
+    "mts": ("m", Decimal("1")),
+    "metro": ("m", Decimal("1")),
+    "metros": ("m", Decimal("1")),
+}
+
 _COUNT_UNITS: Final[dict[str, str]] = {
     "u": "und",
     "un": "und",
@@ -78,6 +88,12 @@ _COUNT_UNITS: Final[dict[str, str]] = {
     "rollos": "rollo",
     "sobre": "sobre",
     "sobres": "sobre",
+    "huevo": "huevo",
+    "huevos": "huevo",
+    "bolsa": "bolsa",
+    "bolsas": "bolsa",
+    "lata": "lata",
+    "latas": "lata",
     "tableta": "tableta",
     "tabletas": "tableta",
     "capsula": "capsula",
@@ -85,14 +101,30 @@ _COUNT_UNITS: Final[dict[str, str]] = {
 }
 
 _ALL_MEASURE_UNITS: Final[tuple[str, ...]] = tuple(
-    sorted((*_MASS_FACTORS_G.keys(), *_VOLUME_FACTORS_ML.keys()), key=len, reverse=True)
+    sorted(
+        (*_MASS_FACTORS_G.keys(), *_VOLUME_FACTORS_ML.keys(), *_LENGTH_FACTORS_M.keys()),
+        key=len,
+        reverse=True,
+    )
 )
 _MEASURE_UNIT_ALT: Final[str] = "|".join(re.escape(u) for u in _ALL_MEASURE_UNITS)
 _COUNT_UNIT_ALT: Final[str] = "|".join(
     re.escape(u) for u in sorted(_COUNT_UNITS.keys(), key=len, reverse=True)
 )
+_NON_COUNT_UNIT_LOOKAHEAD: Final[str] = "|".join(
+    re.escape(u)
+    for u in sorted((*_ALL_MEASURE_UNITS, "cm", "mm"), key=len, reverse=True)
+)
 _NUM_PATTERN: Final[str] = r"(?:\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)"
 _MUL: Final[str] = "[x\u00d7*]"
+
+_COUNT_NEG_LOOKAHEAD: Final[str] = (
+    rf"(?!\s*(?:{_NON_COUNT_UNIT_LOOKAHEAD}|fl\.?\s*oz)\b)"
+)
+_BULK_TOTAL_KEYWORDS_RE = re.compile(
+    r"\b(?:paca|pacas|fardo|fardos|arroba|arrobas|total)\b",
+    re.IGNORECASE,
+)
 
 # Pre-compiled pack patterns ordered from most specific to least specific.
 _MULTI_COUNT_FIRST_RE = re.compile(
@@ -124,10 +156,17 @@ _SINGLE_MEASURE_RE = re.compile(
     rf"(?:(?P<prefix>{_MUL})\s*)?(?P<qty>{_NUM_PATTERN})\s*(?P<unit>{_MEASURE_UNIT_ALT})\b",
     re.IGNORECASE,
 )
+_EGG_CARTON_RE = re.compile(
+    rf"\b(?:AA+|A)\s*{_MUL}\s*(?P<count>\d+){_COUNT_NEG_LOOKAHEAD}"
+    rf"(?:\s*(?P<unit>{_COUNT_UNIT_ALT})\b)?(?![a-z0-9%])",
+    re.IGNORECASE,
+)
 _COUNT_PACK_RE = re.compile(
-    rf"(?:\b(?P<pack_word>pack|pqt|pqte|paquete|paquetes)\s*{_MUL}?\s*(?P<pack_n>\d+)|"
-    rf"(?P<prefix>{_MUL})\s*(?P<x_n>\d+)(?:\s*(?P<x_unit>{_COUNT_UNIT_ALT}))?|"
-    rf"\b(?P<n_before>\d+)\s*(?P<unit_after>{_COUNT_UNIT_ALT}))\b",
+    rf"(?:\b(?P<pack_word>pack|pqt|pqte|paquete|paquetes)\s*{_MUL}?\s*"
+    rf"(?P<pack_n>\d+){_COUNT_NEG_LOOKAHEAD}(?![a-z0-9%])|"
+    rf"(?<!\w)(?P<prefix>{_MUL})\s*(?P<x_n>\d+){_COUNT_NEG_LOOKAHEAD}"
+    rf"(?:\s*(?P<x_unit>{_COUNT_UNIT_ALT})\b)?(?![a-z0-9%])|"
+    rf"\b(?P<n_before>\d+)\s*(?P<unit_after>{_COUNT_UNIT_ALT})\b)",
     re.IGNORECASE,
 )
 _NAMED_PACK_COUNT_RE = re.compile(
@@ -340,7 +379,7 @@ class PackSpec:
             raise ValueError(f"PackSpec.count must be > 0, got {self.count}")
         if self.base_amount <= 0:
             raise ValueError(f"PackSpec.base_amount must be > 0, got {self.base_amount}")
-        if self.norm_unit not in ("100g", "L", "unit"):
+        if self.norm_unit not in ("100g", "L", "m", "unit"):
             raise ValueError(f"Invalid PackSpec.norm_unit: {self.norm_unit!r}")
 
 
@@ -438,11 +477,52 @@ def _compute_norm_decimal(
         total_ml = qty_dec * count_dec * factor
         base_dec = total_ml / Decimal("1000")
         return canon_unit, base_dec, "L"
+    if key in _LENGTH_FACTORS_M:
+        canon_unit, factor = _LENGTH_FACTORS_M[key]
+        total_meters = qty_dec * count_dec * factor
+        return canon_unit, total_meters, "m"
     if key in _COUNT_UNITS:
         canon_unit = _COUNT_UNITS[key]
         base_dec = qty_dec * count_dec
         return canon_unit, base_dec, "unit"
     raise ValueError(f"Unsupported unit: {unit_key!r}")
+
+
+def is_total_pack_measure(
+    text: str,
+    qty: Decimal | float | int,
+    unit_key: str,
+    count: int,
+    *,
+    lb_grams: Decimal = COLOMBIAN_LB_GRAMS,
+) -> bool:
+    """Return True when a multi-pack title states total net measure rather than per-unit."""
+    if count <= 1:
+        return False
+
+    key = unit_key.lower()
+    qty_dec = qty if isinstance(qty, Decimal) else Decimal(str(qty))
+    if key in _MASS_FACTORS_G:
+        canon_unit, factor = _MASS_FACTORS_G[key]
+        if canon_unit == "lb":
+            factor = lb_grams
+        single_base = qty_dec * factor
+    elif key in _VOLUME_FACTORS_ML:
+        _, factor = _VOLUME_FACTORS_ML[key]
+        single_base = qty_dec * factor
+    else:
+        return False
+
+    if single_base * Decimal(count) > BULK_TOTAL_PACK_CAP_BASE:
+        return True
+
+    folded = strip_accents(text)
+    if _BULK_TOTAL_KEYWORDS_RE.search(folded) is not None:
+        return (
+            single_base >= Decimal("2000")
+            and (single_base / Decimal(count)) >= Decimal("100")
+        )
+    return False
 
 
 def _make_pack_spec(
@@ -452,14 +532,23 @@ def _make_pack_spec(
     raw_text: str,
     *,
     lb_grams: Decimal = COLOMBIAN_LB_GRAMS,
+    source_text: str | None = None,
 ) -> PackSpec:
+    effective_count = (
+        1
+        if source_text is not None
+        and is_total_pack_measure(
+            source_text, qty_dec, unit_key, count, lb_grams=lb_grams
+        )
+        else count
+    )
     canon_unit, base_dec, norm_unit = _compute_norm_decimal(
-        qty_dec, unit_key, count, lb_grams=lb_grams
+        qty_dec, unit_key, effective_count, lb_grams=lb_grams
     )
     return PackSpec(
         qty=float(qty_dec),
         unit=canon_unit,
-        count=count,
+        count=effective_count,
         base_amount=float(base_dec),
         norm_unit=norm_unit,
         raw_text=raw_text.strip(),
@@ -487,7 +576,17 @@ def _find_pack_match(
             continue
         qty_dec = _parse_quantity_decimal(qty_str, unit_key)
         raw_span = text[start:end]
-        return _make_pack_spec(qty_dec, unit_key, count, raw_span, lb_grams=lb_grams), (start, end)
+        return (
+            _make_pack_spec(
+                qty_dec,
+                unit_key,
+                count,
+                raw_span,
+                lb_grams=lb_grams,
+                source_text=folded,
+            ),
+            (start, end),
+        )
 
     # 2. "Pack X3 185 Ml" or "P4LL5*1000ML"
     if (m := _MULTI_PACK_PREFIX_RE.search(folded)) is not None:
@@ -501,6 +600,7 @@ def _find_pack_match(
                 count,
                 text[start:end],
                 lb_grams=lb_grams,
+                source_text=folded,
             ),
             (start, end),
         )
@@ -512,7 +612,14 @@ def _find_pack_match(
         unit_key = m.group("unit").lower()
         qty_dec = _parse_quantity_decimal(m.group("qty"), unit_key)
         return (
-            _make_pack_spec(qty_dec, unit_key, count, text[start:end], lb_grams=lb_grams),
+            _make_pack_spec(
+                qty_dec,
+                unit_key,
+                count,
+                text[start:end],
+                lb_grams=lb_grams,
+                source_text=folded,
+            ),
             (start, end),
         )
 
@@ -523,7 +630,14 @@ def _find_pack_match(
         unit_key = m.group("unit").lower()
         qty_dec = _parse_quantity_decimal(m.group("qty"), unit_key)
         return (
-            _make_pack_spec(qty_dec, unit_key, count, text[start:end], lb_grams=lb_grams),
+            _make_pack_spec(
+                qty_dec,
+                unit_key,
+                count,
+                text[start:end],
+                lb_grams=lb_grams,
+                source_text=folded,
+            ),
             (start, end),
         )
 
@@ -536,7 +650,7 @@ def _find_pack_match(
             (start, end),
         )
 
-    # 6. Single mass/volume measure (e.g. "500g", "1,5L", "3000GR", "x 1000ML", "x 5LB")
+    # 6. Single mass/volume/length measure (e.g. "500g", "1,5L", "3000GR", "33 Mts")
     # Prefer the last valid measure in the title (Colombian titles place pack size at the end)
     single_matches = [
         m
@@ -562,7 +676,14 @@ def _find_pack_match(
             if pack_only:
                 count = int(pack_only.group(1))
         return (
-            _make_pack_spec(qty_dec, unit_key, count, text[start:end], lb_grams=lb_grams),
+            _make_pack_spec(
+                qty_dec,
+                unit_key,
+                count,
+                text[start:end],
+                lb_grams=lb_grams,
+                source_text=folded,
+            ),
             (start, end),
         )
 
@@ -577,7 +698,27 @@ def _find_pack_match(
             (start, end),
         )
 
-    # 8. Count-only pack (e.g. "X 12 UND", "x6", "x 12", "pqt x 4", "4 unidades")
+    # 8. Egg-carton grade shorthand (e.g. "Huevos Kikes AAX30", "Huevos AX30")
+    egg_match = _EGG_CARTON_RE.search(folded)
+    if egg_match:
+        start, end = egg_match.span()
+        count = int(egg_match.group("count"))
+        if count > 0:
+            raw_unit = egg_match.group("unit")
+            if raw_unit is not None:
+                unit_key = raw_unit.lower()
+            elif re.search(r"\bhuevos?\b", folded, re.IGNORECASE):
+                unit_key = "huevo"
+            else:
+                unit_key = "und"
+            return (
+                _make_pack_spec(
+                    Decimal("1"), unit_key, count, text[start:end], lb_grams=lb_grams
+                ),
+                (start, end),
+            )
+
+    # 9. Count-only pack (e.g. "X 12 UND", "x6", "x 12", "pqt x 4", "4 unidades", "6 bolsas")
     count_match = _COUNT_PACK_RE.search(folded)
     if count_match:
         start, end = count_match.span()
@@ -603,7 +744,7 @@ def _find_pack_match(
                     (start, end),
                 )
 
-    # 9. Bare unit word without number (e.g. "Bandeja Kilo", "Arandano Bandeja Unidad")
+    # 10. Bare unit word without number (e.g. "Bandeja Kilo", "Arandano Bandeja Unidad")
     bare_match = _BARE_UNIT_WORD_RE.search(folded)
     if bare_match:
         start, end = bare_match.span()
@@ -654,7 +795,7 @@ def normalize_unit_price(
     *,
     lb_grams: Decimal = COLOMBIAN_LB_GRAMS,
 ) -> tuple[Money, NormUnit]:
-    """Normalize an integer centavos price to centavos per '100g', 'L', or 'unit' (INV-8).
+    """Normalize an integer centavos price to centavos per '100g', 'L', 'm', or 'unit' (INV-8).
 
     Uses exact Decimal division rounded half-up to the nearest integer centavo.
     """
@@ -780,12 +921,14 @@ def tokenize_product(
 
 __all__ = [
     "AVOIRDUPOIS_OZ_GRAMS",
+    "BULK_TOTAL_PACK_CAP_BASE",
     "COLOMBIAN_LB_GRAMS",
     "FLUID_OZ_ML",
     "GALLON_ML",
     "PackSpec",
     "ProductTokens",
     "extract_attributes",
+    "is_total_pack_measure",
     "normalize_offer",
     "normalize_text",
     "normalize_unit_price",

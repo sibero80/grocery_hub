@@ -12,6 +12,7 @@ from custom_components.grocery_hub.core.models import Offer
 from custom_components.grocery_hub.core.units import (
     PackSpec,
     extract_attributes,
+    is_total_pack_measure,
     normalize_offer,
     normalize_unit_price,
     parse_pack,
@@ -186,7 +187,7 @@ def test_real_world_titles_across_d1_euro_vaquita() -> None:
         assert spec.qty > 0, f"{merchant}: {title}"
         assert spec.count >= 1, f"{merchant}: {title}"
         assert spec.base_amount > 0, f"{merchant}: {title}"
-        assert spec.norm_unit in {"100g", "L", "unit"}, f"{merchant}: {title}"
+        assert spec.norm_unit in {"100g", "L", "m", "unit"}, f"{merchant}: {title}"
 
         sample_centavos = (price_pesos * 100) if (price_pesos and price_pesos > 0) else 500_000
         unit_price, norm_unit = normalize_unit_price(sample_centavos, spec)
@@ -235,3 +236,94 @@ def test_extract_attributes_and_tokenize_product() -> None:
     assert "alqueria" not in toks.core_tokens
     assert toks.pack is not None
     assert toks.pack.base_amount == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected_qty", "expected_unit", "expected_count", "expected_base", "expected_norm"),
+    [
+        # Bulk-pack total-measure disambiguation (keywords + >40_000 g/ml sanity cap)
+        ("Arroz Paca 11,35 Kg x25 Unds", 11.35, "kg", 1, 113.5, "100g"),
+        ("Arroz Roa Paca 25 Unds x 11,35 Kg", 11.35, "kg", 1, 113.5, "100g"),
+        ("Frijol Fardo 10 Kg x 10 Bolsas", 10.0, "kg", 1, 100.0, "100g"),
+        ("Papa Arroba 12,5 Kg x 25 Unds", 12.5, "kg", 1, 125.0, "100g"),
+        ("Azucar Total 5 Kg x 5 Bolsas", 5.0, "kg", 1, 50.0, "100g"),
+        ("Aceite Bidon 20L x 3 Unds", 20.0, "l", 1, 20.0, "L"),
+        # Normal multi-packs still multiply
+        ("Leche 1.3L x 6unds", 1.3, "l", 6, 7.8, "L"),
+        ("Agua Cristal Paca 600ml x 24 Unds", 600.0, "ml", 24, 14.4, "L"),
+        ("Crema Dental Colgate Total 75ml x 3 Unds", 75.0, "ml", 3, 0.225, "L"),
+        # Expanded Colombian piece-container tokens & egg-carton shorthands
+        ("Papel Higienico Familia 4 Rollos", 1.0, "rollo", 4, 4.0, "unit"),
+        ("Servilletero 1 Rollo", 1.0, "rollo", 1, 1.0, "unit"),
+        ("Huevos Kikes 12 Huevos", 1.0, "huevo", 12, 12.0, "unit"),
+        ("Aromatica Hindu 20 Sobres", 1.0, "sobre", 20, 20.0, "unit"),
+        ("Bolsas Basura 10 Bolsas", 1.0, "bolsa", 10, 10.0, "unit"),
+        ("Cerveza Poker x 6 Latas", 1.0, "lata", 6, 6.0, "unit"),
+        ("Atun Van Camps 4 Latas x 160g", 160.0, "g", 4, 6.4, "100g"),
+        ("Leche Alpina 6 Bolsas x 900ml", 900.0, "ml", 6, 5.4, "L"),
+        ("Huevos Kikes AAX30", 1.0, "huevo", 30, 30.0, "unit"),
+        ("Huevos Rojo AX30", 1.0, "huevo", 30, 30.0, "unit"),
+        ("AAX30", 1.0, "und", 30, 30.0, "unit"),
+        ("AX30", 1.0, "und", 30, 30.0, "unit"),
+        # Measure lookahead guard: "x 160g" / "x 160 g" never misparsed as 160 units
+        ("Atun Lomitos x 160g", 160.0, "g", 1, 1.6, "100g"),
+        ("Atun Lomitos x 160 g", 160.0, "g", 1, 1.6, "100g"),
+        ("Sardinas x 160ml", 160.0, "ml", 1, 0.16, "L"),
+        # Length / meter unit support (m, mt, mts, metro, metros)
+        ("Papel Higiénico 33 Mts x 4 Rollos", 33.0, "m", 4, 132.0, "m"),
+        ("Papel Higienico Familia 4 Rollos x 33 Mts", 33.0, "m", 4, 132.0, "m"),
+        ("Papel Aluminio 7 Metros", 7.0, "m", 1, 7.0, "m"),
+        ("Papel Vinipel 30m", 30.0, "m", 1, 30.0, "m"),
+        ("Toalla Cocina 2 Rollos x 25 Mt", 25.0, "m", 2, 50.0, "m"),
+        ("Cinta Embalar 1 Metro", 1.0, "m", 1, 1.0, "m"),
+    ],
+)
+def test_parse_pack_rastreaycompra_heuristics(
+    raw: str,
+    expected_qty: float,
+    expected_unit: str,
+    expected_count: int,
+    expected_base: float,
+    expected_norm: str,
+) -> None:
+    spec = parse_pack(raw)
+    assert spec.qty == pytest.approx(expected_qty)
+    assert spec.unit == expected_unit
+    assert spec.count == expected_count
+    assert spec.base_amount == pytest.approx(expected_base)
+    assert spec.norm_unit == expected_norm
+
+
+def test_is_total_pack_measure_and_negative_lookahead_edge_cases() -> None:
+    assert is_total_pack_measure("Arroz Paca 11,35 Kg x25 Unds", Decimal("11.35"), "kg", 25)
+    assert is_total_pack_measure("Aceite 20L x 3 Unds", Decimal("20"), "l", 3)
+    assert not is_total_pack_measure("Leche 1.3L x 6unds", Decimal("1.3"), "l", 6)
+    assert not is_total_pack_measure("Colgate Total 75ml x 3", Decimal("75"), "ml", 3)
+    assert not is_total_pack_measure("Papel 33 Mts x 4 Rollos", Decimal("33"), "m", 4)
+
+    # Embedded alphanumeric tokens like BOX30 or product codes with non-supported suffixes
+    assert parse_pack_optional("Producto BOX30") is None
+    assert parse_pack_optional("Cinta x 160cm") is None
+
+
+def test_length_meter_normalization_inv8() -> None:
+    # 13.200 COP = 1_320_000 centavos for 33 Mts x 4 Rollos = 132 m => 10_000 centavos / m
+    unit_price, norm_unit = normalize_unit_price(
+        1_320_000, "Papel Higiénico 33 Mts x 4 Rollos"
+    )
+    assert type(unit_price) is int
+    assert unit_price == 10_000
+    assert norm_unit == "m"
+
+    offer = Offer(
+        merchant_id="exito",
+        sku="ph-33-4",
+        name="Papel Higiénico 33 Mts x 4 Rollos",
+        price=1_320_000,
+        observed_at=datetime.now(tz=UTC),
+    )
+    norm_offer = normalize_offer(offer)
+    assert norm_offer.norm_unit == "m"
+    assert norm_offer.pack_unit == "m"
+    assert norm_offer.pack_qty == pytest.approx(132.0)
+    assert norm_offer.unit_price_norm == 10_000

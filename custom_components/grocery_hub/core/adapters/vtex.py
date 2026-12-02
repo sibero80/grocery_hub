@@ -68,6 +68,9 @@ _DEFAULT_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 _ETA_RE = re.compile(r"^\s*(\d+)\s*(m|min|h|hr|hrs|d|bd)\s*$", re.IGNORECASE)
+VTEX_MAX_CATALOG_RESULTS = 2500
+VTEX_SKU_BATCH_SIZE = 25
+_VTEX_RESOURCES_RE = re.compile(r"^\s*(\d+)\s*-\s*(-?\d+)\s*/\s*(\d+)\s*$")
 _CF_CHALLENGE_MARKERS: tuple[str, ...] = (
     "challenges.cloudflare.com",
     "just a moment...",
@@ -155,6 +158,27 @@ def _is_cloudflare_challenge(
     return lower_headers.get("server") == "cloudflare" and "challenge" in lower_body
 
 
+def parse_vtex_resources_header(header: str | None) -> tuple[int, int, int] | None:
+    """Parse VTEX ``resources`` pagination header (``"0-49/1234"``) respecting the 2500 cap."""
+    if not isinstance(header, str):
+        return None
+    match = _VTEX_RESOURCES_RE.match(header)
+    if match is None:
+        return None
+    start = int(match.group(1))
+    end = int(match.group(2))
+    total = int(match.group(3))
+    if end < -1:
+        return None
+    if end == -1:
+        if start != 0 or total != 0:
+            return None
+    elif end < start:
+        return None
+    capped_total = min(total, VTEX_MAX_CATALOG_RESULTS)
+    return start, end, capped_total
+
+
 def _resolve_denylist_path(path: Path | str) -> Path:
     """Resolve denylist path directly or relative to repository root."""
     candidate = Path(path)
@@ -188,6 +212,8 @@ class VtexConfig:
     oms_page_size: int = 15
     max_oms_pages: int = 20
     user_agent: str = _DEFAULT_USER_AGENT
+    first_party_seller_pattern: str | None = None
+    allow_third_party_sellers: bool = False
     capabilities: AdapterCapabilities = field(
         default_factory=lambda: AdapterCapabilities(
             get_orders=CapabilityMode.API,
@@ -220,6 +246,17 @@ class VtexConfig:
             ensure_money(self.free_over_centavos, field_name="VtexConfig.free_over_centavos")
         if self.oms_page_size <= 0 or self.max_oms_pages <= 0:
             raise ValueError("oms_page_size and max_oms_pages must be positive")
+        if self.first_party_seller_pattern is not None:
+            if not self.first_party_seller_pattern.strip():
+                raise ValueError(
+                    "VtexConfig.first_party_seller_pattern must be non-empty when set"
+                )
+            try:
+                re.compile(self.first_party_seller_pattern, re.IGNORECASE)
+            except re.error as exc:
+                raise ValueError(
+                    f"Invalid VtexConfig.first_party_seller_pattern: {exc}"
+                ) from exc
 
 
 class VtexAdapter:
@@ -264,6 +301,11 @@ class VtexAdapter:
         self._active_region_id: str | None = None
         self._order_form_id: str | None = None
         self._logged_in: bool = False
+        self._first_party_seller_re: re.Pattern[str] | None = (
+            re.compile(config.first_party_seller_pattern, re.IGNORECASE)
+            if config.first_party_seller_pattern is not None
+            else None
+        )
 
         if session_broker_cookies:
             self.inject_session_cookies(session_broker_cookies)
@@ -344,7 +386,11 @@ class VtexAdapter:
         """Alias for health_canary() for callers using §6.1 canary naming."""
         return await self.health_canary()
 
-    def _build_url(self, path_or_url: str, params: Mapping[str, str] | None = None) -> str:
+    def _build_url(
+        self,
+        path_or_url: str,
+        params: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
+    ) -> str:
         """Construct an absolute VTEX URL and enforce INV-1 denylist before any request."""
         if path_or_url.startswith(("http://", "https://")):
             url = path_or_url
@@ -368,18 +414,27 @@ class VtexAdapter:
             headers.update(extra)
         return headers
 
-    async def _request_json(
+    @staticmethod
+    def _header_ci(headers: Mapping[str, str], name: str) -> str | None:
+        """Case-insensitive lookup in response headers."""
+        target = name.lower()
+        for key, value in headers.items():
+            if str(key).lower() == target:
+                return str(value)
+        return None
+
+    async def _request_json_with_headers(
         self,
         method: str,
         path_or_url: str,
         *,
-        params: Mapping[str, str] | None = None,
+        params: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
         json_body: object | None = None,
         form_data: Mapping[str, str] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         allow_statuses: tuple[int, ...] = (200, 206),
-    ) -> Any:  # noqa: ANN401
-        """Execute a single rate-limited, denylist-checked HTTP call and decode JSON."""
+    ) -> tuple[Any, Mapping[str, str]]:
+        """Execute a single rate-limited, denylist-checked HTTP call returning (JSON, headers)."""
         url = self._build_url(path_or_url, params=params)
         kwargs: dict[str, object] = {"headers": self._default_headers(extra_headers)}
         if json_body is not None:
@@ -437,12 +492,36 @@ class VtexAdapter:
             )
 
         try:
-            return await resp.json()
+            payload = await resp.json()
         except Exception as exc:
             raise ParseError(
                 f"Failed to decode JSON response from {self.id}: {exc}",
                 merchant_id=self.id,
             ) from exc
+        return payload, resp.headers
+
+    async def _request_json(
+        self,
+        method: str,
+        path_or_url: str,
+        *,
+        params: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
+        json_body: object | None = None,
+        form_data: Mapping[str, str] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+        allow_statuses: tuple[int, ...] = (200, 206),
+    ) -> Any:  # noqa: ANN401
+        """Execute a single rate-limited, denylist-checked HTTP call and decode JSON."""
+        payload, _ = await self._request_json_with_headers(
+            method,
+            path_or_url,
+            params=params,
+            json_body=json_body,
+            form_data=form_data,
+            extra_headers=extra_headers,
+            allow_statuses=allow_statuses,
+        )
+        return payload
 
     async def login(self) -> None:
         """Establish or reuse an authenticated VTEX session (idempotent, INV-5 enforced)."""
@@ -804,28 +883,108 @@ class VtexAdapter:
 
         if fallback_needed:
             if ean is not None:
-                legacy_params: dict[str, str] = {
-                    "fq": f"alternateIds_Ean:{ean.strip()}",
-                }
+                legacy_payload, _ = await self._request_json_with_headers(
+                    "GET",
+                    "/api/catalog_system/pub/products/search",
+                    params={"fq": f"alternateIds_Ean:{ean.strip()}"},
+                )
+                offers = self._parse_search_products(
+                    legacy_payload,
+                    ean_filter=ean.strip(),
+                    limit=limit,
+                    expect_wrapper=False,
+                )
             else:
-                legacy_params = {
-                    "ft": query.strip(),
-                    "_from": "0",
-                    "_to": str(max(limit - 1, 0)),
-                }
-            legacy_payload = await self._request_json(
-                "GET",
-                "/api/catalog_system/pub/products/search",
-                params=legacy_params,
-            )
-            offers = self._parse_search_products(
-                legacy_payload,
-                ean_filter=ean.strip() if ean is not None else None,
-                limit=limit,
-                expect_wrapper=False,
-            )
+                capped_limit = min(limit, VTEX_MAX_CATALOG_RESULTS)
+                offset = 0
+                while len(offers) < capped_limit and offset < VTEX_MAX_CATALOG_RESULTS:
+                    remaining = capped_limit - len(offers)
+                    page_end = min(
+                        offset + 49,
+                        offset + remaining - 1,
+                        VTEX_MAX_CATALOG_RESULTS - 1,
+                    )
+                    legacy_payload, resp_headers = await self._request_json_with_headers(
+                        "GET",
+                        "/api/catalog_system/pub/products/search",
+                        params={
+                            "ft": query.strip(),
+                            "_from": str(offset),
+                            "_to": str(page_end),
+                        },
+                    )
+                    page_offers = self._parse_search_products(
+                        legacy_payload,
+                        ean_filter=None,
+                        limit=capped_limit - len(offers),
+                        expect_wrapper=False,
+                    )
+                    if not page_offers and isinstance(legacy_payload, list) and not legacy_payload:
+                        break
+                    offers.extend(page_offers)
+                    if capped_limit <= 50 or len(offers) >= capped_limit:
+                        break
+                    parsed_resources = parse_vtex_resources_header(
+                        self._header_ci(resp_headers, "resources")
+                    )
+                    if parsed_resources is None:
+                        break
+                    _, res_end, res_total = parsed_resources
+                    next_offset = res_end + 1
+                    if next_offset <= offset or next_offset >= res_total:
+                        break
+                    offset = next_offset
 
         return offers[:limit]
+
+    async def fetch_offers_by_sku_ids(
+        self,
+        sku_ids: Sequence[str],
+        *,
+        batch_size: int = VTEX_SKU_BATCH_SIZE,
+    ) -> list[Offer]:
+        """Fetch and normalize catalog offers by SKU IDs in chunks of up to 25 SKUs.
+
+        Passes explicit ``_from=0&_to=<len(chunk)-1>`` on every chunk so VTEX does
+        not silently truncate batches at its default 10-item page size (INV-8).
+        """
+        if batch_size <= 0 or batch_size > VTEX_SKU_BATCH_SIZE:
+            raise ValueError(
+                f"batch_size must be between 1 and {VTEX_SKU_BATCH_SIZE}, got {batch_size}"
+            )
+        cleaned_ids = list(
+            dict.fromkeys(
+                sku.strip()
+                for sku in sku_ids
+                if isinstance(sku, str) and sku.strip()
+            )
+        )
+        if not cleaned_ids:
+            return []
+
+        requested_set = set(cleaned_ids)
+        offers_by_sku: dict[str, Offer] = {}
+
+        for start in range(0, len(cleaned_ids), batch_size):
+            chunk = cleaned_ids[start : start + batch_size]
+            params: list[tuple[str, str]] = [("fq", f"skuId:{sku_id}") for sku_id in chunk]
+            params.extend([("_from", "0"), ("_to", str(len(chunk) - 1))])
+            payload = await self._request_json(
+                "GET",
+                "/api/catalog_system/pub/products/search",
+                params=params,
+            )
+            parsed = self._parse_search_products(
+                payload,
+                ean_filter=None,
+                limit=None,
+                expect_wrapper=False,
+            )
+            for offer in parsed:
+                if offer.sku in requested_set and offer.sku not in offers_by_sku:
+                    offers_by_sku[offer.sku] = offer
+
+        return list(offers_by_sku.values())
 
     def _convert_search_price(self, raw_price: object, *, field_name: str) -> Money:
         """Convert search API price to integer centavos per config.search_price_unit (INV-8)."""
@@ -843,10 +1002,12 @@ class VtexAdapter:
         payload: object,
         *,
         ean_filter: str | None,
-        limit: int,
+        limit: int | None,
         expect_wrapper: bool,
     ) -> list[Offer]:
         """Parse VTEX Intelligent Search or Legacy Catalog product list into Offers."""
+        if limit is not None and limit <= 0:
+            return []
         products: object
         if isinstance(payload, Mapping):
             if "products" not in payload:
@@ -936,6 +1097,8 @@ class VtexAdapter:
                     continue
 
                 chosen_seller = self._select_catalog_seller(sellers)
+                if chosen_seller is None:
+                    continue
                 seller_id = str(chosen_seller.get("sellerId") or self._config.default_seller)
                 comm_offer = chosen_seller.get("commertialOffer")
                 if not isinstance(comm_offer, Mapping):
@@ -995,23 +1158,81 @@ class VtexAdapter:
                         observed_at=observed_at,
                     )
                 )
-                if len(offers) >= limit:
+                if limit is not None and len(offers) >= limit:
                     return offers
 
         return offers
 
-    def _select_catalog_seller(self, sellers: Sequence[object]) -> Mapping[str, Any]:
-        """Select default_seller, else sellerDefault=True, else first valid seller mapping."""
+    @staticmethod
+    def _seller_has_positive_price(seller: Mapping[str, Any]) -> bool:
+        """Return True when seller's commertialOffer carries a positive numeric Price."""
+        comm_offer = seller.get("commertialOffer")
+        if not isinstance(comm_offer, Mapping):
+            return False
+        raw_price = comm_offer.get("Price")
+        if raw_price is None:
+            raw_price = comm_offer.get("spotPrice")
+        return (
+            not isinstance(raw_price, bool)
+            and isinstance(raw_price, int | float | Decimal)
+            and raw_price > 0
+        )
+
+    def _pick_preferred_seller(self, candidates: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
+        """Select default_seller, else sellerDefault=True, else first candidate."""
+        for seller in candidates:
+            if str(seller.get("sellerId", "")) == self._config.default_seller:
+                return seller
+        for seller in candidates:
+            if seller.get("sellerDefault") is True:
+                return seller
+        return candidates[0]
+
+    def _select_catalog_seller(self, sellers: Sequence[object]) -> Mapping[str, Any] | None:
+        """Select the winning seller, enforcing first_party_seller_pattern when configured."""
         valid = [s for s in sellers if isinstance(s, Mapping)]
         if not valid:
             raise SchemaDrift("VTEX item sellers list contains no objects", merchant_id=self.id)
+
+        if self._first_party_seller_re is None:
+            return self._pick_preferred_seller(valid)
+
+        first_party: list[Mapping[str, Any]] = []
+        unnamed: list[Mapping[str, Any]] = []
+        third_party: list[Mapping[str, Any]] = []
         for seller in valid:
-            if str(seller.get("sellerId", "")) == self._config.default_seller:
-                return seller
-        for seller in valid:
-            if seller.get("sellerDefault") is True:
-                return seller
-        return valid[0]
+            raw_name = seller.get("sellerName")
+            if not isinstance(raw_name, str) or not raw_name.strip():
+                unnamed.append(seller)
+            elif self._first_party_seller_re.search(raw_name):
+                first_party.append(seller)
+            else:
+                third_party.append(seller)
+
+        if first_party:
+            priced_first_party = [
+                s for s in first_party if self._seller_has_positive_price(s)
+            ]
+            if priced_first_party:
+                return self._pick_preferred_seller(priced_first_party)
+            if self._config.allow_third_party_sellers:
+                priced_third_party = [
+                    s for s in third_party if self._seller_has_positive_price(s)
+                ]
+                if priced_third_party:
+                    return self._pick_preferred_seller(priced_third_party)
+            return self._pick_preferred_seller(first_party)
+
+        if unnamed:
+            return self._pick_preferred_seller(unnamed)
+
+        if self._config.allow_third_party_sellers:
+            priced_third_party = [
+                s for s in third_party if self._seller_has_positive_price(s)
+            ]
+            return self._pick_preferred_seller(priced_third_party or third_party)
+
+        return None
 
     async def _simulate_order_form(
         self,

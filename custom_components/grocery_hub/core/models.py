@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 type MerchantKind = Literal["vtex", "web", "browser", "whatsapp"]
-type NormUnit = Literal["100g", "L", "unit"]
+type NormUnit = Literal["100g", "L", "m", "unit"]
 type MatchLevel = Literal[
     "exact_sku",
     "ean",
@@ -32,7 +32,7 @@ type UnfulfilledReason = Literal[
 ]
 
 _VALID_MERCHANT_KINDS: frozenset[str] = frozenset({"vtex", "web", "browser", "whatsapp"})
-_VALID_NORM_UNITS: frozenset[str] = frozenset({"100g", "L", "unit"})
+_VALID_NORM_UNITS: frozenset[str] = frozenset({"100g", "L", "m", "unit"})
 _VALID_MATCH_LEVELS: frozenset[str] = frozenset(
     {
         "exact_sku",

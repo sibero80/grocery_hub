@@ -43,6 +43,8 @@ EXITO_DEFAULT_CONFIG = VtexConfig(
     # Observed VTEX account cookie in browser export: VtexIdclientAutCookie_exitocol
     # (matches prefix VtexIdclientAutCookie_exito).
     auth_cookie_prefix="VtexIdclientAutCookie_exito",
+    first_party_seller_pattern=r"[eé]xito",
+    allow_third_party_sellers=False,
 )
 
 
