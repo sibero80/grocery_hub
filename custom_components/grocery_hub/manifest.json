@@ -1,14 +1,12 @@
 {
   "domain": "grocery_hub",
   "name": "Grocery Hub",
-  "after_dependencies": ["whatsapp"],
-  "codeowners": ["@grocery-hub"],
+  "codeowners": ["@sibero80"],
   "config_flow": true,
   "dependencies": ["http", "panel_custom"],
-  "documentation": "https://github.com/grocery-hub/grocery-hub",
-  "integration_type": "hub",
+  "documentation": "https://github.com/sibero80/grocery_hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/grocery-hub/grocery-hub/issues",
+  "issue_tracker": "https://github.com/sibero80/grocery_hub/issues",
   "requirements": [],
   "version": "0.1.0"
 }

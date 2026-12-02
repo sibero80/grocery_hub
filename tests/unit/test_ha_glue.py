@@ -577,12 +577,13 @@ def test_manifest_and_hacs_hassfest_rules() -> None:
 
     assert manifest["domain"] == "grocery_hub"
     assert manifest["name"] == "Grocery Hub"
+    assert re.match(r"^\d+\.\d+\.\d+$", manifest["version"])
     assert manifest["version"] == "0.1.0"
     assert manifest["iot_class"] == "cloud_polling"
     assert manifest["config_flow"] is True
-    assert manifest["codeowners"]
-    assert manifest["documentation"].startswith("https://")
-    assert manifest["issue_tracker"].startswith("https://")
+    assert manifest["codeowners"] == ["@sibero80"]
+    assert manifest["documentation"] == "https://github.com/sibero80/grocery_hub"
+    assert manifest["issue_tracker"] == "https://github.com/sibero80/grocery_hub/issues"
     assert manifest["requirements"] == []
     assert manifest["dependencies"] == ["http", "panel_custom"]
     assert all("playwright" not in str(req).lower() for req in manifest["requirements"])
@@ -591,6 +592,17 @@ def test_manifest_and_hacs_hassfest_rules() -> None:
     assert hacs["name"] == "Grocery Hub"
     assert re.match(r"^\d{4}\.\d+\.\d+$", hacs["homeassistant"])
     assert hacs["render_readme"] is True
+
+    license_path = REPO_ROOT / "LICENSE"
+    assert license_path.is_file()
+    license_text = license_path.read_text(encoding="utf-8")
+    assert "MIT License" in license_text
+    assert "sibero80" in license_text
+
+    readme_path = REPO_ROOT / "README.md"
+    assert readme_path.is_file()
+    readme_text = readme_path.read_text(encoding="utf-8")
+    assert "https://github.com/sibero80/grocery_hub" in readme_text
 
 
 def test_services_yaml_schema_and_inv1_no_place_order() -> None:

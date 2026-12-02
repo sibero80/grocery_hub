@@ -22,7 +22,7 @@ jobs:
       - name: Type check (mypy strict)
         run: mypy
       - name: Unit, contract, replay, and security tests (non-live)
-        run: pytest -v
+        run: pytest -q
       - name: Verify scrubbed research fixtures (INV-3)
         run: python3 -m tools.scrub --check research/
 
@@ -31,3 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
