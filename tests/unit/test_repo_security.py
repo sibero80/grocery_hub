@@ -169,9 +169,19 @@ def test_inv3_no_login_file_needles_in_repo_files() -> None:
     assert leaked == [], f"login needles found in: {leaked}"
 
 
-@pytest.mark.parametrize("secret_file", ["login", "sites", "prompt", ".env"])
+@pytest.mark.parametrize(
+    "secret_file",
+    ["login", "sites", "prompt", ".env", "exito_cookies.txt"],
+)
 def test_inv3_secret_files_not_tracked_by_git(secret_file: str) -> None:
     result = _git("ls-files", "--", secret_file)
+    if result is None:
+        pytest.skip("not a git checkout")
+    assert result.stdout.strip() == ""
+
+
+def test_inv3_cookie_files_not_tracked_by_git() -> None:
+    result = _git("ls-files", "--", "*cookies*.txt", "*.cookies")
     if result is None:
         pytest.skip("not a git checkout")
     assert result.stdout.strip() == ""
@@ -180,7 +190,18 @@ def test_inv3_secret_files_not_tracked_by_git(secret_file: str) -> None:
 def test_inv3_gitignore_covers_secret_patterns() -> None:
     gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     entries = {line.strip() for line in gitignore if line.strip() and not line.startswith("#")}
-    for required in ("login", "sites", "prompt", ".env", "*.har", "sessions/", "*.db"):
+    for required in (
+        "login",
+        "sites",
+        "prompt",
+        "exito_cookies.txt",
+        "*cookies*.txt",
+        "*.cookies",
+        ".env",
+        "*.har",
+        "sessions/",
+        "*.db",
+    ):
         assert required in entries, required
 
 

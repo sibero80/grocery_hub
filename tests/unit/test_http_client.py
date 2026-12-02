@@ -390,3 +390,48 @@ async def test_real_aiohttp_client_session_against_local_test_server() -> None:
         assert d2["cookie"] == "local_jar_value"
         assert client.get_cookies()["session_id"] == "local_jar_value"
         await factory.close_all()
+
+
+async def test_cloudflare_403_challenge_detected_even_on_payload_error() -> None:
+    """403 + Cf-Mitigated: challenge must raise AuthError even if resp.read() fails."""
+    calls = 0
+
+    async def handle_challenge(request: web.Request) -> web.Response:
+        nonlocal calls
+        calls += 1
+        return web.Response(
+            status=403,
+            headers={
+                "Cf-Mitigated": "challenge",
+                "Server": "cloudflare",
+                "Content-Encoding": "br",
+            },
+            body=b"corrupt-brotli-stream",
+        )
+
+    app = web.Application()
+    app.router.add_get("/api/search", handle_challenge)
+
+    clock = _FakeClock()
+    limiter = RateLimiter(
+        default_config=MerchantRateConfig(min_interval_s=0.0),
+        now_monotonic=clock.now_mono,
+        now_wall=clock.now_wall,
+        sleep=clock.sleep,
+    )
+
+    async with TestServer(app) as server:
+        base_url = str(server.make_url("/"))
+        factory = ManagedHttpSessionFactory(
+            limiter,
+            merchant_configs={"exito": MerchantHttpConfig(base_url=base_url)},
+        )
+        client = factory.for_merchant("exito")
+        with pytest.raises(AuthError) as exc_info:
+            await client.get(str(server.make_url("/api/search")))
+
+        assert exc_info.value.challenge_type == "waf"
+        assert calls == 1
+        assert limiter.get_merchant_budget_status("exito").circuit_state == "open"
+        await factory.close_all()
+

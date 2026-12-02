@@ -2,6 +2,9 @@
 login
 sites
 prompt
+exito_cookies.txt
+*cookies*.txt
+*.cookies
 .env
 .env.*
 *.har

@@ -8,6 +8,8 @@ import logging
 import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 from urllib.parse import quote, quote_plus
@@ -231,6 +233,234 @@ class SecretsLoader:
                         _add(part)
 
         return tuple(RedactedSecret(t) for t in tokens)
+
+
+@dataclass(frozen=True, slots=True)
+class CookieMetadata:
+    """Safe, value-free cookie metadata for inspection and diagnostics (INV-3)."""
+
+    name: str
+    domain: str | None = None
+    path: str | None = None
+    secure: bool = False
+    http_only: bool = False
+    expires_at: datetime | None = None
+    is_expired: bool | None = None
+
+
+def _parse_cookie_expiry(raw_expiry: object, now_utc: datetime) -> tuple[datetime | None, bool]:
+    """Convert an epoch timestamp to (expires_at_utc, is_expired); 0 means session cookie."""
+    if raw_expiry is None or isinstance(raw_expiry, bool):
+        return None, False
+    if isinstance(raw_expiry, int | float):
+        ts = float(raw_expiry)
+    elif isinstance(raw_expiry, str):
+        text = raw_expiry.strip()
+        if not text:
+            return None, False
+        try:
+            ts = float(text)
+        except ValueError:
+            return None, False
+    else:
+        return None, False
+
+    if ts <= 0:
+        return None, False
+    # Handle millisecond timestamps if exported by JS extensions.
+    if ts > 10_000_000_000:
+        ts /= 1000.0
+    expires_at = datetime.fromtimestamp(ts, tz=UTC)
+    return expires_at, expires_at <= now_utc
+
+
+def _parse_json_cookie_list(
+    entries: list[object],
+    now_utc: datetime,
+) -> list[tuple[CookieMetadata, RedactedSecret]]:
+    """Parse a JSON array of cookie objects (Playwright/CDP/Cookie-Editor format)."""
+    records: list[tuple[CookieMetadata, RedactedSecret]] = []
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            raise ValueError("Cookie JSON list entries must be JSON objects")
+        raw_name = entry.get("name")
+        raw_value = entry.get("value")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            raise ValueError("Cookie JSON entry missing non-empty 'name'")
+        if raw_value is None:
+            continue
+        name = raw_name.strip()
+        value = str(raw_value)
+        domain_raw = entry.get("domain")
+        path_raw = entry.get("path")
+        expiry_raw = entry.get("expires")
+        if expiry_raw is None:
+            expiry_raw = entry.get("expirationDate")
+        expires_at, is_expired = _parse_cookie_expiry(expiry_raw, now_utc)
+        http_only = bool(entry.get("httpOnly", entry.get("http_only", False)))
+        secure = bool(entry.get("secure", False))
+        meta = CookieMetadata(
+            name=name,
+            domain=str(domain_raw).strip() if isinstance(domain_raw, str) and domain_raw else None,
+            path=str(path_raw).strip() if isinstance(path_raw, str) and path_raw else None,
+            secure=secure,
+            http_only=http_only,
+            expires_at=expires_at,
+            is_expired=is_expired,
+        )
+        records.append((meta, RedactedSecret(value)))
+    return records
+
+
+def _parse_netscape_cookies(
+    lines: list[str],
+    now_utc: datetime,
+) -> list[tuple[CookieMetadata, RedactedSecret]]:
+    """Parse Netscape cookies.txt lines (including #HttpOnly_ prefixed lines)."""
+    records: list[tuple[CookieMetadata, RedactedSecret]] = []
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
+        if not line.strip():
+            continue
+        http_only = False
+        if line.startswith("#HttpOnly_"):
+            http_only = True
+            line = line[len("#HttpOnly_") :]
+        elif line.lstrip().startswith("#"):
+            continue
+
+        parts = line.split("\t", 6)
+        if len(parts) < 7:
+            raise ValueError("Malformed Netscape cookie line (expected 7 tab-separated columns)")
+        domain, _flag, path_val, secure_raw, expiry_raw, name, value = parts
+        name_clean = name.strip()
+        if not name_clean:
+            continue
+        expires_at, is_expired = _parse_cookie_expiry(expiry_raw, now_utc)
+        meta = CookieMetadata(
+            name=name_clean,
+            domain=domain.strip() or None,
+            path=path_val.strip() or None,
+            secure=secure_raw.strip().upper() == "TRUE",
+            http_only=http_only,
+            expires_at=expires_at,
+            is_expired=is_expired,
+        )
+        records.append((meta, RedactedSecret(value)))
+    return records
+
+
+def _parse_cookie_header_lines(lines: list[str]) -> list[tuple[CookieMetadata, RedactedSecret]]:
+    """Parse 'Cookie: k1=v1; k2=v2' or raw semicolon-separated cookie header text."""
+    records: list[tuple[CookieMetadata, RedactedSecret]] = []
+    for raw_line in lines:
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.lower().startswith("cookie:"):
+            stripped = stripped[len("cookie:") :].strip()
+        for segment in stripped.split(";"):
+            part = segment.strip()
+            if not part:
+                continue
+            if "=" not in part:
+                raise ValueError("Malformed Cookie header segment (expected name=value)")
+            name, value = part.split("=", 1)
+            name_clean = name.strip()
+            if name_clean:
+                records.append((CookieMetadata(name=name_clean), RedactedSecret(value.strip())))
+    return records
+
+
+def _parse_cookie_records(
+    raw: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[str, list[tuple[CookieMetadata, RedactedSecret]]]:
+    """Detect format and parse cookie file into (format_name, records)."""
+    now_utc = (
+        datetime.now(tz=UTC)
+        if now is None
+        else (now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC))
+    )
+    stripped = raw.strip()
+    if not stripped:
+        return "empty", []
+
+    if stripped.startswith(("{", "[")):
+        try:
+            parsed: object = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Invalid JSON in cookie file") from exc
+
+        if isinstance(parsed, list):
+            return "json_list", _parse_json_cookie_list(parsed, now_utc)
+        if isinstance(parsed, Mapping):
+            nested = parsed.get("cookies")
+            if isinstance(nested, list):
+                return "json_list", _parse_json_cookie_list(nested, now_utc)
+            source_map: Mapping[object, object] = (
+                nested if isinstance(nested, Mapping) else parsed
+            )
+            dict_records: list[tuple[CookieMetadata, RedactedSecret]] = []
+            for k, v in source_map.items():
+                name_clean = str(k).strip()
+                if not name_clean or v is None:
+                    continue
+                dict_records.append(
+                    (CookieMetadata(name=name_clean), RedactedSecret(str(v)))
+                )
+            return "json_dict", dict_records
+        raise ValueError("Unsupported JSON cookie payload")
+
+    lines = raw.splitlines()
+    for line in lines:
+        candidate = line.rstrip("\r\n")
+        if not candidate.strip():
+            continue
+        if candidate.startswith("#HttpOnly_"):
+            candidate = candidate[len("#HttpOnly_") :]
+        elif candidate.lstrip().startswith("#"):
+            continue
+        if "\t" in candidate and len(candidate.split("\t", 6)) == 7:
+            return "netscape", _parse_netscape_cookies(lines, now_utc)
+        break
+
+    return "cookie_header", _parse_cookie_header_lines(lines)
+
+
+def inspect_cookie_file(
+    path: Path | str,
+    *,
+    now: datetime | None = None,
+) -> tuple[str, tuple[CookieMetadata, ...]]:
+    """Inspect cookie file format and metadata without ever exposing or logging values."""
+    cookie_path = Path(path)
+    if not cookie_path.exists():
+        raise FileNotFoundError(f"Cookie file not found: {cookie_path}")
+    raw = cookie_path.read_text(encoding="utf-8")
+    fmt, records = _parse_cookie_records(raw, now=now)
+    return fmt, tuple(meta for meta, _ in records)
+
+
+def load_cookie_file(
+    path: Path | str,
+    *,
+    skip_expired: bool = False,
+    now: datetime | None = None,
+) -> dict[str, RedactedSecret]:
+    """Load cookies from Netscape, JSON list/dict, or Cookie header file as RedactedSecrets."""
+    cookie_path = Path(path)
+    if not cookie_path.exists():
+        raise FileNotFoundError(f"Cookie file not found: {cookie_path}")
+    raw = cookie_path.read_text(encoding="utf-8")
+    _fmt, records = _parse_cookie_records(raw, now=now)
+    cookies: dict[str, RedactedSecret] = {}
+    for meta, secret in records:
+        if skip_expired and meta.is_expired is True:
+            continue
+        cookies[meta.name] = secret
+    return cookies
 
 
 def _passes_luhn(digits: str) -> bool:

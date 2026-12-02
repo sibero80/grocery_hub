@@ -44,7 +44,9 @@ Because Cloudflare Managed Challenge gated `www.exito.com` on both HTML and `/ap
 
 ### 3.1 Authentication (`P-1` & session state)
 - **Expected endpoint**: `GET /api/vtexid/pub/authentication/start` (`UNVERIFIED` live due to Cloudflare block).
-- **Auth cookies**: Expected VTEX `VtexIdclientAutCookie_<account>` plus Cloudflare `cf_clearance` cookie if Cloudflare challenges the client. `UNVERIFIED`.
+- **Observed auth & session cookie names (`[V]` Verified 2026-12-02 from owner Netscape cookie export metadata; zero values inspected)**:
+  - VTEX account auth cookie: `VtexIdclientAutCookie_exitocol` (`.www.exito.com`, `secure=True`, session expiry) — matches `ExitoAdapter`'s `auth_cookie_prefix="VtexIdclientAutCookie_exito"`.
+  - Accompanying session/WAF cookies: `cf_clearance` (`.exito.com`, `secure=True`), `vtex_segment`, `vtex_session`, `checkout.vtex.com`, `CheckoutOrderFormOwnership`, `CheckoutLocale`, `vtex-search-anonymous`, `vtex-search-session`, `repurchase_oid`, `return-login`, `userEmail` (18 entries total, all `http_only=False` in export, none expired at test time).
 - **Supported login methods** (classic password vs. OTP/email code vs. OAuth): `UNVERIFIED`.
 
 ### 3.2 Address & Region Handling
@@ -73,5 +75,9 @@ Checkout, payment, and Placetopay patterns are documented in [denylist.txt](deny
 ## 5. Open Questions / Escalation (§19)
 
 1. **Residential IP vs. datacenter IP (`[V]` Answered 2026-12-02)**: A single polite read-only `GET https://www.exito.com/` executed from inside the owner's Home Assistant residential network (`f5588468-ha-opencode`) also returned `HTTP 403` (`cf-mitigated: challenge`, `server: cloudflare`, `cf-ray: a63a4dcb09973352-MIA`, `<title>Just a moment...</title>`), and stopped immediately per §19. Plain-HTTP `urllib`/`aiohttp` requests without a browser session are challenged regardless of residential IP.
-2. **Session-broker viability**: If the owner manually completes any Cloudflare challenge / login in a visible browser (or via `playwright-browser` when not blocked) and exports cookies (`cf_clearance` + VTEX auth cookies) for the session-broker pattern (§4), do subsequent `aiohttp` requests with matching `User-Agent` pass Cloudflare?
-3. **WP0-B coordination**: Check `research/ha-env/README.md` (`@ha-discovery`) to see whether the owner's HA `playwright-browser` container can reach `exito.com` without triggering Cloudflare Turnstile, or whether manual owner cookie/HAR capture in a normal desktop browser is needed to finish WP0 Recon for `exito.com`.
+2. **Session-broker `aiohttp` cookie replay (`[V]` Answered 2026-12-02 — `HTTP 403 Cf-Mitigated: challenge`)**:
+   - Loaded owner's non-expired Netscape cookie export (`exito_cookies.txt`: 18 entries including `cf_clearance`, `VtexIdclientAutCookie_exitocol`, `vtex_segment`, `vtex_session`, `CheckoutOrderFormOwnership`, all `http_only=False`) via `load_cookie_file()` into `ExitoAdapter(..., session_broker_cookies=...)` over `ManagedHttpSessionFactory` + `RateLimiter(min_interval_s=5.0)`.
+   - Single polite probe `ExitoAdapter.search("leche deslactosada 1l", limit=5)` from LAN host `192.168.1.216/24` (sharing residential outbound IP with HA host `192.168.1.140`) returned **`HTTP 403`**, `Server: cloudflare`, `Cf-Mitigated: challenge`, `CF-RAY: a63a9053cfc27b6f-MIA`, `Content-Encoding: br`, `Transfer-Encoding: chunked`, `Connection: close`, `Accept-CH` / `Critical-Ch: Sec-CH-UA-*`, and immediately tripped the circuit breaker (`AuthError`, zero retries/evasion).
+   - **Why**: Cloudflare binds `cf_clearance` not only to client IP, but also to the originating browser's **TLS fingerprint (JA3/JA4), HTTP/2 stack, `User-Agent`, and `Sec-CH-UA-*` Client Hints** (`aiohttp` uses OpenSSL TLS + HTTP/1.1 + `Chrome/131` UA without `Sec-CH-UA-*` hints, and the export also contained `http_only=False` cookies only). Plain `aiohttp` cannot replay external browser `cf_clearance` cookies past Cloudflare Managed Challenge even on the same residential LAN.
+   - **Client fix applied**: Fixed `ManagedHttpSession.request()` (`http_client.py`) so `403` + `Cf-Mitigated: challenge` still trips the circuit breaker and raises `AuthError` on the first request even if `resp.read()` raises `aiohttp.ClientPayloadError`.
+3. **Next path (WP0-B / `RawCdpBackend`)**: Test live `exito.com` navigation/API calls directly inside the HA `538d0837_playwright-browser` Chromium context (`RawCdpBackend`) so requests share Chromium's native TLS/HTTP2/Client-Hints fingerprint and cookie jar.

@@ -486,10 +486,24 @@ class ManagedHttpSession(RateLimitedHttpClient):
                         req_kwargs["timeout"] = aiohttp.ClientTimeout(total=timeout_val)
 
                     async with session.request(method_upper, url, **req_kwargs) as resp:
-                        body = await resp.read()
                         resp_headers = CIMultiDict(
                             (k, v) for k, v in resp.headers.items()
                         )
+                        try:
+                            body = await resp.read()
+                        except aiohttp.ClientPayloadError as exc:
+                            if _is_cloudflare_challenge(resp.status, resp_headers):
+                                body = b""
+                            else:
+                                self._log_http_event(
+                                    logging.WARNING,
+                                    f"HTTP payload failure: {type(exc).__name__}: {exc}",
+                                    method=method_upper,
+                                    url=str(resp.url) or effective_url,
+                                    headers=resp_headers,
+                                    status=resp.status,
+                                )
+                                raise
                         response = _AiohttpHttpResponse(
                             status=resp.status,
                             headers=resp_headers,
@@ -508,7 +522,7 @@ class ManagedHttpSession(RateLimitedHttpClient):
                 )
                 self._log_http_event(
                     logging.WARNING,
-                    f"HTTP transport failure: {type(exc).__name__}",
+                    f"HTTP transport failure: {type(exc).__name__}: {exc}",
                     method=method_upper,
                     url=effective_url,
                     headers=headers,

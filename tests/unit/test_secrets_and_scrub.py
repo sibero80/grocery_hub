@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
 from custom_components.grocery_hub.core.secrets import (
     REDACTED_PLACEHOLDER,
+    CookieMetadata,
     RedactedSecret,
     RedactingLogFilter,
     SecretsLoader,
+    inspect_cookie_file,
+    load_cookie_file,
     redact_text,
 )
 from tools import scrub
@@ -214,3 +218,102 @@ def test_scrub_har_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     assert scrub.main([str(out_path), "--secrets-file", str(secrets_file), "--check"]) == 0
     har_path.unlink()
     assert scrub.main([str(tmp_path), "--secrets-file", str(secrets_file), "--check"]) == 0
+
+
+def test_load_cookie_file_netscape_with_httponly_and_expiry(tmp_path: Path) -> None:
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    future_ts = int(datetime(2026, 12, 3, 12, 0, tzinfo=UTC).timestamp())
+    past_ts = int(datetime(2026, 12, 1, 12, 0, tzinfo=UTC).timestamp())
+
+    netscape_file = tmp_path / "synthetic_cookies.txt"
+    netscape_file.write_text(
+        "# Netscape HTTP Cookie File\n"
+        f".exito.com\tTRUE\t/\tTRUE\t{future_ts}\tcf_clearance\tcf-secret-token=123\n"
+        f"#HttpOnly_.exito.com\tTRUE\t/\tTRUE\t{future_ts}\tVtexIdclientAutCookie_exito\tvtex-auth-secret\n"
+        f".exito.com\tTRUE\t/\tFALSE\t{past_ts}\told_cookie\tstale-secret\n"
+        ".exito.com\tTRUE\t/\tFALSE\t0\tsession_cookie\tsess-secret\n",
+        encoding="utf-8",
+    )
+
+    fmt, meta = inspect_cookie_file(netscape_file, now=now)
+    assert fmt == "netscape"
+    assert len(meta) == 4
+    assert all(isinstance(m, CookieMetadata) for m in meta)
+    assert "cf-secret-token=123" not in repr(meta)
+    assert "vtex-auth-secret" not in repr(meta)
+    assert meta[0].name == "cf_clearance"
+    assert meta[0].is_expired is False
+    assert meta[1].name == "VtexIdclientAutCookie_exito"
+    assert meta[1].http_only is True
+    assert meta[2].name == "old_cookie"
+    assert meta[2].is_expired is True
+    assert meta[3].name == "session_cookie"
+    assert meta[3].expires_at is None
+    assert meta[3].is_expired is False
+
+    all_cookies = load_cookie_file(netscape_file, now=now)
+    assert set(all_cookies) == {
+        "cf_clearance",
+        "VtexIdclientAutCookie_exito",
+        "old_cookie",
+        "session_cookie",
+    }
+    assert all(isinstance(v, RedactedSecret) for v in all_cookies.values())
+    assert "cf-secret-token=123" not in str(all_cookies)
+    assert "vtex-auth-secret" not in repr(all_cookies)
+    assert all_cookies["cf_clearance"].reveal() == "cf-secret-token=123"
+
+    valid_only = load_cookie_file(netscape_file, skip_expired=True, now=now)
+    assert "old_cookie" not in valid_only
+    assert valid_only["VtexIdclientAutCookie_exito"].reveal() == "vtex-auth-secret"
+
+
+def test_load_cookie_file_json_list_json_dict_and_header(tmp_path: Path) -> None:
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+    future_ts = datetime(2026, 12, 3, 12, 0, tzinfo=UTC).timestamp()
+
+    json_list_file = tmp_path / "cookies_list.json"
+    json_list_file.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "cf_clearance",
+                    "value": "list-cf-val",
+                    "domain": ".exito.com",
+                    "httpOnly": True,
+                    "secure": True,
+                    "expirationDate": future_ts,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    fmt_list, meta_list = inspect_cookie_file(json_list_file, now=now)
+    assert fmt_list == "json_list"
+    assert meta_list[0].http_only is True
+    loaded_list = load_cookie_file(json_list_file, now=now)
+    assert loaded_list["cf_clearance"].reveal() == "list-cf-val"
+    assert "list-cf-val" not in repr(loaded_list)
+
+    json_dict_file = tmp_path / "cookies_dict.json"
+    json_dict_file.write_text(
+        json.dumps({"merchant_id": "exito", "cookies": {"sid": "dict-sid-val"}}),
+        encoding="utf-8",
+    )
+    fmt_dict, _ = inspect_cookie_file(json_dict_file)
+    assert fmt_dict == "json_dict"
+    assert load_cookie_file(json_dict_file)["sid"].reveal() == "dict-sid-val"
+
+    header_file = tmp_path / "cookies_header.txt"
+    header_file.write_text(
+        "Cookie: cf_clearance=hdr-cf-val; VtexIdclientAutCookie_exito=hdr-vtex==\n",
+        encoding="utf-8",
+    )
+    fmt_hdr, meta_hdr = inspect_cookie_file(header_file)
+    assert fmt_hdr == "cookie_header"
+    assert [m.name for m in meta_hdr] == ["cf_clearance", "VtexIdclientAutCookie_exito"]
+    loaded_hdr = load_cookie_file(header_file)
+    assert loaded_hdr["cf_clearance"].reveal() == "hdr-cf-val"
+    assert loaded_hdr["VtexIdclientAutCookie_exito"].reveal() == "hdr-vtex=="
+    assert "hdr-cf-val" not in str(loaded_hdr)
+

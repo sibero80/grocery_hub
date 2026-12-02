@@ -40,7 +40,8 @@ EXITO_DEFAULT_CONFIG = VtexConfig(
     canary_query="leche deslactosada 1l",
     min_order_centavos=None,
     free_over_centavos=None,
-    # UNVERIFIED live cookie suffix; expected VTEX account cookie for exito.com.
+    # Observed VTEX account cookie in browser export: VtexIdclientAutCookie_exitocol
+    # (matches prefix VtexIdclientAutCookie_exito).
     auth_cookie_prefix="VtexIdclientAutCookie_exito",
 )
 
