@@ -29,10 +29,11 @@ WP0-B discovery on the owner's Home Assistant host established:
 
 2. **Defer `PlaywrightCdpBackend` unless an external non-musl worker is introduced later.**
 
-3. **Security Check (§17.3, Open Item #1):**
-   - `538d0837_playwright-browser` exposes an **unauthenticated** CDP endpoint (`cdp_port: 9222`, no token/auth option in v1.0.15).
-   - Whether port `9222` is published to the host/LAN was not observable from the read-only OpenCode profile (`UNVERIFIED`).
-   - **Operational requirement:** Before enabling any browser-backed merchant adapter or session broker in production, verify in **Settings → Add-ons → Playwright Browser → Network** that host port `9222` is **disabled/unpublished**, ensuring CDP is reachable only over the internal Supervisor network (`538d0837-playwright-browser.local.hass.io:9222`).
+3. **Security Check (§17.3, Open Item #1 — `[V]` Verified 2026-12-02):**
+   - `538d0837_playwright-browser` (`v1.0.15`, `state=started`, lazy CDP proxy `:9222 -> 127.0.0.1:9223`) exposes an **unauthenticated** CDP endpoint (`cdp_port: 9222`, no token/auth option in v1.0.15).
+   - **LAN exposure verdict (`[V]` PASS — internal Supervisor network only):** While `538d0837_playwright-browser` was `started` on the HA host (`192.168.1.140`), TCP connections from peer LAN host `192.168.1.216/24` to `192.168.1.140:9222` and `192.168.1.140:9223` failed immediately with `ConnectionRefusedError` (`Errno 111`), while `192.168.1.140:8123` and `:443` connected. `538d0837-playwright-browser.local.hass.io` resolves to `172.30.32.1` (Supervisor's internal Docker network) and timed out from the LAN (`TimeoutError`).
+   - **Live hello-world status (`UNVERIFIED` from external LAN container):** Because CDP port `9222` is properly isolated to the internal Supervisor network and OpenCode `home-assistant-read-only` has no shell/HTTP/WS execution tool, live `GET /json/version` and `example.com` WebSocket title evaluation could not be executed externally. Cross-checking the co-resident `/homeassistant/custom_components/askey_router/cdp.py` on the same HA host confirmed the exact CDP protocol lifecycle and quirks (`ws://localhost/...` authority rewrite, non-JSON proxy noise tolerance, `flatten=True` session attach, and `Target.disposeBrowserContext` without `Browser.close`). `tests/live/test_cdp_live.py` provides the opt-in `GROCERY_LIVE=1` + `GROCERY_CDP_HOST` verification hook for runs inside the HA Docker network.
+   - **Operational requirement:** Keep host port `9222` **disabled/unpublished** in **Settings → Add-ons → Playwright Browser → Network**, ensuring CDP remains reachable only over the internal Supervisor network (`538d0837-playwright-browser.local.hass.io:9222`).
 
 ## Consequences
 

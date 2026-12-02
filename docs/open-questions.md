@@ -7,9 +7,10 @@ Non-blocking items from `specs.md` §20 and Phase 0/1 discoveries. Update this f
 1. **Éxito (`exito.com`) Cloudflare Managed Challenge (§19 escalation, WP0 / WP2.1)**:
    - Unauthenticated probes from the datacenter IP hit HTTP `403` (`cf-mitigated: challenge`, Cloudflare Managed Challenge) on `exito.com` homepage and Intelligent Search (`research/exito/README.md`).
    - **Action needed**: Test `ExitoAdapter` from the owner's residential Home Assistant IP, or have the owner complete the Cloudflare/login challenge interactively via the browser session-broker (`RawCdpBackend`) so session cookies can be persisted locally in `<config>/grocery_hub/sessions/exito.json` (`0600`).
-2. **Playwright CDP LAN port exposure (`538d0837_playwright-browser`, §20.1 / ADR-002)**:
+2. **Playwright CDP LAN port exposure (`538d0837_playwright-browser`, §20.1 / ADR-002 — `[V]` Closed 2026-12-02)**:
    - `WP0-B` confirmed `playwright` wheels are unavailable on Alpine/musl HA Core, so `RawCdpBackend` (`core/adapters/cdp_raw.py`) is the chosen backend.
-   - Because `538d0837_playwright-browser` exposes unauthenticated CDP on port `9222`, verify whether port `9222` is published to the host LAN in the add-on network settings and restrict it to the internal Supervisor/add-on network before storing active login sessions in Chromium.
+   - Live verification (`[V]`): `538d0837_playwright-browser` (`v1.0.15`, `started`) does **not** publish port `9222` to the HA host LAN (`192.168.1.140:9222` returns `ECONNREFUSED` from `192.168.1.216/24`, and `538d0837-playwright-browser.local.hass.io:9222` resolves to internal `172.30.32.1` and times out externally), confirming CDP is restricted to the internal Supervisor/add-on network.
+   - Open follow-up (internal network only): run `GROCERY_LIVE=1 GROCERY_CDP_HOST=538d0837-playwright-browser.local.hass.io pytest -v tests/live/test_cdp_live.py` from inside HA Core / Supervisor network to confirm live `GET /json/version` and `example.com` title evaluation.
 3. **Vaquita Express (`vaquitaexpress.com.co`) flat shipping fee discrepancy (WP0 / WP2.4)**:
    - Public CMS pages quote conflicting flat delivery fees: `$8.000` (`/domicilios/`), `$9.000` (FAQ), and `$10.000` (T&C), with `$30.000` minimum order and no standing `free_over` threshold (`research/vaquita/README.md`).
    - `VaquitaAdapter` defaults to a configurable flat fee (`$8.000` / `800_000` centavos); confirm or override via options flow after the first live cart/order check.

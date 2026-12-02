@@ -35,29 +35,33 @@
 | Repository | `538d0837` ("LuckyTriple7's HA AddOns") | Verified | Supervisor store audit (links to `DIAZGZA/home-assistant-desktop-AddOns` / `LuckyTriple7/HA-AddOns`) |
 | Add-on slug | `538d0837_playwright-browser` | Verified | Supervisor store & app inspect |
 | Add-on name / version | Playwright Browser `1.0.15` (latest) | Verified | Supervisor app inspect |
-| Current runtime state | **`stopped`** | Verified | Supervisor app inspect & metrics (`400 App 538d0837_playwright-browser is not running`) |
-| Internal hostname | `538d0837-playwright-browser.local.hass.io` | Verified | Confirmed in `custom_components/askey_router/const.py` (`DEFAULT_CDP_URL = "http://538d0837-playwright-browser.local.hass.io:9222"`) |
-| `cdp_port` | `9222` | Verified | Configured add-on option (`option_states`) |
-| `idle_timeout` | `5` (minutes) | Verified | Configured add-on option (`option_states`) |
+| Current runtime state | **`started`** (up; lazy Chromium idle at ~32.9 MiB RSS) | `[V]` Verified | Supervisor app inspect (`1.0.15`, rev `b5f237ea1ed9374856859fabf5f3c97b25316aeab7c15c64ce7963efb7d8fa2a`), metrics (`34,459,648` bytes RAM, `0%` CPU), and add-on logs (`CDP proxy starting on port 9222 ... -> 127.0.0.1:9223 (lazy start, idle=300s, hostname=538d0837-playwright-browser)`) |
+| Internal hostname | `538d0837-playwright-browser.local.hass.io` | `[V]` Verified | Confirmed by add-on log (`hostname=538d0837-playwright-browser`) and `custom_components/askey_router/const.py` (`DEFAULT_CDP_URL = "http://538d0837-playwright-browser.local.hass.io:9222"`). Resolves externally to `172.30.32.1` (Supervisor internal Docker network). |
+| `cdp_port` | `9222` | `[V]` Verified | Configured add-on option (`option_states`) & add-on startup log (`:9222 -> 127.0.0.1:9223`) |
+| `idle_timeout` | `5` (minutes) | `[V]` Verified | Configured add-on option (`option_states`) & add-on startup log (`idle=300s`) |
 | `enable_mcp` option | Not present in v1.0.15 schema (`option_keys = ["cdp_port", "idle_timeout"]`) | Verified | Supervisor app inspect |
 | CDP authentication | **None / unauthenticated** (strongly indicated) | Verified (by config/consumer) | Add-on exposes no token/auth options; `askey_router/cdp.py` sends bare `GET /json/version` and WebSocket upgrade with no `Authorization` header or credential config. |
-| Port published to host/LAN? | **Unknown (host/network port mapping not exposed by `supervisor_app_inspect`)** | `UNVERIFIED` | Requires `GET /addons/538d0837_playwright-browser/info` via Supervisor API or checking **Settings → Add-ons → Playwright Browser → Network** in HA UI. |
+| Port published to host/LAN? | **No — internal Supervisor Docker network only (NOT published on LAN)** | `[V]` Verified (network probe) | While add-on is `started` and listening internally on `:9222`, TCP connect from peer LAN host `192.168.1.216/24` to HA host `192.168.1.140:9222` (and `:9223`) immediately fails with `ConnectionRefusedError` (`Errno 111`), whereas `192.168.1.140:8123` (HA Core) and `:443` connect. Connecting to `538d0837-playwright-browser.local.hass.io:9222` (`172.30.32.1`) from the LAN times out (`TimeoutError`). |
 
 ### `GET /json/version` Reachability & Observed Quirk
 
-- **Live reachability test**: **`UNVERIFIED`** (could not be performed for two reasons: (1) the add-on is currently `stopped`, and (2) the `home-assistant-read-only` OpenCode profile has no shell/HTTP client tool).
-- **Documented response quirk (verified from `custom_components/askey_router/cdp.py`)**:
+- **Live reachability & hello-world test**: **`UNVERIFIED` from outside HA Docker network** (confirmed isolated by network security check above):
+  - Direct probe from dev container (`192.168.1.216`) cannot reach `192.168.1.140:9222` (`ECONNREFUSED`) or `172.30.32.1:9222` (`TimeoutError`), confirming CDP is reachable **only** from inside HAOS's internal Supervisor network (such as HA Core).
+  - OpenCode (`home-assistant-read-only`) confirmed the add-on is `started` (`CDP proxy :9222 -> 127.0.0.1:9223`), but its read-only MCP toolset has no shell/HTTP/WS client to execute `GET /json/version` or WebSocket CDP commands from inside HA.
+  - Opt-in live test suite added in `tests/live/test_cdp_live.py` (`GROCERY_LIVE=1 GROCERY_CDP_HOST=538d0837-playwright-browser.local.hass.io pytest -v tests/live/test_cdp_live.py`) for execution from inside HA Core / Supervisor network.
+- **Documented response quirk & wire-protocol verification (verified from co-resident `/homeassistant/custom_components/askey_router/cdp.py` via OpenCode)**:
   - When running, `GET http://538d0837-playwright-browser.local.hass.io:9222/json/version` returns JSON containing `webSocketDebuggerUrl`, **but its host/port authority is `ws://localhost/devtools/browser/<id>`** (port stripped / `localhost` not rewritten to the add-on hostname).
   - Clients connecting from HA Core **must** parse the path (`/devtools/browser/<id>`) from `webSocketDebuggerUrl` and reconstruct the WebSocket URL using the configured add-on host and port (`ws://538d0837-playwright-browser.local.hass.io:9222/devtools/browser/<id>`).
+  - Add-on proxy can also emit non-JSON noise on the WebSocket stream (`ValueError` JSON parse failures must be skipped without tearing down the connection — already implemented in `RawCdpBackend._recv_loop`).
 - **Lifecycle & isolation behavior**:
-  - Chromium starts on first CDP connection and shuts down after `idle_timeout` (5 minutes) of inactivity.
+  - Chromium starts lazily on first CDP connection (`127.0.0.1:9223` behind the `:9222` proxy) and shuts down after `idle_timeout` (`300s` / 5 minutes) of inactivity.
   - **Do NOT send CDP `Browser.close`**: it terminates the shared Chromium process inside the add-on.
-  - Because the add-on is shared across consumers (e.g., `askey_router`, Claude Code), each run must create an isolated incognito-like context via `Target.createBrowserContext`, open targets inside that context (`Target.createTarget` with `browserContextId`), and close only its own targets/context (`Target.disposeBrowserContext`) when done.
+  - Because the add-on is shared across consumers (e.g., `askey_router`, Claude Code), each run must create an isolated incognito-like context via `Target.createBrowserContext`, open targets inside that context (`Target.createTarget` with `browserContextId` + `Target.attachToTarget` with `flatten=True`), and close only its own targets/context (`Target.closeTarget` + `Target.disposeBrowserContext`) when done.
 
-### Security Note (§17.3 / INV-3)
+### Security Verdict (§17.3 / INV-3)
 
-- Because the CDP endpoint has **no authentication**, **if `cdp_port` (`9222`) is mapped/published to the host network or LAN**, any device on the LAN can connect to Chromium over CDP, inspect network traffic, read cookies, and drive browser sessions holding authenticated merchant logins.
-- **Action required before Phase 1 browser usage**: Verify in **Settings → Add-ons → Playwright Browser → Network** that host port `9222` is **disabled/empty** (reachable only on the internal Supervisor Docker network via `538d0837-playwright-browser.local.hass.io:9222`).
+- **PASS (`[V]` Verified 2026-12-02)**: Although CDP has **no authentication**, port `9222` is **not** published to the HA host / LAN (`192.168.1.140:9222` returns `ECONNREFUSED` while the add-on is `started`; `538d0837-playwright-browser.local.hass.io` resolves to internal `172.30.32.1` and is unreachable from the LAN).
+- Keep host port mapping **disabled/empty** in **Settings → Add-ons → Playwright Browser → Network** so CDP remains reachable solely on the internal Supervisor Docker network (`538d0837-playwright-browser.local.hass.io:9222`).
 
 ---
 
@@ -68,14 +72,14 @@
 Rationale:
 1. **Hard blocker on `PlaywrightCdpBackend`**: HA Core runs on **Alpine/musl**, and `playwright` has **no `musllinux` wheels**. It cannot be listed in `manifest.json` `requirements` or installed in HAOS Core without unsupported custom compilation.
 2. **Zero extra dependencies for `RawCdpBackend`**: HA Core already ships `aiohttp` (HTTP + WebSocket client). A minimal `RawCdpBackend` using `aiohttp.ClientSession.ws_connect()` implements `Target.createBrowserContext`, `Target.createTarget`, `Page.navigate`, `Runtime.evaluate`, `Network.enable`, `Network.getResponseBody`, `Network.getCookies` / `Network.setCookies`, and `Target.disposeBrowserContext` with full async support and zero Alpine/musl issues.
-3. **Resilience to add-on quirks**: `RawCdpBackend` directly handles rewriting `webSocketDebuggerUrl` (`ws://localhost/...` → `ws://<addon-host>:<cdp_port>/...`), cold-start connection retry with backoff, and strict context disposal without calling `Browser.close`.
+3. **Resilience to add-on quirks**: `RawCdpBackend` directly handles rewriting `webSocketDebuggerUrl` (`ws://localhost/...` → `ws://<addon-host>:<cdp_port>/...`), ignoring non-JSON proxy noise, cold-start connection retry with backoff, and strict context disposal without calling `Browser.close`.
 4. `PlaywrightCdpBackend` should remain optional or omitted from HA Core runtime requirements unless an external non-musl environment is used for local dev/testing.
 
 ---
 
 ## 4. Open / Unverified Items to Close Later
 
-1. **`UNVERIFIED`**: Exact HA Core Python minor version (`python3 -V` in Core container).
-2. **`UNVERIFIED`**: Direct `pip list` / `site-packages` confirmation of `rapidfuzz` version inside HA Core.
-3. **`UNVERIFIED`**: Whether `538d0837_playwright-browser` port `9222` is published on the LAN (verify in Add-on Network UI / `GET /addons/538d0837_playwright-browser/info`).
-4. **`UNVERIFIED`**: Live `GET http://538d0837-playwright-browser.local.hass.io:9222/json/version` and end-to-end "hello world" page title fetch from HA Core network (blocked because add-on is currently `stopped`).
+1. **`UNVERIFIED`**: Exact HA Core Python minor version (`python3 -V` in Core container — not exposed by HA Core `get_config`, Supervisor health, or Core logs via read-only OpenCode MCP).
+2. **`UNVERIFIED`**: Direct `pip list` / `site-packages` confirmation of `rapidfuzz` version inside HA Core (no package introspection tool in read-only OpenCode MCP; `difflib` fallback in `units.py`/`matcher.py` remains safe).
+3. **Closed (`[V]` Verified 2026-12-02)**: `538d0837_playwright-browser` port `9222` is **not** published on the LAN (`192.168.1.140:9222` `ECONNREFUSED` while `started`; `172.30.32.1` internal-only).
+4. **`UNVERIFIED` (internal-network-only)**: Live `GET http://538d0837-playwright-browser.local.hass.io:9222/json/version` and end-to-end "hello world" page title fetch from inside HA Core's Docker network (run `GROCERY_LIVE=1 GROCERY_CDP_HOST=538d0837-playwright-browser.local.hass.io pytest -v tests/live/test_cdp_live.py` from HA Core / internal Supervisor container).
