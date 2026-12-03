@@ -11,6 +11,7 @@ from custom_components.grocery_hub.core.email_code import (
     ENV_LOGIN,
     ENV_WEBHOOK_TOKEN,
     ENV_WEBHOOK_URL,
+    MAX_SEEN_MESSAGE_IDS,
     N8nCodeProvider,
     provider_from_config,
     provider_from_env,
@@ -262,13 +263,40 @@ async def test_fetch_code_deduplicates_seen_message_ids() -> None:
     first = await provider.fetch_code(
         merchant_id="exito", login="owner@example.com", since=_SINCE
     )
-    replay = await provider.fetch_code(
-        merchant_id="exito", login="owner@example.com", since=_SINCE
-    )
+    # A replay is a broken handoff, not "no mail yet": it must not be reported as
+    # a quiet timeout, because the adapter counts those as INV-5 login failures.
+    with pytest.raises(Unavailable) as stale:
+        await provider.fetch_code(
+            merchant_id="exito", login="owner@example.com", since=_SINCE
+        )
     fresh = await provider.fetch_code(
         merchant_id="exito", login="owner@example.com", since=_SINCE
     )
 
     assert first == "284671"
-    assert replay is None
+    assert stale.value.detail == "access_key_webhook_stale"
     assert fresh == "931420"
+
+
+async def test_seen_message_ids_are_bounded() -> None:
+    """The consumed-mail cache must not grow for the lifetime of the instance."""
+
+    async def _transport_seq(
+        url: str, headers: Any, payload: Any, timeout_s: float
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, timeout_s
+        return 200, {
+            "status": "ok",
+            "code": "284671",
+            "source": {"message_id": f"msg-{payload['request_id']}"},
+        }
+
+    provider = N8nCodeProvider(url=_URL, token=RedactedSecret("tok"), transport=_transport_seq)
+
+    for _ in range(MAX_SEEN_MESSAGE_IDS + 25):
+        assert await provider.fetch_code(
+            merchant_id="exito", login="owner@example.com", since=_SINCE
+        ) == "284671"
+
+    assert len(provider._seen_message_ids) == MAX_SEEN_MESSAGE_IDS
+    assert len(provider._seen_message_order) == MAX_SEEN_MESSAGE_IDS

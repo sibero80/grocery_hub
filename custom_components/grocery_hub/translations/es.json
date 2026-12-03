@@ -71,7 +71,9 @@
       "invalid_coordinates": "La latitud debe estar entre [-90, 90] y la longitud entre [-180, 180].",
       "invalid_thresholds": "El umbral para preguntar debe ser menor que el umbral automático.",
       "invalid_rate_limit": "Los intervalos deben ser >= 0.5 s y los límites diarios >= 1.",
-      "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio."
+      "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio.",
+      "cannot_connect": "No se pudo conectar con Grocy en esa URL. Revisa la URL, la red y la opción SSL.",
+      "invalid_auth": "Grocy rechazó la API key. Crea una en Grocy en Administrar API keys."
     },
     "abort": {
       "already_configured": "Grocery Hub ya está configurado."
@@ -132,7 +134,9 @@
       "invalid_coordinates": "La latitud debe estar entre [-90, 90] y la longitud entre [-180, 180].",
       "invalid_thresholds": "El umbral para preguntar debe ser menor que el umbral automático.",
       "invalid_rate_limit": "Los intervalos deben ser >= 0.5 s y los límites diarios >= 1.",
-      "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio."
+      "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio.",
+      "cannot_connect": "No se pudo conectar con Grocy en esa URL. Revisa la URL, la red y la opción SSL.",
+      "invalid_auth": "Grocy rechazó la API key. Crea una en Grocy en Administrar API keys."
     }
   },
   "entity": {
@@ -293,6 +297,16 @@
         "quote_id": {
           "name": "ID de cotización",
           "description": "ID de cotización opcional para asociar la decisión."
+        }
+      }
+    },
+    "reset_login_lockout": {
+      "name": "Reiniciar bloqueo de inicio de sesión",
+      "description": "Limpia el bloqueo de inicio de sesión INV-5 de un comercio (o de todos) después de corregir la causa.",
+      "fields": {
+        "merchant_id": {
+          "name": "ID de comercio",
+          "description": "Comercio a desbloquear (exito, d1, euro, vaquita). Omitir para desbloquear todos."
         }
       }
     }

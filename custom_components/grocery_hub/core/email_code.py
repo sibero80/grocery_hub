@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import secrets
+from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -64,6 +65,10 @@ def _is_local_or_private_host(host: str) -> bool:
             return True
         return cleaned.endswith(_LOCAL_HOST_SUFFIXES)
     return any(ip in net for net in _PRIVATE_IP_NETWORKS)
+
+# Bound the consumed-message memory: an HA instance runs for months, and every
+# login adds one ID. 64 is far more than a few OTP mails can cover.
+MAX_SEEN_MESSAGE_IDS: Final[int] = 64
 
 DEFAULT_WEBHOOK_TIMEOUT_S: Final[float] = 90.0
 DEFAULT_EMAIL_WAIT_S: Final[float] = 60.0
@@ -121,6 +126,9 @@ class N8nCodeProvider:
     timeout_s: float = DEFAULT_WEBHOOK_TIMEOUT_S
     transport: WebhookTransport | None = field(default=None, repr=False, compare=False)
     _seen_message_ids: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    _seen_message_order: deque[str] = field(
+        default_factory=deque, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         parsed = urlparse(self.url)
@@ -143,6 +151,15 @@ class N8nCodeProvider:
                 f"N8nCodeProvider.timeout_s must exceed {MIN_EMAIL_WAIT_S}s "
                 "(it is the HTTP budget, not the wait)"
             )
+
+    def _remember_message_id(self, message_id: str) -> None:
+        """Record a consumed mail ID, evicting the oldest once the cap is reached."""
+        if message_id in self._seen_message_ids:
+            return
+        self._seen_message_ids.add(message_id)
+        self._seen_message_order.append(message_id)
+        while len(self._seen_message_order) > MAX_SEEN_MESSAGE_IDS:
+            self._seen_message_ids.discard(self._seen_message_order.popleft())
 
     async def fetch_code(
         self,
@@ -231,12 +248,21 @@ class N8nCodeProvider:
             else ""
         )
         if message_id and message_id in self._seen_message_ids:
+            # A replayed mail means the workflow matched an email that was already
+            # spent (its code is invalid now). Raise instead of returning None: the
+            # adapter treats None as "no mail arrived" and burns an INV-5 attempt,
+            # which would lock the merchant on what is really a handoff misconfig.
             _LOGGER.warning(
                 "Access-key handoff for %s returned stale already-consumed message (request %s)",
                 merchant_id,
                 request_id,
             )
-            return None
+            raise Unavailable(
+                "n8n access-key handoff returned an already-consumed email; "
+                "check the workflow's label and time filter",
+                merchant_id=merchant_id,
+                detail="access_key_webhook_stale",
+            )
 
         raw_code = body.get("code")
         code = raw_code.strip() if isinstance(raw_code, str) else ""
@@ -247,7 +273,7 @@ class N8nCodeProvider:
                 detail="access_key_webhook_bad_code",
             )
         if message_id:
-            self._seen_message_ids.add(message_id)
+            self._remember_message_id(message_id)
         _LOGGER.info(
             "Access-key handoff for %s delivered a code (request %s)", merchant_id, request_id
         )

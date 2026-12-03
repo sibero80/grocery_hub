@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -27,6 +28,8 @@ from .models import (
     compute_basket_hash,
 )
 from .money import ensure_money
+
+_LOGGER = logging.getLogger(__name__)
 
 # INV-1: No money movement before Phase 3.
 ORDER_PLACEMENT_ENABLED: Final[bool] = False
@@ -313,8 +316,19 @@ class LoginAttemptGuard:
     """INV-5: Guard limiting consecutive failed logins and halting on captcha/OTP."""
 
     max_failures: int = MAX_CONSECUTIVE_LOGIN_FAILURES
+    on_change: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     _failures: dict[str, int] = field(default_factory=dict)
     _locked_reasons: dict[str, str] = field(default_factory=dict)
+
+    def _notify_change(self) -> None:
+        """Tell the owner of this guard that its state changed (used to persist it)."""
+        callback = self.on_change
+        if callback is None:
+            return
+        try:
+            callback()
+        except Exception as exc:  # pragma: no cover - persistence must never break login
+            _LOGGER.debug("Login guard change hook failed: %s", type(exc).__name__)
 
     def check_allowed(self, merchant_id: str) -> None:
         """Raise LoginLockoutError if the merchant is locked out or requires escalation."""
@@ -342,6 +356,7 @@ class LoginAttemptGuard:
         """Record a login failure and raise LoginLockoutError on lockout or challenge."""
         failures = self._failures.get(merchant_id, 0) + 1
         self._failures[merchant_id] = failures
+        self._notify_change()
 
         normalized_challenge = challenge.strip().lower() if challenge else None
         if normalized_challenge in _INTERACTIVE_CHALLENGES or normalized_challenge:
@@ -365,12 +380,16 @@ class LoginAttemptGuard:
 
     def record_success(self, merchant_id: str) -> None:
         """Clear consecutive login failure state after a successful login."""
+        if merchant_id not in self._failures and merchant_id not in self._locked_reasons:
+            return
         self._failures.pop(merchant_id, None)
         self._locked_reasons.pop(merchant_id, None)
+        self._notify_change()
 
     def reset(self, merchant_id: str) -> None:
         """Reset lockout state after manual owner intervention."""
         self.record_success(merchant_id)
+
 
     def failure_count(self, merchant_id: str) -> int:
         """Return current consecutive failure count for merchant_id."""
@@ -378,10 +397,60 @@ class LoginAttemptGuard:
 
     def is_locked(self, merchant_id: str) -> bool:
         """Return True if merchant_id is currently locked out."""
-        return (
-            merchant_id in self._locked_reasons
-            or self._failures.get(merchant_id, 0) >= self.max_failures
-        )
+        return self.lock_reason(merchant_id) is not None
+
+    def lock_reason(self, merchant_id: str) -> str | None:
+        """Return why merchant_id is locked out, or None when it may try again."""
+        reason = self._locked_reasons.get(merchant_id)
+        if reason is not None:
+            return reason
+        if self._failures.get(merchant_id, 0) >= self.max_failures:
+            return "max_consecutive_failures"
+        return None
+
+    def locked_merchants(self) -> dict[str, str]:
+        """Return merchant_id -> lock reason for every currently locked merchant."""
+        locked: dict[str, str] = {}
+        for merchant_id in set(self._failures) | set(self._locked_reasons):
+            reason = self.lock_reason(merchant_id)
+            if reason is not None:
+                locked[merchant_id] = reason
+        return locked
+
+    def export_state(self) -> dict[str, dict[str, Any]]:
+        """Serialize failure and lock state so an INV-5 lockout survives a restart."""
+        state: dict[str, dict[str, Any]] = {}
+        for merchant_id in set(self._failures) | set(self._locked_reasons):
+            entry: dict[str, Any] = {
+                "failures": int(self._failures.get(merchant_id, 0)),
+            }
+            reason = self._locked_reasons.get(merchant_id)
+            if reason is not None:
+                entry["reason"] = reason
+            state[merchant_id] = entry
+        return state
+
+    def restore_state(self, state: object) -> None:
+        """Rehydrate state from :meth:`export_state`, ignoring anything malformed."""
+        if not isinstance(state, Mapping):
+            return
+        changed = False
+        for merchant_id, raw in state.items():
+            if not isinstance(merchant_id, str) or not isinstance(raw, Mapping):
+                continue
+            raw_failures = raw.get("failures", 0)
+            if not isinstance(raw_failures, int) or isinstance(raw_failures, bool):
+                continue
+            failures = max(0, raw_failures)
+            reason = raw.get("reason")
+            if failures:
+                self._failures[merchant_id] = failures
+                changed = True
+            if isinstance(reason, str) and reason.strip():
+                self._locked_reasons[merchant_id] = reason.strip().lower()
+                changed = True
+        if changed:
+            self._notify_change()
 
 
 def _scan_forbidden_llm_keys(obj: object) -> str | None:

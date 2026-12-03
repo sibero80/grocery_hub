@@ -220,3 +220,19 @@ set_cart_policy:
       required: false
       selector:
         text:
+
+reset_login_lockout:
+  name: Reset login lockout
+  description: Clear the INV-5 login lockout for one merchant (or all merchants) after the underlying cause has been fixed.
+  fields:
+    merchant_id:
+      name: Merchant ID
+      description: Merchant to clear (exito, d1, euro, vaquita). Omit to clear every merchant.
+      required: false
+      selector:
+        select:
+          options:
+            - exito
+            - d1
+            - euro
+            - vaquita

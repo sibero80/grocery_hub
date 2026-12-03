@@ -8,7 +8,14 @@ import tarfile
 
 import pytest
 from tools import ha_deploy
-from tools.ha_deploy import build_extract_command, build_payload, main, validate_secrets
+from tools.ha_deploy import (
+    build_extract_command,
+    build_payload,
+    build_rollback_command,
+    build_secret_command,
+    main,
+    validate_secrets,
+)
 
 
 def test_payload_excludes_bytecode_and_packages_the_component() -> None:
@@ -56,15 +63,63 @@ def test_validate_secrets_rejects_invalid_payloads(payload: bytes) -> None:
         validate_secrets(payload)
 
 
-def test_build_extract_command_uses_atomic_staging_directory() -> None:
+def test_build_extract_command_backs_up_before_atomic_swap() -> None:
     cmd = build_extract_command("/config")
     assert "/config/custom_components/.grocery_hub.staging.$$" in cmd
     assert "--strip-components=2" in cmd
-    assert "rm -rf /config/custom_components/grocery_hub" in cmd
+    # The live tree is moved into the backup (not deleted) before the swap.
+    assert (
+        "mv /config/custom_components/grocery_hub /config/.grocery_hub_backup/component"
+    ) in cmd
+    assert "rm -rf /config/.grocery_hub_backup/component" in cmd
     assert (
         "mv /config/custom_components/.grocery_hub.staging.$$ "
         "/config/custom_components/grocery_hub"
     ) in cmd
+    # A failed swap restores the backup instead of leaving no integration behind.
+    assert "mv /config/.grocery_hub_backup/component" in cmd.split("||")[-1]
+    # Backups live outside custom_components so HA never loads them as integrations.
+    assert "/config/custom_components/.grocery_hub_backup" not in cmd
+
+
+def test_build_secret_command_backs_up_the_previous_secret() -> None:
+    cmd = build_secret_command("/config")
+    assert (
+        "cp -p /config/grocery_hub/secrets/exito.json /config/.grocery_hub_backup/exito.json"
+    ) in cmd
+    assert "chmod 600 /config/grocery_hub/secrets/exito.json" in cmd
+
+
+def test_build_rollback_command_restores_component_and_secret() -> None:
+    cmd = build_rollback_command("/config")
+    assert (
+        "mv /config/.grocery_hub_backup/component /config/custom_components/grocery_hub"
+    ) in cmd
+    assert (
+        "mv /config/.grocery_hub_backup/exito.json /config/grocery_hub/secrets/exito.json"
+    ) in cmd
+    assert "exit $status" in cmd
+
+
+def test_deploy_rolls_back_when_config_check_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[str] = []
+
+    def _fail_on_check(command: list[str], *, payload: bytes | None = None) -> None:
+        del payload
+        commands.append(command[-1])
+        if command[-1] == "ha core check":
+            raise ha_deploy.subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(ha_deploy.shutil, "which", lambda name: "/usr/bin/ssh")
+    monkeypatch.setattr(ha_deploy, "_run", _fail_on_check)
+
+    with pytest.raises(ha_deploy.subprocess.CalledProcessError):
+        ha_deploy.deploy("homeassistant.local", "hassio")
+
+    assert "restored_previous_component" in commands[-1]
+    assert commands[0].startswith("mkdir -p /config/custom_components")
 
 
 def test_main_forwards_mac_and_ssh_options(monkeypatch: pytest.MonkeyPatch) -> None:

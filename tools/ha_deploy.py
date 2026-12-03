@@ -30,6 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 COMPONENT_DIR = REPO_ROOT / "custom_components" / "grocery_hub"
 ARCNAME = "custom_components/grocery_hub"
 DEFAULT_CONFIG_DIR = "/config"
+# Kept outside custom_components so Home Assistant never tries to load a backup copy.
+BACKUP_DIRNAME = ".grocery_hub_backup"
 SECRET_KEYS = frozenset({"code_webhook_url", "code_webhook_token", "access_key_login"})
 
 
@@ -94,20 +96,68 @@ def _ssh_base(
     return command
 
 
-def build_extract_command(config_dir: str) -> str:
-    """Build the remote shell command for atomic component staging and swap."""
+def _paths(config_dir: str) -> dict[str, str]:
+    """Return the remote paths used by deploy, secret write, and rollback."""
     config = shlex.quote(config_dir)
-    comp_root = f"{config}/custom_components"
-    target = f"{comp_root}/grocery_hub"
-    staging = f"{comp_root}/.grocery_hub.staging.$$"
-    secrets = f"{config}/grocery_hub/secrets"
+    backup_root = f"{config}/{BACKUP_DIRNAME}"
+    return {
+        "config": config,
+        "component_root": f"{config}/custom_components",
+        "target": f"{config}/custom_components/grocery_hub",
+        "secrets": f"{config}/grocery_hub/secrets",
+        "secret_file": f"{config}/grocery_hub/secrets/exito.json",
+        "backup_root": backup_root,
+        "component_backup": f"{backup_root}/component",
+        "secret_backup": f"{backup_root}/exito.json",
+    }
+
+
+def build_extract_command(config_dir: str) -> str:
+    """Build the remote shell command for staging, backup, and atomic swap.
+
+    The previous component is moved to ``.grocery_hub_backup/component`` (not
+    deleted) so a failed ``ha core check`` can be rolled back.
+    """
+    p = _paths(config_dir)
+    staging = f"{p['component_root']}/.grocery_hub.staging.$$"
     return (
-        f"mkdir -p {comp_root} {secrets} && "
-        f"chmod 700 {secrets} && "
+        f"mkdir -p {p['component_root']} {p['secrets']} {p['backup_root']} && "
+        f"chmod 700 {p['secrets']} && "
         f"rm -rf {staging} && mkdir -p {staging} && "
-        f"(tar -xzf - -C {staging} --strip-components=2 && "
-        f"rm -rf {target} && mv {staging} {target}) || "
-        f"(rm -rf {staging}; exit 1)"
+        f"tar -xzf - -C {staging} --strip-components=2 && "
+        f"rm -rf {p['component_backup']} && "
+        f"{{ if [ -e {p['target']} ]; then mv {p['target']} {p['component_backup']}; fi; }} && "
+        f"mv {staging} {p['target']} || "
+        f"{{ rm -rf {staging}; "
+        f"if [ ! -e {p['target']} ] && [ -e {p['component_backup']} ]; then "
+        f"mv {p['component_backup']} {p['target']}; fi; exit 1; }}"
+    )
+
+
+def build_secret_command(config_dir: str) -> str:
+    """Build the remote command that backs up and rewrites ``exito.json`` at 0600."""
+    p = _paths(config_dir)
+    backup = (
+        f"{{ if [ -e {p['secret_file']} ]; then "
+        f"cp -p {p['secret_file']} {p['secret_backup']}; fi; }}"
+    )
+    return (
+        f"mkdir -p {p['backup_root']} && {backup} && "
+        f"cat > {p['secret_file']} && chmod 600 {p['secret_file']}"
+    )
+
+
+def build_rollback_command(config_dir: str) -> str:
+    """Build the remote command that restores the previous component and secret."""
+    p = _paths(config_dir)
+    return (
+        "status=0; "
+        f"if [ -d {p['component_backup']} ]; then rm -rf {p['target']} && "
+        f"mv {p['component_backup']} {p['target']} && echo restored_previous_component; "
+        f"else echo no_component_backup >&2; status=1; fi; "
+        f"if [ -e {p['secret_backup']} ]; then mv {p['secret_backup']} {p['secret_file']} && "
+        f"chmod 600 {p['secret_file']} && echo restored_previous_secret; fi; "
+        "exit $status"
     )
 
 
@@ -127,9 +177,22 @@ def deploy(
     config_dir: str = DEFAULT_CONFIG_DIR,
     secrets_file: Path | None = None,
     restart: bool = False,
+    rollback: bool = False,
     dry_run: bool = False,
 ) -> int:
     """Copy the component (and optional secret) to the host, then optionally restart."""
+    ssh = _ssh_base(host, user, port, identity, mac=mac, ssh_options=ssh_options)
+
+    if rollback:
+        if dry_run:
+            print(f"would restore the previous deployment on {user}@{host}:{config_dir}")
+            print("would run: ha core check")
+            return 0
+        _run([*ssh, build_rollback_command(config_dir)])
+        _run([*ssh, "ha core check"])
+        print("rolled back to the previous deployment; config check passed")
+        return 0
+
     payload = build_payload()
     secret_payload: bytes | None = None
     if secrets_file is not None:
@@ -137,29 +200,34 @@ def deploy(
         validate_secrets(raw)
         secret_payload = raw
 
-    config = shlex.quote(config_dir)
-    ssh = _ssh_base(host, user, port, identity, mac=mac, ssh_options=ssh_options)
     extract = build_extract_command(config_dir)
-    write_secret = (
-        f"cat > {config}/grocery_hub/secrets/exito.json && "
-        f"chmod 600 {config}/grocery_hub/secrets/exito.json"
-    )
 
     if dry_run:
         print(f"would upload {len(payload)} bytes of {ARCNAME} to {user}@{host}:{config_dir}")
         if secret_payload is not None:
             target = f"{config_dir}/grocery_hub/secrets/exito.json"
-            print(f"would write {len(secret_payload)} bytes to {target}")
+            print(f"would write {len(secret_payload)} bytes to {target} (previous kept as backup)")
         print(f"would run: ha core check{' && ha core restart' if restart else ''}")
+        print("on check failure: would restore the previous component and secret")
         return 0
 
     _run([*ssh, extract], payload=payload)
     print(f"uploaded {ARCNAME} to {user}@{host}:{config_dir}")
     if secret_payload is not None:
-        _run([*ssh, write_secret], payload=secret_payload)
+        _run([*ssh, build_secret_command(config_dir)], payload=secret_payload)
         print("wrote grocery_hub/secrets/exito.json (0600)")
 
-    _run([*ssh, "ha core check"])
+    try:
+        _run([*ssh, "ha core check"])
+    except subprocess.CalledProcessError:
+        print("config check failed; restoring the previous deployment", file=sys.stderr)
+        try:
+            _run([*ssh, build_rollback_command(config_dir)])
+            print("rollback complete", file=sys.stderr)
+        except subprocess.CalledProcessError as rollback_exc:
+            print(f"rollback also failed: {rollback_exc}", file=sys.stderr)
+        raise
+
     if restart:
         _run([*ssh, "ha core restart"])
         print("restarted Home Assistant Core")
@@ -191,6 +259,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--restart", action="store_true", help="restart Core after the config check"
     )
+    parser.add_argument(
+        "--rollback",
+        action="store_true",
+        help="restore the component/secret backed up by the previous deploy",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -205,6 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config_dir=args.config_dir,
             secrets_file=args.secrets_file,
             restart=args.restart,
+            rollback=args.rollback,
             dry_run=args.dry_run,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:

@@ -64,6 +64,9 @@ from .const import (
     RATE_LIMIT_INTERVAL_KEYS,
     SUPPORTED_MERCHANTS,
 )
+from .core.errors import AuthError, GroceryHubError
+from .core.grocy_client import GrocyClient, GrocyTransport
+from .core.secrets import RedactedSecret
 
 
 def default_config_values() -> dict[str, Any]:
@@ -280,6 +283,36 @@ def _settings_schema_dict(defaults: Mapping[str, Any]) -> dict[Any, Any]:
     return fields
 
 
+async def async_validate_grocy_connection(
+    url: str,
+    api_key: str,
+    *,
+    verify_ssl: bool = True,
+    transport: GrocyTransport | None = None,
+) -> str | None:
+    """Probe Grocy with the entered URL/key and return a config error key if it fails."""
+    if not api_key.strip():
+        return "invalid_auth"
+    client = GrocyClient(
+        base_url=url,
+        api_key=RedactedSecret(api_key.strip()),
+        verify_ssl=verify_ssl,
+        timeout_s=10.0,
+        max_retries=0,
+        transport=transport,
+    )
+    try:
+        # Cheapest authenticated endpoint: proves URL, key, and JSON shape at once.
+        await client.get_quantity_units(use_cache=False)
+    except AuthError:
+        return "invalid_auth"
+    except (GroceryHubError, TimeoutError, OSError):
+        return "cannot_connect"
+    finally:
+        await client.close()
+    return None
+
+
 def validate_user_input(user_input: Mapping[str, Any]) -> dict[str, str]:
     """Validate Grocy, merchant selection, and notification fields."""
     errors: dict[str, str] = {}
@@ -359,6 +392,15 @@ class GroceryHubConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = validate_user_input(user_input)
+            if not errors and getattr(self, "hass", None) is not None:
+                # Only HA can reach the network here; bare unit-test flows skip the probe.
+                grocy_error = await async_validate_grocy_connection(
+                    str(user_input.get(CONF_GROCY_URL, "")).strip(),
+                    str(user_input.get(CONF_GROCY_API_KEY, "")),
+                    verify_ssl=bool(user_input.get(CONF_GROCY_VERIFY_SSL, True)),
+                )
+                if grocy_error is not None:
+                    errors[CONF_GROCY_API_KEY] = grocy_error
             if not errors:
                 self._data.update(user_input)
                 return await self.async_step_address()

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from homeassistant.helpers import issue_registry as ir  # type: ignore[import-not-found]
+from homeassistant.helpers.storage import Store  # type: ignore[import-not-found]
 from homeassistant.helpers.update_coordinator import (  # type: ignore[import-not-found]
     DataUpdateCoordinator,
     UpdateFailed,
@@ -64,6 +65,7 @@ from .const import (
     ISSUE_SCHEMA_DRIFT_PREFIX,
     MERCHANT_DISPLAY_NAMES,
     RATE_LIMIT_INTERVAL_KEYS,
+    SERVICE_RESET_LOGIN_LOCKOUT,
     SUPPORTED_MERCHANTS,
 )
 from .core.adapters.d1 import D1Adapter
@@ -131,6 +133,9 @@ _LOGGER = logging.getLogger(__name__)
 if not any(isinstance(f, RedactingLogFilter) for f in _LOGGER.filters):
     _LOGGER.addFilter(RedactingLogFilter())
 
+_LOGIN_GUARD_STORAGE_VERSION = 1
+_LOGIN_GUARD_SAVE_DELAY_S = 1.0
+
 _MERCHANT_BASE_URLS: dict[str, str] = {
     "exito": "https://www.exito.com",
     "d1": "https://www.d1.com.co",
@@ -153,6 +158,8 @@ class MerchantStatusSnapshot:
     canary_checked_at: datetime | None
     last_error: str | None
     capabilities: dict[str, str]
+    login_locked: bool = False
+    lock_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -336,6 +343,12 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         )
         self.cache = ResponseCache(store=self.store, now_wall=self._now_wall)
         self.login_guard = LoginAttemptGuard()
+        # INV-5: an in-memory guard forgets the lockout on every HA restart, which
+        # would let a locked merchant be retried once per reboot. Persist it.
+        self._login_guard_store: Store[dict[str, Any]] = Store(
+            hass, _LOGIN_GUARD_STORAGE_VERSION, f"{DOMAIN}.login_guard"
+        )
+        self.login_guard.on_change = self._schedule_login_guard_save
 
         self.session_factory = ManagedHttpSessionFactory(
             self.rate_limiter,
@@ -615,6 +628,66 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         self._auth_failures.pop(merchant_id, None)
         ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_AUTH_FAILED_PREFIX}{merchant_id}")
 
+    def _lock_detail(self, merchant_id: str, reason: str) -> str:
+        """Explain an INV-5 lockout and how the owner clears it."""
+        merchant_label = MERCHANT_DISPLAY_NAMES.get(merchant_id, merchant_id)
+        return (
+            f"INV-5 login lockout active for {merchant_label} (reason: {reason}). "
+            f"Fix the cause, then call the {DOMAIN}.{SERVICE_RESET_LOGIN_LOCKOUT} "
+            "service for this merchant."
+        )
+
+    def _apply_login_lock_state(self, merchant_id: str) -> str | None:
+        """Surface a persisted/login-guard lockout as an auth repair issue."""
+        reason = self.login_guard.lock_reason(merchant_id)
+        if reason is None:
+            return None
+        detail = self._lock_detail(merchant_id, reason)
+        if self._auth_failures.get(merchant_id) != detail:
+            self._create_auth_issue(merchant_id, detail)
+        return detail
+
+    def _login_guard_payload(self) -> dict[str, Any]:
+        """Build the persisted INV-5 payload (no secrets: only counts and reasons)."""
+        return {"merchants": self.login_guard.export_state()}
+
+    def _schedule_login_guard_save(self) -> None:
+        """Debounce-persist the guard state after every change."""
+        self._login_guard_store.async_delay_save(
+            self._login_guard_payload, _LOGIN_GUARD_SAVE_DELAY_S
+        )
+
+    async def async_restore_login_guard(self) -> None:
+        """Restore persisted INV-5 lockouts so a restart cannot bypass them."""
+        try:
+            stored = await self._login_guard_store.async_load()
+        except Exception as exc:  # pragma: no cover - corrupted/unreadable store
+            _LOGGER.warning(
+                "Could not read persisted login lockout state: %s", type(exc).__name__
+            )
+            return
+        if not isinstance(stored, dict):
+            return
+        self.login_guard.restore_state(stored.get("merchants"))
+        for merchant_id in self.login_guard.locked_merchants():
+            self._apply_login_lock_state(merchant_id)
+
+    async def async_reset_login_lockout(self, merchant_id: str | None = None) -> dict[str, Any]:
+        """Clear INV-5 lockout state for one merchant (or all) after owner action."""
+        targets = (
+            [merchant_id]
+            if merchant_id is not None
+            else sorted(set(self.adapters) | set(self.login_guard.locked_merchants()))
+        )
+        cleared: list[str] = []
+        for target in targets:
+            self.login_guard.reset(target)
+            self._clear_auth_issue(target)
+            cleared.append(target)
+        await self._login_guard_store.async_save(self._login_guard_payload())
+        self.async_set_updated_data(self._build_coordinator_data())
+        return {"cleared": cleared, "locked": self.login_guard.locked_merchants()}
+
     def _create_drift_issue(self, merchant_id: str, detail: str) -> None:
         scrubbed = self._scrub(detail)
         ir.async_create_issue(
@@ -694,6 +767,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 login=access_key_login,
             )
 
+        await self.async_restore_login_guard()
+
         latest_quotes = init_res["latest_quotes"]
         if latest_quotes:
             self._last_quote_total = latest_quotes[0].plan.total
@@ -721,6 +796,11 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             except Exception as exc:  # pragma: no cover - defensive cleanup
                 _LOGGER.warning("Grocy client close failed: %s", type(exc).__name__)
         try:
+            # Flush the debounced INV-5 state on unload/reload.
+            await self._login_guard_store.async_save(self._login_guard_payload())
+        except Exception as exc:  # pragma: no cover - defensive cleanup
+            _LOGGER.warning("Login guard save failed: %s", type(exc).__name__)
+        try:
             await self.hass.async_add_executor_job(self.store.close)
         except Exception as exc:  # pragma: no cover - defensive cleanup
             _LOGGER.warning("Store close failed: %s", type(exc).__name__)
@@ -733,9 +813,13 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         canary = self._canary_state.get(merchant_id, {})
         canary_ok = canary.get("ok")
         auth_err = self._auth_failures.get(merchant_id)
-        if auth_err:
+        lock_reason = self.login_guard.lock_reason(merchant_id)
+        if lock_reason is not None:
             status = "auth_failed"
-            last_error: str | None = auth_err
+            last_error: str | None = self._lock_detail(merchant_id, lock_reason)
+        elif auth_err:
+            status = "auth_failed"
+            last_error = auth_err
         elif canary_ok is False:
             status = str(canary.get("status", "schema_drift"))
             last_error = canary.get("error")
@@ -766,6 +850,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             canary_checked_at=canary.get("checked_at"),
             last_error=self._scrub(str(last_error)) if last_error else None,
             capabilities=dict(canary.get("capabilities", {})),
+            login_locked=lock_reason is not None,
+            lock_reason=lock_reason,
         )
 
     def _build_coordinator_data(self) -> GroceryHubCoordinatorData:
@@ -828,16 +914,22 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             caps = adapter.capabilities().to_dict()
             try:
                 ok = await adapter.health_canary()
-                self._clear_auth_issue(merchant_id)
+                # A public/anonymous canary can succeed while login is locked out.
+                # Clearing the auth issue then would hide an INV-5 lockout.
+                lock_detail = self._apply_login_lock_state(merchant_id)
+                if lock_detail is not None:
+                    ok = False
+                else:
+                    self._clear_auth_issue(merchant_id)
                 if ok:
                     self._clear_drift_issue(merchant_id)
-                else:
+                elif lock_detail is None:
                     self._create_drift_issue(merchant_id, "health_canary returned False")
                 entry = {
                     "ok": bool(ok),
-                    "status": "ok" if ok else "drift",
+                    "status": "ok" if ok else ("auth_failed" if lock_detail else "drift"),
                     "checked_at": checked_at,
-                    "error": None if ok else "health_canary returned False",
+                    "error": lock_detail or (None if ok else "health_canary returned False"),
                     "capabilities": caps,
                 }
             except (AuthError, LoginLockoutError) as exc:

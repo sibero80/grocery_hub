@@ -93,6 +93,7 @@ All services are exposed under the `grocery_hub` domain:
 | `grocery_hub.import_orders` | Import historical merchant orders into SQLite and optionally bootstrap high-confidence SKU mappings. |
 | `grocery_hub.resolve_mapping` | Confirm, deactivate, or reject a Grocy-product to merchant-SKU mapping in SQLite. |
 | `grocery_hub.set_cart_policy` | Record the owner's pre-existing cart policy decision (`leave`, `include`, or `replace` with snapshot confirmation) for a merchant. |
+| `grocery_hub.reset_login_lockout` | Clear the INV-5 login lockout for one merchant (or all merchants) after fixing the cause; the lockout survives restarts and is never cleared by a canary. |
 
 ---
 
@@ -127,7 +128,8 @@ Grocery Hub enforces strict runtime invariants in `custom_components/grocery_hub
 - `custom_components/grocery_hub/core/` — Pure-Python domain core (models, integer-centavo money, invariants, rate limiter, Grocy client, unit parser, matcher, optimizer, planner, SQLite store, merchant adapters).
 - `custom_components/grocery_hub/` — Home Assistant integration glue (`config_flow.py`, `coordinator.py`, `sensor.py`, `services.py`, `diagnostics.py`, `panel/`).
 - `tools/scrub.py` — HAR / JSON / text secret & PII scrubber.
-- `tools/ha_deploy.py` — SSH deployment helper for the integration and `exito.json` (e.g. `python3 -m tools.ha_deploy --host homeassistant.local --user hassio --secrets-file ~/exito.json --restart`).
+- `tools/ha_deploy.py` — SSH deployment helper for the integration and `exito.json` (e.g. `python3 -m tools.ha_deploy --host homeassistant.local --user hassio --secrets-file ~/exito.json --restart`); it backs up the previous deployment and supports `--rollback`.
+- `docs/user-testing.md` — acceptance runbook: deploy/rollback, smoke tests, Éxito handoff and token rotation, INV-5 lockout drill, failure triage.
 - `tests/` — `unit/`, `contract/`, `replay/`, and opt-in `live/` suites.
 
 ```bash

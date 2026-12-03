@@ -24,6 +24,7 @@ Add an optional, owner-configured handoff instead of any browser/captcha work:
 2. **Integration provider** `core/email_code.py`:
    - `AccessKeyCodeProvider` protocol + `N8nCodeProvider` (`fetch_code(merchant_id, login, since, timeout_s)`).
    - Returns `None` on `{status:"timeout"}` so the caller escalates; raises `Unavailable` when the handoff is unreachable, non-200, or malformed. The code is never logged; only the correlation `request_id` is.
+   - A mail already consumed by a previous login (`source.message_id` seen before) raises `Unavailable(detail="access_key_webhook_stale")` rather than returning `None`. `None` means "no mail arrived" and costs an INV-5 attempt; a replay means the workflow matched an old mail, which is a configuration fault and must not lock the merchant. The ID cache keeps the newest 64 entries so it cannot grow without bound.
    - `provider_from_env()` is the only opt-in switch: without `GROCERY_EXITO_CODE_WEBHOOK` there is no provider and behaviour is unchanged.
 
 3. **Login path** `VtexAdapter.login()`:

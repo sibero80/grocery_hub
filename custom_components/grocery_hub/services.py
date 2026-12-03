@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from functools import wraps
 from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
@@ -12,6 +13,10 @@ from homeassistant.core import (  # type: ignore[import-not-found]
     ServiceResponse,
     SupportsResponse,
 )
+from homeassistant.exceptions import (  # type: ignore[import-not-found]
+    HomeAssistantError,
+    ServiceValidationError,
+)
 
 from .const import (
     ALL_SERVICES,
@@ -20,13 +25,17 @@ from .const import (
     SERVICE_POPULATE_CARTS,
     SERVICE_QUOTE_LIST,
     SERVICE_REFRESH_PRICES,
+    SERVICE_RESET_LOGIN_LOCKOUT,
     SERVICE_RESOLVE_MAPPING,
     SERVICE_SET_CART_POLICY,
     SUPPORTED_MERCHANTS,
 )
+from .core.errors import GroceryHubError, LoginLockoutError
 from .core.invariants import assert_order_placement_disabled
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from .coordinator import GroceryHubCoordinator
     from .core.models import CartPolicy, MatchLevel
 
@@ -105,6 +114,42 @@ SET_CART_POLICY_SCHEMA = vol.Schema(
         vol.Optional("quote_id"): str,
     }
 )
+
+RESET_LOGIN_LOCKOUT_SCHEMA = vol.Schema(
+    {
+        vol.Optional("merchant_id"): vol.In(SUPPORTED_MERCHANTS),
+    }
+)
+
+
+def _translate_service_errors(
+    handler: Callable[[ServiceCall], Awaitable[ServiceResponse]],
+) -> Callable[[ServiceCall], Awaitable[ServiceResponse]]:
+    """Map core exceptions onto the HA service error types the UI understands."""
+
+    @wraps(handler)
+    async def _wrapper(call: ServiceCall) -> ServiceResponse:
+        try:
+            return await handler(call)
+        except (ServiceValidationError, HomeAssistantError):
+            raise
+        except vol.Invalid as exc:
+            raise ServiceValidationError(f"Invalid service data: {exc}") from exc
+        except ValueError as exc:
+            raise ServiceValidationError(str(exc)) from exc
+        except LoginLockoutError as exc:
+            raise HomeAssistantError(
+                f"{exc} (INV-5: clear it with {DOMAIN}.{SERVICE_RESET_LOGIN_LOCKOUT} "
+                "after fixing the underlying cause)"
+            ) from exc
+        except GroceryHubError as exc:
+            raise HomeAssistantError(f"{DOMAIN}: {exc}") from exc
+        except RuntimeError as exc:
+            raise HomeAssistantError(f"{DOMAIN}: {exc}") from exc
+        except TimeoutError as exc:
+            raise HomeAssistantError(f"{DOMAIN}: service timed out") from exc
+
+    return _wrapper
 
 
 def _get_coordinator(hass: HomeAssistant) -> GroceryHubCoordinator:
@@ -191,6 +236,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             quote_id=call.data.get("quote_id"),
         )
 
+    async def _handle_reset_login_lockout(call: ServiceCall) -> ServiceResponse:
+        coord = _get_coordinator(hass)
+        merchant_id = call.data.get("merchant_id")
+        return await coord.async_reset_login_lockout(
+            None if merchant_id is None else str(merchant_id)
+        )
+
     service_specs: tuple[tuple[str, Any, vol.Schema, Any], ...] = (
         (SERVICE_QUOTE_LIST, _handle_quote_list, QUOTE_LIST_SCHEMA, SupportsResponse.ONLY),
         (
@@ -223,6 +275,12 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             SET_CART_POLICY_SCHEMA,
             SupportsResponse.OPTIONAL,
         ),
+        (
+            SERVICE_RESET_LOGIN_LOCKOUT,
+            _handle_reset_login_lockout,
+            RESET_LOGIN_LOCKOUT_SCHEMA,
+            SupportsResponse.OPTIONAL,
+        ),
     )
 
     for service_name, handler, schema, supports_response in service_specs:
@@ -230,7 +288,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             hass.services.async_register(
                 DOMAIN,
                 service_name,
-                handler,
+                _translate_service_errors(handler),
                 schema=schema,
                 supports_response=supports_response,
             )

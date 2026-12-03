@@ -337,6 +337,39 @@ def test_inv5_login_attempt_guard() -> None:
     assert guard.is_locked("euro")
 
 
+def test_login_guard_exports_and_restores_lock_state() -> None:
+    guard = invariants.LoginAttemptGuard()
+    changes: list[int] = []
+    guard.on_change = lambda: changes.append(1)
+
+    assert guard.record_failure("exito") == 1
+    assert guard.lock_reason("exito") is None
+    with pytest.raises(LoginLockoutError):
+        guard.record_failure("exito")
+
+    assert guard.lock_reason("exito") == "max_consecutive_failures"
+    assert guard.locked_merchants() == {"exito": "max_consecutive_failures"}
+    assert changes, "every state change must notify the persistence hook"
+
+    state = guard.export_state()
+    assert state["exito"]["failures"] == 2
+
+    restarted = invariants.LoginAttemptGuard()
+    restarted.restore_state(state)
+    assert restarted.is_locked("exito")
+    with pytest.raises(LoginLockoutError):
+        restarted.check_allowed("exito")
+
+    # Malformed payloads must never unlock or crash the guard.
+    restarted.restore_state("not-a-mapping")
+    restarted.restore_state({"exito": {"failures": "two"}, 7: {"failures": 1}})
+    assert restarted.lock_reason("exito") == "max_consecutive_failures"
+
+    restarted.reset("exito")
+    assert not restarted.is_locked("exito")
+    assert restarted.export_state() == {}
+
+
 def test_inv6_llm_output_boundary() -> None:
     def _schema(data: dict[str, object]) -> dict[str, object]:
         if "available" not in data:

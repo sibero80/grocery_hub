@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -54,6 +54,8 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
     ha_helpers = ModuleType("homeassistant.helpers")
     ha_selector = ModuleType("homeassistant.helpers.selector")
     ha_typing = ModuleType("homeassistant.helpers.typing")
+    ha_storage = ModuleType("homeassistant.helpers.storage")
+    ha_exc = ModuleType("homeassistant.exceptions")
     ha_ir = ModuleType("homeassistant.helpers.issue_registry")
     ha_dr = ModuleType("homeassistant.helpers.device_registry")
     ha_ep = ModuleType("homeassistant.helpers.entity_platform")
@@ -324,6 +326,41 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
     ha_cfg.ConfigFlowResult = dict  # type: ignore[attr-defined]
     ha_cfg.OptionsFlow = OptionsFlow  # type: ignore[attr-defined]
 
+    class HomeAssistantError(Exception):
+        def __init__(self, message: str = "", **kwargs: Any) -> None:
+            del kwargs
+            super().__init__(message)
+            self.message = message
+
+    class ServiceValidationError(HomeAssistantError):
+        pass
+
+    ha_exc.HomeAssistantError = HomeAssistantError  # type: ignore[attr-defined]
+    ha_exc.ServiceValidationError = ServiceValidationError  # type: ignore[attr-defined]
+
+    storage_data: dict[str, Any] = {}
+
+    class Store:
+        def __class_getitem__(cls, item: Any) -> type[Store]:
+            return cls
+
+        def __init__(self, hass: Any, version: int, key: str) -> None:
+            self.hass = hass
+            self.version = version
+            self.key = key
+
+        async def async_load(self) -> Any:
+            return storage_data.get(self.key)
+
+        async def async_save(self, data: Any) -> None:
+            storage_data[self.key] = json.loads(json.dumps(data))
+
+        def async_delay_save(self, data_func: Callable[[], Any], delay: float) -> None:
+            del delay
+            storage_data[self.key] = json.loads(json.dumps(data_func()))
+
+    ha_storage.Store = Store  # type: ignore[attr-defined]
+
     class SelectOptionDict(dict[str, str]):
         pass
 
@@ -514,6 +551,8 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
         "homeassistant.helpers": ha_helpers,
         "homeassistant.helpers.selector": ha_selector,
         "homeassistant.helpers.typing": ha_typing,
+        "homeassistant.helpers.storage": ha_storage,
+        "homeassistant.exceptions": ha_exc,
         "homeassistant.helpers.issue_registry": ha_ir,
         "homeassistant.helpers.device_registry": ha_dr,
         "homeassistant.helpers.entity_platform": ha_ep,
@@ -534,6 +573,9 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
         "deleted_issues": deleted_issues,
         "panel_calls": panel_calls,
         "panel_removed": panel_removed,
+        "storage_data": storage_data,
+        "ServiceValidationError": ServiceValidationError,
+        "HomeAssistantError": HomeAssistantError,
     }
 
 
@@ -617,6 +659,7 @@ def test_services_yaml_schema_and_inv1_no_place_order() -> None:
         "import_orders",
         "resolve_mapping",
         "set_cart_policy",
+        "reset_login_lockout",
     }
     assert set(services_yaml.keys()) == expected
     assert "place_order" not in services_yaml
@@ -664,6 +707,7 @@ def test_translations_en_es_exact_key_parity() -> None:
         "import_orders",
         "resolve_mapping",
         "set_cart_policy",
+        "reset_login_lockout",
     } == set(en["services"].keys())
 
 
@@ -770,6 +814,117 @@ async def test_config_and_options_flow_defaults_and_validation(ha_env: dict[str,
     assert opt_done["type"] == "create_entry"
     assert opt_done["data"][const_mod.CONF_GROCY_API_KEY] == "grocy-secret-1234"
     assert opt_done["data"][const_mod.CONF_MAX_MERCHANTS] == 4
+
+
+class _AuthFailTransport:
+    """Grocy transport answering 401 for every request."""
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        json_body: Any = None,
+    ) -> Any:
+        del method, url, headers, json_body
+
+        class _Resp:
+            status = 401
+            headers: ClassVar[dict[str, str]] = {}
+
+            async def text(self) -> str:
+                return "unauthorized"
+
+            async def json(self) -> Any:
+                return {}
+
+        return _Resp()
+
+
+class _OfflineTransport:
+    """Grocy transport that cannot reach the server at all."""
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        json_body: Any = None,
+    ) -> Any:
+        del method, url, headers, json_body
+        raise OSError("connection refused")
+
+
+async def test_grocy_config_validation_reports_auth_and_connectivity(
+    ha_env: dict[str, Any],
+) -> None:
+    cfg_mod = importlib.import_module("custom_components.grocery_hub.config_flow")
+
+    assert (
+        await cfg_mod.async_validate_grocy_connection(
+            "http://a0d7b954-grocy", "grocy-key", transport=_FakeGrocyTransport()
+        )
+        is None
+    )
+    assert (
+        await cfg_mod.async_validate_grocy_connection(
+            "http://a0d7b954-grocy", "grocy-key", transport=_AuthFailTransport()
+        )
+        == "invalid_auth"
+    )
+    assert (
+        await cfg_mod.async_validate_grocy_connection(
+            "http://a0d7b954-grocy", "grocy-key", transport=_OfflineTransport()
+        )
+        == "cannot_connect"
+    )
+    assert (
+        await cfg_mod.async_validate_grocy_connection(
+            "http://a0d7b954-grocy", "   ", transport=_FakeGrocyTransport()
+        )
+        == "invalid_auth"
+    )
+
+
+async def test_config_flow_surfaces_grocy_connection_errors(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg_mod = importlib.import_module("custom_components.grocery_hub.config_flow")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    flow = cfg_mod.GroceryHubConfigFlow()
+    flow.hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg")
+
+    probed: list[tuple[str, str]] = []
+
+    async def _probe(
+        url: str,
+        api_key: str,
+        *,
+        verify_ssl: bool = True,
+        transport: Any = None,
+    ) -> str | None:
+        del verify_ssl, transport
+        probed.append((url, api_key))
+        return "cannot_connect"
+
+    monkeypatch.setattr(cfg_mod, "async_validate_grocy_connection", _probe)
+
+    result = await flow.async_step_user(
+        {
+            const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+            const_mod.CONF_GROCY_URL: "http://grocy.local:9283",
+            const_mod.CONF_GROCY_API_KEY: "grocy-key",
+        }
+    )
+
+    assert result["type"] == "form"
+    assert result["errors"] == {const_mod.CONF_GROCY_API_KEY: "cannot_connect"}
+    assert probed == [("http://grocy.local:9283", "grocy-key")]
 
 
 async def test_diagnostics_redacts_secrets_and_pii(
@@ -970,6 +1125,72 @@ class _FakeGrocyTransport:
         if url.endswith("/api/objects/shopping_list"):
             return _Resp([{"id": 1, "product_id": 10, "amount": 2.0, "done": 0}])
         return _Resp([])
+
+
+async def test_inv5_lockout_is_persisted_surfaced_and_resettable(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    """A lockout must survive restarts, survive a green canary, and be clearable."""
+    coord_mod = importlib.import_module("custom_components.grocery_hub.coordinator")
+    services_mod = importlib.import_module("custom_components.grocery_hub.services")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    ha_env["storage_data"][f"{const_mod.DOMAIN}.login_guard"] = {
+        "merchants": {"exito": {"failures": 2, "reason": "max_consecutive_failures"}}
+    }
+
+    hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg")
+    entry = ha_env["ConfigEntry"](
+        data={
+            const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+            const_mod.CONF_POSTAL_CODE: "050021",
+            const_mod.CONF_CITY: "Medellín",
+        }
+    )
+    adapter = _ControllableAdapter(id="exito", offers=[], shipping_fee=0, min_order=0)
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"exito": adapter},
+        now_wall=lambda: _NOW,
+    )
+    entry.runtime_data = coord
+    hass.config_entries.add_entry(entry)
+
+    await coord.async_initialize()
+    assert coord.login_guard.is_locked("exito")
+    assert (const_mod.DOMAIN, f"{const_mod.ISSUE_AUTH_FAILED_PREFIX}exito") in ha_env[
+        "created_issues"
+    ]
+
+    snapshot = coord._build_coordinator_data().merchants["exito"]
+    assert snapshot.status == "auth_failed"
+    assert snapshot.login_locked is True
+    assert snapshot.lock_reason == "max_consecutive_failures"
+
+    # An anonymous canary can pass while login is locked: it must not clear the issue.
+    results = await coord.async_run_canaries(["exito"])
+    assert results["exito"]["status"] == "auth_failed"
+    assert coord.login_guard.is_locked("exito")
+    assert (const_mod.DOMAIN, f"{const_mod.ISSUE_AUTH_FAILED_PREFIX}exito") in ha_env[
+        "created_issues"
+    ]
+
+    await services_mod.async_setup_services(hass)
+    reset = await hass.services.async_call(
+        const_mod.DOMAIN,
+        const_mod.SERVICE_RESET_LOGIN_LOCKOUT,
+        {"merchant_id": "exito"},
+        return_response=True,
+    )
+    assert reset["cleared"] == ["exito"]
+    assert not coord.login_guard.is_locked("exito")
+    assert ha_env["storage_data"][f"{const_mod.DOMAIN}.login_guard"]["merchants"] == {}
+    assert coord._build_coordinator_data().merchants["exito"].login_locked is False
+
+    await services_mod.async_unload_services(hass)
+    await coord.async_shutdown()
 
 
 async def test_coordinator_wiring_canaries_repairs_nightly_refresh_and_services(
@@ -1246,7 +1467,8 @@ async def test_coordinator_wiring_canaries_repairs_nightly_refresh_and_services(
             subtotal=100_000,
         )
     )
-    with pytest.raises(ValueError, match="confirmed_replace"):
+    # INV-2 rejections reach the UI as a validation error, not a bare ValueError.
+    with pytest.raises(ha_env["ServiceValidationError"], match="confirmed_replace"):
         await hass.services.async_call(
             const_mod.DOMAIN,
             const_mod.SERVICE_SET_CART_POLICY,

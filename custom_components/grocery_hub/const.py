@@ -119,6 +119,7 @@ SERVICE_REFRESH_PRICES: Final[str] = "refresh_prices"
 SERVICE_IMPORT_ORDERS: Final[str] = "import_orders"
 SERVICE_RESOLVE_MAPPING: Final[str] = "resolve_mapping"
 SERVICE_SET_CART_POLICY: Final[str] = "set_cart_policy"
+SERVICE_RESET_LOGIN_LOCKOUT: Final[str] = "reset_login_lockout"
 
 ALL_SERVICES: Final[tuple[str, ...]] = (
     SERVICE_QUOTE_LIST,
@@ -127,6 +128,7 @@ ALL_SERVICES: Final[tuple[str, ...]] = (
     SERVICE_IMPORT_ORDERS,
     SERVICE_RESOLVE_MAPPING,
     SERVICE_SET_CART_POLICY,
+    SERVICE_RESET_LOGIN_LOCKOUT,
 )
 
 # Repairs issue prefixes (§14)
