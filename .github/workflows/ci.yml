@@ -57,6 +57,36 @@ jobs:
               importlib.import_module(name)
               print(f"ok {name}")
           PY
+      - name: Instantiate adapters from isolated HACS package (without research/)
+        run: |
+          python - <<'PY'
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          with tempfile.TemporaryDirectory() as tmp:
+              dst = Path(tmp) / "custom_components" / "grocery_hub"
+              shutil.copytree("custom_components/grocery_hub", dst)
+              script = """
+          import sys
+          sys.path.insert(0, ".")
+          from custom_components.grocery_hub.core.ratelimit import RateLimiter
+          from custom_components.grocery_hub.core.http_client import ManagedHttpSessionFactory
+          from custom_components.grocery_hub.core.adapters.exito import ExitoAdapter
+          from custom_components.grocery_hub.core.adapters.d1 import D1Adapter
+          from custom_components.grocery_hub.core.adapters.euro import EuroAdapter
+          from custom_components.grocery_hub.core.adapters.vaquita import VaquitaAdapter
+
+          sf = ManagedHttpSessionFactory(RateLimiter())
+          for cls in (ExitoAdapter, D1Adapter, EuroAdapter, VaquitaAdapter):
+              adapter = cls(sf)
+              print(f"instantiated {adapter.id}")
+          """
+              res = subprocess.run([sys.executable, "-c", script], cwd=tmp, check=True, text=True, capture_output=True)
+              print(res.stdout.strip())
+          PY
 
   hassfest:
     runs-on: ubuntu-latest

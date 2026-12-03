@@ -58,6 +58,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
     DOMAIN,
+    EVENT_CART_POPULATED,
     EVENT_ERROR,
     EVENT_QUESTION,
     EVENT_QUOTE_READY,
@@ -80,8 +81,15 @@ from .core.dialog_channels import (
     HaNotifyChannel,
     WhatsAppOwnerChannel,
 )
-from .core.email_code import ENV_LOGIN, provider_from_config, provider_from_env
-from .core.errors import AuthError, GroceryHubError, LoginLockoutError, SchemaDrift
+from .core.email_code import ENV_LOGIN, N8nCodeProvider, provider_from_config, provider_from_env
+from .core.errors import (
+    AuthError,
+    GroceryHubError,
+    LoginLockoutError,
+    PlanApprovalRequiredError,
+    SchemaDrift,
+    Unavailable,
+)
 from .core.grocy_client import GrocyClient
 from .core.grocy_client import GrocyProduct as ClientGrocyProduct
 from .core.http_client import ManagedHttpSessionFactory
@@ -107,6 +115,7 @@ from .core.models import (
     PlanApproval,
     PurchasePlan,
     ShippingQuote,
+    compute_basket_hash,
 )
 from .core.money import Money, ensure_money
 from .core.optimizer import OptimizerConfig
@@ -118,7 +127,13 @@ from .core.ratelimit import (
     RateLimiter,
     is_in_refresh_window,
 )
-from .core.secrets import RedactedSecret, RedactingLogFilter, SecretsLoader, redact_text
+from .core.secrets import (
+    RedactedSecret,
+    RedactingLogFilter,
+    SecretsLoader,
+    load_cookie_file,
+    redact_text,
+)
 from .core.store import GroceryStore
 
 if TYPE_CHECKING:
@@ -434,27 +449,74 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         self._last_quote_total: Money | None = None
         self._last_quote_id: str | None = None
         self._preselected_policies: dict[str, CartPolicyChoice] = {}
+        self._quote_policies: dict[str, dict[str, CartPolicyChoice]] = {}
+        self._exito_code_provider: N8nCodeProvider | None = None
         self._last_nightly_refresh_date: str | None = None
         self._initialized: bool = False
 
-    def _exito_secret_kv(self) -> dict[str, RedactedSecret]:
-        """Load the optional ``exito.json`` merchant secret file."""
-        path = self._secrets_dir / "exito.json"
+    def _warn_if_secret_permissive(self, path: Path) -> None:
         try:
             mode = path.stat().st_mode & 0o777
         except OSError:
             mode = 0
         if mode and mode & 0o077:
             _LOGGER.warning(
-                "exito.json is accessible to group/others (mode %o); chmod 600 %s",
+                "%s is accessible to group/others (mode %o); chmod 600 %s",
+                path.name,
                 mode,
                 path,
             )
+
+    def _merchant_secret_kv(self, merchant_id: str) -> dict[str, RedactedSecret]:
+        """Load optional ``<merchant>.json`` secret file without ever logging values."""
+        filename = f"{merchant_id}.json"
+        path = self._secrets_dir / filename
+        self._warn_if_secret_permissive(path)
         try:
-            return self._secrets_loader.load_kv("exito.json", missing_ok=True)
+            return self._secrets_loader.load_kv(filename, missing_ok=True)
         except (OSError, ValueError) as exc:
-            _LOGGER.warning("Ignoring exito.json access-key config: %s", exc)
+            _LOGGER.warning("Ignoring %s config: %s", filename, exc)
             return {}
+
+    def _merchant_cookie_secrets(self, merchant_id: str) -> dict[str, RedactedSecret]:
+        """Load optional per-merchant cookie files from secrets_dir."""
+        candidates = [f"{merchant_id}_cookies.json", f"{merchant_id}_cookies.txt"]
+        if merchant_id == "exito":
+            candidates.append("exito_cookies.text")
+        merged: dict[str, RedactedSecret] = {}
+        for filename in candidates:
+            path = self._secrets_dir / filename
+            if not path.is_file():
+                continue
+            self._warn_if_secret_permissive(path)
+            try:
+                loaded = load_cookie_file(path, skip_expired=True, now=self._now_wall())
+            except (OSError, ValueError) as exc:
+                _LOGGER.warning("Ignoring %s cookie file: %s", filename, exc)
+                continue
+            merged.update(loaded)
+        return merged
+
+    def _extract_credentials(
+        self,
+        kv: Mapping[str, RedactedSecret],
+    ) -> tuple[RedactedSecret, RedactedSecret] | None:
+        user = (
+            kv.get("email")
+            or kv.get("username")
+            or kv.get("login")
+            or kv.get("user")
+            or kv.get("access_key_login")
+        )
+        password = kv.get("password") or kv.get("passwd")
+        if (
+            user is not None
+            and password is not None
+            and user.reveal().strip()
+            and password.reveal()
+        ):
+            return (RedactedSecret(user.reveal().strip()), password)
+        return None
 
     def _build_adapters(self) -> dict[str, MerchantAdapter]:
         built: dict[str, MerchantAdapter] = {}
@@ -648,8 +710,11 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         return detail
 
     def _login_guard_payload(self) -> dict[str, Any]:
-        """Build the persisted INV-5 payload (no secrets: only counts and reasons)."""
-        return {"merchants": self.login_guard.export_state()}
+        """Build the persisted INV-5 payload (no secrets: only counts, reasons, msg IDs)."""
+        payload: dict[str, Any] = {"merchants": self.login_guard.export_state()}
+        if self._exito_code_provider is not None:
+            payload["seen_message_ids"] = self._exito_code_provider.export_seen_message_ids()
+        return payload
 
     def _schedule_login_guard_save(self) -> None:
         """Debounce-persist the guard state after every change."""
@@ -658,7 +723,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         )
 
     async def async_restore_login_guard(self) -> None:
-        """Restore persisted INV-5 lockouts so a restart cannot bypass them."""
+        """Restore persisted INV-5 lockouts and consumed OTP message IDs across restarts."""
         try:
             stored = await self._login_guard_store.async_load()
         except Exception as exc:  # pragma: no cover - corrupted/unreadable store
@@ -669,6 +734,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         if not isinstance(stored, dict):
             return
         self.login_guard.restore_state(stored.get("merchants"))
+        if self._exito_code_provider is not None:
+            self._exito_code_provider.restore_seen_message_ids(stored.get("seen_message_ids"))
         for merchant_id in self.login_guard.locked_merchants():
             self._apply_login_lock_state(merchant_id)
 
@@ -730,13 +797,33 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     enabled=True,
                 )
             )
-        tokens = self._secrets_loader.load_tokens_for_scrubbing()
+        tokens = list(self._secrets_loader.load_tokens_for_scrubbing())
+        merchant_kv: dict[str, dict[str, RedactedSecret]] = {}
+        merchant_cookies: dict[str, dict[str, RedactedSecret]] = {}
+        for merchant_id in self._enabled_merchants:
+            kv = self._merchant_secret_kv(merchant_id)
+            if kv:
+                merchant_kv[merchant_id] = kv
+                tokens.extend(kv.values())
+            cookies = self._merchant_cookie_secrets(merchant_id)
+            if cookies:
+                merchant_cookies[merchant_id] = cookies
+                tokens.extend(cookies.values())
+
+        dedup_tokens: list[RedactedSecret] = []
+        seen_raw: set[str] = set()
+        for tok in tokens:
+            raw_tok = tok.reveal()
+            if len(raw_tok) >= 4 and raw_tok not in seen_raw:
+                seen_raw.add(raw_tok)
+                dedup_tokens.append(tok)
+
         latest_quotes = self.store.list_quotes(limit=1)
-        exito_kv = self._exito_secret_kv()
         return {
-            "tokens": tokens,
+            "tokens": tuple(dedup_tokens),
             "latest_quotes": latest_quotes,
-            "exito_kv": exito_kv,
+            "merchant_kv": merchant_kv,
+            "merchant_cookies": merchant_cookies,
         }
 
     async def async_initialize(self) -> None:
@@ -750,22 +837,50 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             if isinstance(filt, RedactingLogFilter):
                 filt.update_secrets(self.redaction_secrets())
 
-        exito_kv: dict[str, RedactedSecret] = init_res["exito_kv"]
-        exito_adapter = self.adapters.get("exito")
-        if self._injected_adapters is None and isinstance(exito_adapter, VtexAdapter):
-            access_key_provider = provider_from_config(exito_kv) or provider_from_env()
-            access_key_login: RedactedSecret | None = (
-                exito_kv.get("access_key_login")
-                or exito_kv.get("login")
-                or exito_kv.get("email")
-            )
-            if access_key_login is None:
-                env_login = os.environ.get(ENV_LOGIN, "").strip()
-                access_key_login = RedactedSecret(env_login) if env_login else None
-            exito_adapter.configure_access_key(
-                provider=access_key_provider,
-                login=access_key_login,
-            )
+        await self.rate_limiter.async_warm_merchants(self._enabled_merchants)
+
+        merchant_kv: Mapping[str, Mapping[str, RedactedSecret]] = init_res["merchant_kv"]
+        merchant_cookies: Mapping[str, Mapping[str, RedactedSecret]] = init_res["merchant_cookies"]
+        if self._injected_adapters is None:
+            for merchant_id, adapter in self.adapters.items():
+                kv = merchant_kv.get(merchant_id, {})
+                cookies = merchant_cookies.get(merchant_id, {})
+                if isinstance(adapter, VtexAdapter):
+                    creds = self._extract_credentials(kv)
+                    adapter.configure_auth(
+                        credentials=creds,
+                        session_broker_cookies=cookies or None,
+                    )
+                    if merchant_id == "exito":
+                        access_key_provider = provider_from_config(kv) or provider_from_env()
+                        if access_key_provider is not None:
+                            object.__setattr__(
+                                access_key_provider,
+                                "on_seen_change",
+                                self._schedule_login_guard_save,
+                            )
+                            self._exito_code_provider = access_key_provider
+                        access_key_login: RedactedSecret | None = (
+                            kv.get("access_key_login")
+                            or kv.get("login")
+                            or kv.get("email")
+                        )
+                        if access_key_login is None:
+                            env_login = os.environ.get(ENV_LOGIN, "").strip()
+                            access_key_login = RedactedSecret(env_login) if env_login else None
+                        adapter.configure_access_key(
+                            provider=access_key_provider,
+                            login=access_key_login,
+                        )
+                elif isinstance(adapter, VaquitaAdapter):
+                    email = kv.get("email") or kv.get("login") or kv.get("username")
+                    password = kv.get("password") or kv.get("passwd")
+                    bearer = kv.get("bearer_token") or kv.get("token")
+                    adapter.configure_auth(
+                        email=email,
+                        password=password,
+                        bearer_token=bearer,
+                    )
 
         await self.async_restore_login_guard()
 
@@ -1110,12 +1225,14 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     lines.append(f"{qty_int} {label.strip()}")
             request_input = "\n".join(lines)
 
+        preselected = dict(self._preselected_policies)
+        self._preselected_policies.clear()
         try:
             result = await self.planner.quote_list(
                 request_input,
                 address=self.address,
                 grocy_products=matcher_products,
-                preselected_policies=self._preselected_policies or None,
+                preselected_policies=preselected or None,
             )
         except (AuthError, LoginLockoutError) as exc:
             if exc.merchant_id:
@@ -1137,6 +1254,17 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 availabilities=result.availabilities,
                 shipping_quotes=result.live_shipping_quotes,
             )
+            await self.store.async_save_quote_approval(
+                result.plan.quote_id,
+                approval,
+                updated_at=self._now_wall(),
+            )
+            if approval.approved:
+                await self.hass.async_add_executor_job(
+                    self.store.update_quote_status,
+                    result.plan.quote_id,
+                    "approved",
+                )
             approval_payload = approval.to_dict()
 
         plan_dict = result.plan.to_dict()
@@ -1160,22 +1288,77 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             "approval": approval_payload,
         }
 
-    async def async_populate_carts(
+    async def _load_plan_for_quote(self, quote_id: str) -> PurchasePlan:
+        if (
+            self._last_quote_result is not None
+            and self._last_quote_result.plan.quote_id == quote_id
+        ):
+            return self._last_quote_result.plan
+        record = await self.store.async_get_quote(quote_id)
+        if record is None:
+            raise ValueError(f"Unknown quote_id: {quote_id!r}")
+        return record.plan
+
+    async def async_approve_plan(
         self,
         *,
         quote_id: str,
         basket_hash: str,
         max_total: int,
-        approved: bool,
+        approved: bool = True,
+    ) -> dict[str, Any]:
+        """Record an explicit INV-2 / INV-7 PlanApproval decoupled from populate_carts."""
+        await self.async_initialize()
+        checked_max = ensure_money(max_total, field_name="max_total")
+        plan = await self._load_plan_for_quote(quote_id)
+        canonical_hash = compute_basket_hash(plan.per_merchant, currency=plan.currency)
+        if basket_hash != plan.basket_hash or basket_hash != canonical_hash:
+            raise PlanApprovalRequiredError(
+                "INV-2 / INV-7 violation: basket_hash does not match quote"
+            )
+        if approved and plan.total > checked_max:
+            raise PlanApprovalRequiredError(
+                f"INV-2 / INV-7 violation: plan total {plan.total} exceeds max_total {checked_max}"
+            )
+        now_ts = self._now_wall()
+        approval = PlanApproval(
+            quote_id=quote_id,
+            basket_hash=basket_hash,
+            max_total=checked_max,
+            approved_at=now_ts,
+            approved=approved,
+            approver="owner",
+        )
+        await self.store.async_save_quote_approval(
+            quote_id,
+            approval,
+            updated_at=now_ts,
+        )
+        status = "approved" if approved else "rejected"
+        await self.hass.async_add_executor_job(self.store.update_quote_status, quote_id, status)
+        await self.store.async_record_audit(
+            "owner",
+            "approve_plan",
+            f"quote_id={quote_id} approved={approved} max_total={checked_max}",
+            ts=now_ts,
+        )
+        return approval.to_dict()
+
+    async def async_populate_carts(
+        self,
+        *,
+        quote_id: str,
+        basket_hash: str | None = None,
+        max_total: int | None = None,
+        approved: bool | None = None,
     ) -> dict[str, Any]:
         """Populate merchant carts for an approved quote (INV-2; NEVER places order)."""
         await self.async_initialize()
-        checked_max = ensure_money(max_total, field_name="max_total")
 
         plan: PurchasePlan | None = None
         availabilities: Sequence[Availability] = ()
         shipping_quotes: Sequence[ShippingQuote] = ()
-        policies: dict[str, CartPolicyChoice] = dict(self._preselected_policies)
+        policies: dict[str, CartPolicyChoice] = {}
 
         if (
             self._last_quote_result is not None
@@ -1184,23 +1367,60 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             plan = self._last_quote_result.plan
             availabilities = self._last_quote_result.availabilities
             shipping_quotes = self._last_quote_result.live_shipping_quotes
-            for mid, pol in self._last_quote_result.cart_policies.items():
-                policies.setdefault(mid, pol)
+            policies.update(self._last_quote_result.cart_policies)
         else:
-            record = await self.hass.async_add_executor_job(self.store.get_quote, quote_id)
+            record = await self.store.async_get_quote(quote_id)
             if record is not None:
                 plan = record.plan
 
         if plan is None:
             raise ValueError(f"Unknown quote_id: {quote_id!r}")
 
-        approval = PlanApproval(
-            quote_id=quote_id,
-            basket_hash=basket_hash,
-            max_total=checked_max,
-            approved_at=self._now_wall(),
-            approved=approved,
-        )
+        meta = await self.store.async_get_quote_metadata(quote_id)
+        if meta is not None:
+            if not availabilities:
+                availabilities = meta.availabilities
+            if not shipping_quotes:
+                shipping_quotes = meta.shipping_quotes
+            for mid, pol in meta.cart_policies.items():
+                policies.setdefault(mid, pol)
+
+        for mid, pol in self._quote_policies.pop(quote_id, {}).items():
+            policies[mid] = pol
+        for mid, pol in self._preselected_policies.items():
+            policies.setdefault(mid, pol)
+        self._preselected_policies.clear()
+
+        persisted_approval = meta.approval if meta is not None else None
+        if basket_hash is None or max_total is None or approved is None:
+            if persisted_approval is None or not persisted_approval.approved:
+                raise PlanApprovalRequiredError(
+                    "INV-2 violation: quote must be approved via approve_plan or inline args"
+                )
+            approval = persisted_approval
+        else:
+            checked_max = ensure_money(max_total, field_name="max_total")
+            if persisted_approval is not None:
+                if not persisted_approval.approved:
+                    raise PlanApprovalRequiredError(
+                        "INV-2 violation: persisted plan approval was rejected"
+                    )
+                if persisted_approval.basket_hash != basket_hash:
+                    raise PlanApprovalRequiredError(
+                        "INV-2 / INV-7 violation: basket_hash differs from persisted approval"
+                    )
+                if checked_max > persisted_approval.max_total:
+                    raise PlanApprovalRequiredError(
+                        "INV-2 / INV-7 violation: max_total exceeds persisted approval"
+                    )
+            approval = PlanApproval(
+                quote_id=quote_id,
+                basket_hash=basket_hash,
+                max_total=checked_max,
+                approved_at=self._now_wall(),
+                approved=approved,
+            )
+
         snapshots = await self.planner.populate_carts(
             plan,
             policies,
@@ -1213,10 +1433,32 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             quote_id,
             "carts_populated",
         )
+        self._fire_event(
+            EVENT_CART_POPULATED,
+            {
+                "quote_id": quote_id,
+                "basket_hash": approval.basket_hash,
+                "merchants": sorted(snapshots.keys()),
+            },
+        )
         return {
             "quote_id": quote_id,
             "carts": {mid: snap.to_dict() for mid, snap in snapshots.items()},
         }
+
+    async def async_restore_cart(
+        self,
+        *,
+        merchant_id: str,
+        snapshot_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Restore a merchant cart to a previously saved CartSnapshot (INV-2)."""
+        await self.async_initialize()
+        restored = await self.planner.restore_cart_from_snapshot(
+            merchant_id,
+            snapshot_id,
+        )
+        return restored.to_dict()
 
     async def async_import_orders(
         self,
@@ -1234,15 +1476,25 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         )
         imported_orders = 0
         all_orders = []
+        errors: dict[str, str] = {}
         for merchant_id in targets:
             adapter = self.adapters[merchant_id]
             try:
+                await adapter.login()
                 orders = await adapter.get_orders(since=since)
+                self._clear_auth_issue(merchant_id)
             except (AuthError, LoginLockoutError) as exc:
-                self._create_auth_issue(merchant_id, str(exc))
+                detail = self._scrub(str(exc))
+                self._create_auth_issue(merchant_id, detail)
+                errors[merchant_id] = detail
                 continue
             except SchemaDrift as exc:
-                self._create_drift_issue(merchant_id, str(exc))
+                detail = self._scrub(str(exc))
+                self._create_drift_issue(merchant_id, detail)
+                errors[merchant_id] = detail
+                continue
+            except Unavailable as exc:
+                errors[merchant_id] = self._scrub(str(exc))
                 continue
 
             for order in orders:
@@ -1278,6 +1530,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 len(bootstrap_res.pending_confirmations) if bootstrap_res else 0
             ),
             "unresolved_lines": len(bootstrap_res.unmatched_lines) if bootstrap_res else 0,
+            "errors": errors,
         }
 
     async def async_resolve_mapping(
@@ -1391,7 +1644,22 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             removed_items_confirmed=removed_items,
             confirmed_by_owner=confirmed_by_owner,
         )
-        self._preselected_policies[merchant_id] = choice
+        if quote_id:
+            self._quote_policies.setdefault(quote_id, {})[merchant_id] = choice
+            meta = await self.store.async_get_quote_metadata(quote_id)
+            if meta is not None:
+                updated_pols = dict(meta.cart_policies)
+                updated_pols[merchant_id] = choice
+                await self.store.async_save_quote_metadata(
+                    quote_id,
+                    availabilities=meta.availabilities,
+                    shipping_quotes=meta.shipping_quotes,
+                    cart_policies=updated_pols,
+                    approval=meta.approval,
+                    updated_at=self._now_wall(),
+                )
+        else:
+            self._preselected_policies[merchant_id] = choice
         await self.store.async_record_audit(
             "owner",
             "set_cart_policy",

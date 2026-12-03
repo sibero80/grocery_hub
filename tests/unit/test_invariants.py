@@ -370,6 +370,25 @@ def test_login_guard_exports_and_restores_lock_state() -> None:
     assert restarted.export_state() == {}
 
 
+def test_login_guard_on_change_sees_lock_reason_synchronously() -> None:
+    guard = invariants.LoginAttemptGuard()
+    seen_snapshots: list[dict[str, dict[str, object]]] = []
+    guard.on_change = lambda: seen_snapshots.append(guard.export_state())
+
+    assert guard.record_failure("exito") == 1
+    assert seen_snapshots[-1] == {"exito": {"failures": 1}}
+
+    with pytest.raises(LoginLockoutError):
+        guard.record_failure("exito")
+    assert seen_snapshots[-1] == {
+        "exito": {"failures": 2, "reason": "max_consecutive_failures"}
+    }
+
+    with pytest.raises(LoginLockoutError):
+        guard.record_failure("d1", challenge="otp")
+    assert seen_snapshots[-1]["d1"] == {"failures": 1, "reason": "otp"}
+
+
 def test_inv6_llm_output_boundary() -> None:
     def _schema(data: dict[str, object]) -> dict[str, object]:
         if "available" not in data:

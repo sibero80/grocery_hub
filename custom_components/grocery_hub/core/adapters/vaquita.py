@@ -18,17 +18,17 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..errors import AuthError, ParseError, RateLimited, SchemaDrift, Unavailable
 from ..invariants import (
     DEFAULT_DENYLIST_PATTERNS,
     LoginAttemptGuard,
     assert_url_not_denylisted,
+    builtin_denylist_path,
     load_denylist_file,
 )
 from ..models import (
@@ -55,6 +55,9 @@ from .base import (
     RateLimitedHttpClient,
     execute_guarded_add_to_cart,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _SKU_EAN_RE = re.compile(r"^(\d{8}|\d{12,14})(?:[A-Z]{1,4})?$")
 _WS_RE = re.compile(r"\s+")
@@ -277,7 +280,9 @@ class VaquitaConfig:
     doofinder_url: str = "https://us1-search.doofinder.com/5/search"
     doofinder_hashid: str = "26f4af9018e45d861d07f8a2c49c653d"
     session_key: str = "default"
-    denylist_path: Path | None = Path("research/vaquita/denylist.txt")
+    denylist_path: Path | None = field(
+        default_factory=lambda: builtin_denylist_path("vaquita")
+    )
     canary_query: str = "leche deslactosada 1l"
     # /domicilios/ reports flat $8.000 COP fee & $30.000 min order (FAQ=$9k, T&C=$10k).
     default_shipping_fee: Money = 800_000
@@ -329,6 +334,21 @@ class VaquitaAdapter:
         if path is not None and path.is_file():
             patterns.extend(load_denylist_file(path))
         return tuple(dict.fromkeys(patterns))
+
+    def configure_auth(
+        self,
+        *,
+        email: RedactedSecret | None = None,
+        password: RedactedSecret | None = None,
+        bearer_token: RedactedSecret | None = None,
+    ) -> None:
+        """Configure customer credentials or bearer token after initialization."""
+        if email is not None:
+            self._email = email
+        if password is not None:
+            self._password = password
+        if bearer_token is not None:
+            self._bearer_token = bearer_token
 
     @property
     def _client(self) -> RateLimitedHttpClient:

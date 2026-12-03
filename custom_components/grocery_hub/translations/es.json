@@ -190,6 +190,28 @@
         }
       }
     },
+    "approve_plan": {
+      "name": "Aprobar plan de compra",
+      "description": "Registra la aprobación explícita del propietario vinculada al basket_hash y max_total de una cotización (INV-2, INV-7).",
+      "fields": {
+        "quote_id": {
+          "name": "ID de cotización",
+          "description": "Identificador de la cotización generada."
+        },
+        "basket_hash": {
+          "name": "Hash de la canasta",
+          "description": "Hash SHA-256 exacto del plan aprobado."
+        },
+        "max_total": {
+          "name": "Total máximo (centavos)",
+          "description": "Total máximo aprobado en centavos COP enteros."
+        },
+        "approved": {
+          "name": "Aprobado",
+          "description": "Verdadero para aprobar o falso para rechazar el plan."
+        }
+      }
+    },
     "populate_carts": {
       "name": "Llenar carritos de comercios",
       "description": "Agrega artículos a los carritos de un plan cotizado tras la aprobación de política de carrito y aprobación del plan (INV-2; nunca realiza pedidos).",
@@ -200,15 +222,29 @@
         },
         "basket_hash": {
           "name": "Hash de la canasta",
-          "description": "Hash SHA-256 exacto aprobado por el propietario."
+          "description": "Hash SHA-256 exacto (opcional si ya fue aprobado con approve_plan)."
         },
         "max_total": {
           "name": "Total máximo (centavos)",
-          "description": "Total máximo aprobado en centavos COP enteros."
+          "description": "Total máximo aprobado en centavos COP enteros (opcional si ya fue aprobado con approve_plan)."
         },
         "approved": {
           "name": "Aprobado explícitamente",
-          "description": "Debe ser verdadero para autorizar el llenado del carrito."
+          "description": "Debe ser verdadero para autorizar el llenado del carrito (opcional si ya fue aprobado con approve_plan)."
+        }
+      }
+    },
+    "restore_cart": {
+      "name": "Restaurar carrito desde instantánea",
+      "description": "Restaura el carrito de un comercio a una instantánea guardada (INV-2).",
+      "fields": {
+        "merchant_id": {
+          "name": "ID de comercio",
+          "description": "Identificador del comercio (exito, d1, euro, vaquita)."
+        },
+        "snapshot_id": {
+          "name": "ID de instantánea",
+          "description": "ID opcional de instantánea a restaurar (por defecto la más reciente)."
         }
       }
     },

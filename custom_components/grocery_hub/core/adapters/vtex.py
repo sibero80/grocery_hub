@@ -86,6 +86,8 @@ _CF_CHALLENGE_MARKERS: tuple[str, ...] = (
     "cf-browser-verification",
     "cf_chl_opt",
 )
+_CORE_DIR = Path(__file__).resolve().parents[1]
+_COMPONENT_DIR = Path(__file__).resolve().parents[2]
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
@@ -189,13 +191,14 @@ def parse_vtex_resources_header(header: str | None) -> tuple[int, int, int] | No
 
 
 def _resolve_denylist_path(path: Path | str) -> Path:
-    """Resolve denylist path directly or relative to repository root."""
+    """Resolve denylist path directly or relative to core/, component/, or repo root."""
     candidate = Path(path)
     if candidate.is_absolute() or candidate.exists():
         return candidate
-    repo_candidate = _REPO_ROOT / candidate
-    if repo_candidate.exists():
-        return repo_candidate
+    for base in (_CORE_DIR, _COMPONENT_DIR, _REPO_ROOT):
+        base_candidate = base / candidate
+        if base_candidate.exists():
+            return base_candidate
     return candidate
 
 
@@ -387,6 +390,18 @@ class VtexAdapter:
         self._access_key_login = login
         if wait_s is not None:
             self._access_key_wait_s = wait_s
+
+    def configure_auth(
+        self,
+        *,
+        credentials: tuple[RedactedSecret, RedactedSecret] | None = None,
+        session_broker_cookies: Mapping[str, str | RedactedSecret] | None = None,
+    ) -> None:
+        """Configure credentials and/or session-broker cookies after initialization."""
+        if credentials is not None:
+            self._credentials = credentials
+        if session_broker_cookies:
+            self.inject_session_cookies(session_broker_cookies)
 
     def inject_session_cookies(
         self,

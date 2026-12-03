@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ..errors import Unavailable
+from ..invariants import builtin_denylist_path
 from ..models import (
     AdapterCapabilities,
     Address,
@@ -51,7 +52,7 @@ D1_DEFAULT_CONFIG = VtexConfig(
     region_mode="geo_coordinates",
     search_price_unit="pesos",
     simulation_price_unit="centavos",
-    denylist_path="research/d1/denylist.txt",
+    denylist_path=builtin_denylist_path("d1"),
     canary_query="leche deslactosada 1l",
     # Simulation returns minimumOrderValue=0 and no free-shipping tier observed in WP0.
     min_order_centavos=None,

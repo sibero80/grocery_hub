@@ -738,6 +738,13 @@ async def test_async_register_panel_idempotent_across_reloads(
         await async_unregister_panel(hass)
         assert removed_panels == [PANEL_FRONTEND_URL]
 
+        # Re-registering after unload (options reload) must re-register the sidebar panel
+        # WITHOUT re-registering static paths or HTTP views.
+        await async_register_panel(hass, store2)
+        assert len(static_calls) == 1
+        assert len(views_registered) == 6
+        assert len(panel_calls) == 2
+
 
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:
     assert verify_no_homeassistant_imports() == []

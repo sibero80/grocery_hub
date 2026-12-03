@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import logging
 import os
 import re
@@ -102,14 +103,43 @@ def assert_adapter_has_no_place_order(adapter: object) -> None:
         )
 
 
-def load_denylist_file(path: Path) -> tuple[str, ...]:
-    """Load URL regex patterns from a merchant denylist.txt, ignoring blanks and # comments."""
-    lines = path.read_text(encoding="utf-8").splitlines()
+def builtin_denylist_path(merchant_id: str) -> Path:
+    """Return the packaged denylist path inside core/denylists/ for merchant_id."""
+    cleaned = merchant_id.strip().lower()
+    if not cleaned or any(ch in cleaned for ch in ("/", "\\", "..")):
+        raise ValueError(f"Invalid merchant_id for denylist lookup: {merchant_id!r}")
+    return Path(__file__).resolve().parent / "denylists" / f"{cleaned}.txt"
+
+
+def load_builtin_denylist(merchant_id: str) -> tuple[str, ...]:
+    """Load packaged merchant denylist patterns bundled with the integration."""
+    path = builtin_denylist_path(merchant_id)
+    if not path.is_file():
+        raise FileNotFoundError(f"Packaged denylist not found for merchant {merchant_id!r}: {path}")
+    return load_denylist_file(path)
+
+
+@functools.lru_cache(maxsize=64)
+def _load_denylist_cached(resolved_path: str) -> tuple[str, ...]:
+    lines = Path(resolved_path).read_text(encoding="utf-8").splitlines()
     return tuple(
         line.strip()
         for line in lines
         if line.strip() and not line.lstrip().startswith("#")
     )
+
+
+def prewarm_builtin_denylists(
+    merchants: Sequence[str] = ("exito", "d1", "euro", "vaquita"),
+) -> None:
+    """Preload packaged denylist files in an executor thread before adapter init."""
+    for merchant_id in merchants:
+        load_builtin_denylist(merchant_id)
+
+
+def load_denylist_file(path: Path) -> tuple[str, ...]:
+    """Load URL regex patterns from a merchant denylist.txt, ignoring blanks and # comments."""
+    return _load_denylist_cached(str(path.resolve()))
 
 
 def matches_denylist(
@@ -356,27 +386,29 @@ class LoginAttemptGuard:
         """Record a login failure and raise LoginLockoutError on lockout or challenge."""
         failures = self._failures.get(merchant_id, 0) + 1
         self._failures[merchant_id] = failures
-        self._notify_change()
 
-        normalized_challenge = challenge.strip().lower() if challenge else None
-        if normalized_challenge in _INTERACTIVE_CHALLENGES or normalized_challenge:
-            reason = normalized_challenge or "challenge"
-            self._locked_reasons[merchant_id] = reason
-            raise LoginLockoutError(
-                f"INV-5 escalation required for {merchant_id!r}: detected {reason}",
-                merchant_id=merchant_id,
-                failures=failures,
-                challenge_type=reason,
-            )
+        try:
+            normalized_challenge = challenge.strip().lower() if challenge else None
+            if normalized_challenge in _INTERACTIVE_CHALLENGES or normalized_challenge:
+                reason = normalized_challenge or "challenge"
+                self._locked_reasons[merchant_id] = reason
+                raise LoginLockoutError(
+                    f"INV-5 escalation required for {merchant_id!r}: detected {reason}",
+                    merchant_id=merchant_id,
+                    failures=failures,
+                    challenge_type=reason,
+                )
 
-        if failures >= self.max_failures:
-            self._locked_reasons[merchant_id] = "max_consecutive_failures"
-            raise LoginLockoutError(
-                f"INV-5 lockout triggered for {merchant_id!r} after {failures} failures",
-                merchant_id=merchant_id,
-                failures=failures,
-            )
-        return failures
+            if failures >= self.max_failures:
+                self._locked_reasons[merchant_id] = "max_consecutive_failures"
+                raise LoginLockoutError(
+                    f"INV-5 lockout triggered for {merchant_id!r} after {failures} failures",
+                    merchant_id=merchant_id,
+                    failures=failures,
+                )
+            return failures
+        finally:
+            self._notify_change()
 
     def record_success(self, merchant_id: str) -> None:
         """Clear consecutive login failure state after a successful login."""

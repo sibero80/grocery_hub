@@ -317,3 +317,14 @@ def test_load_cookie_file_json_list_json_dict_and_header(tmp_path: Path) -> None
     assert loaded_hdr["VtexIdclientAutCookie_exito"].reveal() == "hdr-vtex=="
     assert "hdr-cf-val" not in str(loaded_hdr)
 
+
+def test_redact_text_scrubs_webhook_token_and_login_keys() -> None:
+    raw = (
+        "X-Grocery-Hub-Token: super-webhook-secret-99\n"
+        '{"code_webhook_token": "tok-abc-123", "access_key_login": "owner@mail.co", '
+        '"bearer_token": "jwt-xyz-999"}'
+    )
+    scrubbed = redact_text(raw)
+    for sensitive in ("super-webhook-secret-99", "tok-abc-123", "owner@mail.co", "jwt-xyz-999"):
+        assert sensitive not in scrubbed
+

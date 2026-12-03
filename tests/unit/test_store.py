@@ -430,5 +430,10 @@ async def test_async_wrappers_non_blocking(tmp_path: Path, now_utc: datetime) ->
         loaded = await store.async_get_quote("q-async")
         assert loaded is not None
         assert loaded.plan.total == 1_850_000
+
+        await store.async_save_quote_metadata("q-async", updated_at=now_utc)
+        meta = await store.async_get_quote_metadata("q-async")
+        assert meta is not None
+        assert meta.approval is None
     finally:
         await store.async_close()

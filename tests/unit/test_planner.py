@@ -844,3 +844,41 @@ async def test_search_cache_hit_and_missing_grocy_proposal() -> None:
     assert len(exito.search_calls) == 1
     assert res2.plan.per_merchant[0].items[0].sku == "sku-cafe"
     store.close()
+
+
+async def test_quote_list_tolerates_auth_error_on_read_cart() -> None:
+    """Merchants requiring auth for read_cart() still participate in stateless quotes."""
+    from custom_components.grocery_hub.core.errors import AuthError
+
+    class _AuthCartMockAdapter(SpyMockAdapter):
+        async def read_cart(self) -> CartSnapshot:
+            raise AuthError("credentials required for cart read", merchant_id=self.id)
+
+    store = GroceryStore(":memory:")
+    store.initialize()
+    vaquita = _AuthCartMockAdapter(
+        id="vaquita",
+        offers=[
+            Offer(
+                merchant_id="vaquita",
+                sku="VAQ-1",
+                name="Leche Deslactosada 1L",
+                price=450_000,
+                observed_at=_NOW,
+            )
+        ],
+        shipping_fee=0,
+        min_order=0,
+    )
+    planner = QuotePlanner(
+        adapters={"vaquita": vaquita},
+        store=store,
+        cache=ResponseCache(now_wall=lambda: _NOW),
+        dialog=MockDialogChannel(),
+        clock=lambda: _NOW,
+    )
+    res = await planner.quote_list("1 leche deslactosada 1L", address=_ADDR, quote_id="q-auth-cart")
+    assert res.cart_policies["vaquita"].policy == "leave"
+    assert res.plan.total == 450_000
+    assert res.plan.per_merchant[0].items[0].sku == "VAQ-1"
+    store.close()

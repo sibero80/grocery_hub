@@ -59,6 +59,8 @@ def _build_merchant_descriptions(
             "canary_ok": snap.canary_ok,
             "last_error": snap.last_error,
             "capabilities": snap.capabilities,
+            "login_locked": snap.login_locked,
+            "lock_reason": snap.lock_reason,
         }
 
     def _last_success_val(

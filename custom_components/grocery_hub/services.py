@@ -21,12 +21,14 @@ from homeassistant.exceptions import (  # type: ignore[import-not-found]
 from .const import (
     ALL_SERVICES,
     DOMAIN,
+    SERVICE_APPROVE_PLAN,
     SERVICE_IMPORT_ORDERS,
     SERVICE_POPULATE_CARTS,
     SERVICE_QUOTE_LIST,
     SERVICE_REFRESH_PRICES,
     SERVICE_RESET_LOGIN_LOCKOUT,
     SERVICE_RESOLVE_MAPPING,
+    SERVICE_RESTORE_CART,
     SERVICE_SET_CART_POLICY,
     SUPPORTED_MERCHANTS,
 )
@@ -56,12 +58,28 @@ QUOTE_LIST_SCHEMA = vol.Schema(
     }
 )
 
-POPULATE_CARTS_SCHEMA = vol.Schema(
+APPROVE_PLAN_SCHEMA = vol.Schema(
     {
         vol.Required("quote_id"): str,
         vol.Required("basket_hash"): str,
         vol.Required("max_total"): vol.All(vol.Coerce(int), vol.Range(min=0)),
-        vol.Required("approved"): bool,
+        vol.Optional("approved", default=True): bool,
+    }
+)
+
+POPULATE_CARTS_SCHEMA = vol.Schema(
+    {
+        vol.Required("quote_id"): str,
+        vol.Optional("basket_hash"): str,
+        vol.Optional("max_total"): vol.All(vol.Coerce(int), vol.Range(min=0)),
+        vol.Optional("approved"): bool,
+    }
+)
+
+RESTORE_CART_SCHEMA = vol.Schema(
+    {
+        vol.Required("merchant_id"): vol.In(SUPPORTED_MERCHANTS),
+        vol.Optional("snapshot_id"): str,
     }
 )
 
@@ -178,14 +196,37 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             request_approval=bool(call.data.get("request_approval", False)),
         )
 
-    async def _handle_populate_carts(call: ServiceCall) -> ServiceResponse:
+    async def _handle_approve_plan(call: ServiceCall) -> ServiceResponse:
         assert_order_placement_disabled()
         coord = _get_coordinator(hass)
-        return await coord.async_populate_carts(
+        return await coord.async_approve_plan(
             quote_id=str(call.data["quote_id"]),
             basket_hash=str(call.data["basket_hash"]),
             max_total=int(call.data["max_total"]),
-            approved=bool(call.data["approved"]),
+            approved=bool(call.data.get("approved", True)),
+        )
+
+    async def _handle_populate_carts(call: ServiceCall) -> ServiceResponse:
+        assert_order_placement_disabled()
+        coord = _get_coordinator(hass)
+        raw_max = call.data.get("max_total")
+        raw_approved = call.data.get("approved")
+        return await coord.async_populate_carts(
+            quote_id=str(call.data["quote_id"]),
+            basket_hash=str(call.data["basket_hash"])
+            if call.data.get("basket_hash") is not None
+            else None,
+            max_total=int(raw_max) if raw_max is not None else None,
+            approved=bool(raw_approved) if raw_approved is not None else None,
+        )
+
+    async def _handle_restore_cart(call: ServiceCall) -> ServiceResponse:
+        assert_order_placement_disabled()
+        coord = _get_coordinator(hass)
+        raw_snap = call.data.get("snapshot_id")
+        return await coord.async_restore_cart(
+            merchant_id=str(call.data["merchant_id"]),
+            snapshot_id=str(raw_snap) if isinstance(raw_snap, str) and raw_snap.strip() else None,
         )
 
     async def _handle_refresh_prices(call: ServiceCall) -> ServiceResponse:
@@ -246,9 +287,21 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     service_specs: tuple[tuple[str, Any, vol.Schema, Any], ...] = (
         (SERVICE_QUOTE_LIST, _handle_quote_list, QUOTE_LIST_SCHEMA, SupportsResponse.ONLY),
         (
+            SERVICE_APPROVE_PLAN,
+            _handle_approve_plan,
+            APPROVE_PLAN_SCHEMA,
+            SupportsResponse.OPTIONAL,
+        ),
+        (
             SERVICE_POPULATE_CARTS,
             _handle_populate_carts,
             POPULATE_CARTS_SCHEMA,
+            SupportsResponse.OPTIONAL,
+        ),
+        (
+            SERVICE_RESTORE_CART,
+            _handle_restore_cart,
+            RESTORE_CART_SCHEMA,
             SupportsResponse.OPTIONAL,
         ),
         (

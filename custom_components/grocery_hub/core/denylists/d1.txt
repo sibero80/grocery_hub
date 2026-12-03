@@ -1,0 +1,28 @@
+# Denylist of checkout, payment, and order-placement URL patterns for d1.com.co (INV-1)
+# Verified platform: VTEX IO (account: d1tiendas, domain: www.d1.com.co / domicilios.tiendasd1.com).
+# Note: Read-only/stateless endpoints GET /api/checkout/pub/orderForm,
+# POST /api/checkout/pub/orderForms/simulation, GET /api/checkout/pub/regions,
+# and GET /api/checkout/pub/postal-code/ are intentionally NOT matched here.
+# Phase-1 cart population (P-4, gated by INV-2 dual approval) uses
+# /api/checkout/pub/orderForm/{id}/items, NOT /checkout/cart/add.
+
+# VTEX Checkout UI & direct-cart-add routes
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/checkout(/|#|\?|$)
+
+# VTEX Checkout order placement & transaction APIs
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/api/checkout/pub/orderForm/[^/]+/transaction
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/api/checkout/pub/orderForm/[^/]+/attachments/paymentData
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/api/checkout/pub/orders(/|\?|$)
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/api/checkout/pub/gatewayCallback
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/api/checkout/pvt/
+placeOrder
+startTransaction
+sendPayments
+
+# VTEX Payments APIs
+^https?://([^/]+\.)?(d1\.com\.co|tiendasd1\.com)/api/payments/
+
+# Colombian PSE / hosted payment gateway redirects (UNVERIFIED live; defensive per INV-1)
+pse\.com\.co
+registro\.pse\.com\.co
+achcolombia\.com\.co

@@ -300,3 +300,48 @@ async def test_seen_message_ids_are_bounded() -> None:
 
     assert len(provider._seen_message_ids) == MAX_SEEN_MESSAGE_IDS
     assert len(provider._seen_message_order) == MAX_SEEN_MESSAGE_IDS
+
+
+async def test_seen_message_ids_export_restore_and_hook() -> None:
+    hook_calls: list[list[str]] = []
+
+    async def _transport_ok(
+        url: str, headers: Any, payload: Any, timeout_s: float
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, payload, timeout_s
+        return 200, {"status": "ok", "code": "654321", "source": {"message_id": "msg-fresh"}}
+
+    provider = N8nCodeProvider(url=_URL, token=RedactedSecret("tok"), transport=_transport_ok)
+    object.__setattr__(
+        provider,
+        "on_seen_change",
+        lambda: hook_calls.append(provider.export_seen_message_ids()),
+    )
+    provider.restore_seen_message_ids(["msg-old-1", "msg-old-2", 123, "  "])
+    assert provider.export_seen_message_ids() == ["msg-old-1", "msg-old-2"]
+    assert hook_calls == []
+
+    assert (
+        await provider.fetch_code(
+            merchant_id="exito", login="owner@example.com", since=_SINCE
+        )
+        == "654321"
+    )
+    assert hook_calls == [["msg-old-1", "msg-old-2", "msg-fresh"]]
+
+    # Replaying an ID restored from a prior session still raises stale rather than None.
+    async def _transport_replay(
+        url: str, headers: Any, payload: Any, timeout_s: float
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, payload, timeout_s
+        return 200, {"status": "ok", "code": "111111", "source": {"message_id": "msg-old-1"}}
+
+    restarted = N8nCodeProvider(
+        url=_URL, token=RedactedSecret("tok"), transport=_transport_replay
+    )
+    restarted.restore_seen_message_ids(provider.export_seen_message_ids())
+    with pytest.raises(Unavailable) as exc_info:
+        await restarted.fetch_code(
+            merchant_id="exito", login="owner@example.com", since=_SINCE
+        )
+    assert exc_info.value.detail == "access_key_webhook_stale"

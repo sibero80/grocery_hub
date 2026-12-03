@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Final
 from .adapters.base import MerchantAdapter, execute_guarded_add_to_cart
 from .cache import DEFAULT_CACHE_TTLS, ResponseCache
 from .errors import (
+    AuthError,
     CartPolicyRequiredError,
     PlanApprovalRequiredError,
     Unavailable,
@@ -451,7 +452,24 @@ async def resolve_cart_policies(
 
     for merchant_id in sorted(adapters):
         adapter = adapters[merchant_id]
-        cart = await adapter.read_cart()
+        try:
+            cart = await adapter.read_cart()
+        except AuthError:
+            # Merchants whose cart endpoint requires login (e.g. Magento 2) cannot be
+            # inspected without credentials; default safely to 'leave' (INV-2).
+            existing_carts[merchant_id] = CartSnapshot(
+                merchant_id=merchant_id,
+                captured_at=ts,
+                items=(),
+                subtotal=0,
+            )
+            resolved_policies[merchant_id] = CartPolicyChoice(
+                merchant_id=merchant_id,
+                policy="leave",
+                decided_at=ts,
+                timed_out=False,
+            )
+            continue
         existing_carts[merchant_id] = cart
 
         if cart.is_empty:
@@ -1077,6 +1095,15 @@ async def populate_carts(
                 or existing_snaps.snapshot_id != policy_choice.snapshot.snapshot_id
             ):
                 await store.async_save_cart_snapshot(policy_choice.snapshot)
+        elif store is not None:
+            snapshot_fn = getattr(adapter, "snapshot_cart", None)
+            pre_snap = (
+                await snapshot_fn()
+                if callable(snapshot_fn)
+                else current_cart
+            )
+            if isinstance(pre_snap, CartSnapshot):
+                await store.async_save_cart_snapshot(pre_snap)
 
         updated_cart = await _guarded_adapter_add(
             adapter,
@@ -1085,9 +1112,36 @@ async def populate_carts(
             policy_choice=policy_choice,
             plan_approval=approval,
         )
-        results[mp.merchant] = updated_cart
+        readback_cart = await adapter.read_cart()
+        final_cart = (
+            readback_cart
+            if readback_cart.items or not updated_cart.items
+            else updated_cart
+        )
+        results[mp.merchant] = final_cart
 
         if store is not None:
+            actual_qty_by_sku: dict[str, int] = {}
+            undeliverable_skus: list[str] = []
+            for item in final_cart.items:
+                actual_qty_by_sku[item.sku] = actual_qty_by_sku.get(item.sku, 0) + item.qty
+                if item.deliverable is False:
+                    undeliverable_skus.append(item.sku)
+            missing_or_short = [
+                f"{req.sku}:{actual_qty_by_sku.get(req.sku, 0)}/{req.qty}"
+                for req in qty_skus
+                if actual_qty_by_sku.get(req.sku, 0) < req.qty
+            ]
+            if missing_or_short or undeliverable_skus:
+                await store.async_record_audit(
+                    "planner",
+                    "cart_readback_discrepancy",
+                    (
+                        f"merchant={mp.merchant} quote_id={plan.quote_id} "
+                        f"short={missing_or_short} undeliverable={undeliverable_skus}"
+                    ),
+                    ts=ref_now,
+                )
             await store.async_record_audit(
                 "planner",
                 "cart_populated",
@@ -1171,7 +1225,7 @@ class QuotePlanner:
     ) -> list[Offer]:
         """Fetch normalized Offers for (merchant, demand) using ResponseCache -> adapter.search."""
         query_key = f"{demand.raw_text.strip().lower()}|ean={ean or ''}"
-        cached = self.cache.get(
+        cached = await self.cache.aget(
             merchant_id,
             "search",
             query_key,
@@ -1193,7 +1247,7 @@ class QuotePlanner:
             except ValueError:
                 normalized.append(offer)
 
-        self.cache.set(
+        await self.cache.aset(
             merchant_id,
             "search",
             query_key,
@@ -1219,7 +1273,7 @@ class QuotePlanner:
         uncached: list[QtySku] = []
 
         for req in qty_skus:
-            cached_raw = self.cache.get(
+            cached_raw = await self.cache.aget(
                 merchant_id,
                 "availability",
                 f"sku={req.sku}|qty={req.qty}|seller={req.seller or ''}",
@@ -1238,7 +1292,7 @@ class QuotePlanner:
                 matching_req = next((q for q in uncached if q.sku == avail.sku), None)
                 qty_tag = matching_req.qty if matching_req is not None else 1
                 seller_tag = matching_req.seller if matching_req is not None else ""
-                self.cache.set(
+                await self.cache.aset(
                     merchant_id,
                     "availability",
                     f"sku={avail.sku}|qty={qty_tag}|seller={seller_tag or ''}",
@@ -1607,6 +1661,13 @@ class QuotePlanner:
             best_plan,
             status="proposed",
             created_at=now_ts,
+        )
+        await self.store.async_save_quote_metadata(
+            best_plan.quote_id,
+            availabilities=all_availabilities,
+            shipping_quotes=live_quotes_recorded,
+            cart_policies=cart_policies,
+            updated_at=now_ts,
         )
         await self.store.async_record_audit(
             "planner",

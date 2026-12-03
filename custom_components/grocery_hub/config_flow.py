@@ -113,6 +113,8 @@ def get_merged_entry_config(
         for key, val in options.items():
             if val is not None:
                 merged[key] = val
+            elif key in (CONF_LATITUDE, CONF_LONGITUDE):
+                merged.pop(key, None)
     return merged
 
 
@@ -150,7 +152,7 @@ def _user_schema_dict(defaults: Mapping[str, Any], *, require_api_key: bool) -> 
     api_key_marker: Any = (
         vol.Required(CONF_GROCY_API_KEY, default=str(defaults.get(CONF_GROCY_API_KEY, "")))
         if require_api_key
-        else vol.Optional(CONF_GROCY_API_KEY, default=str(defaults.get(CONF_GROCY_API_KEY, "")))
+        else vol.Optional(CONF_GROCY_API_KEY, default="")
     )
     return {
         vol.Required(
@@ -400,7 +402,10 @@ class GroceryHubConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,
                     verify_ssl=bool(user_input.get(CONF_GROCY_VERIFY_SSL, True)),
                 )
                 if grocy_error is not None:
-                    errors[CONF_GROCY_API_KEY] = grocy_error
+                    err_field = (
+                        CONF_GROCY_URL if grocy_error == "cannot_connect" else CONF_GROCY_API_KEY
+                    )
+                    errors[err_field] = grocy_error
             if not errors:
                 self._data.update(user_input)
                 return await self.async_step_address()
@@ -479,6 +484,20 @@ class GroceryHubOptionsFlow(OptionsFlow):  # type: ignore[misc]
             errors.update(validate_user_input(user_input))
             errors.update(validate_address_input(user_input))
             errors.update(validate_settings_input(user_input))
+            effective_api_key = str(user_input.get(CONF_GROCY_API_KEY, "")).strip() or str(
+                current.get(CONF_GROCY_API_KEY, "")
+            )
+            if not errors and getattr(self, "hass", None) is not None:
+                grocy_error = await async_validate_grocy_connection(
+                    str(user_input.get(CONF_GROCY_URL, "")).strip(),
+                    effective_api_key,
+                    verify_ssl=bool(user_input.get(CONF_GROCY_VERIFY_SSL, True)),
+                )
+                if grocy_error is not None:
+                    err_field = (
+                        CONF_GROCY_URL if grocy_error == "cannot_connect" else CONF_GROCY_API_KEY
+                    )
+                    errors[err_field] = grocy_error
             if not errors:
                 # Preserve existing Grocy API key if omitted/blank on options submit.
                 merged_options = dict(user_input)
@@ -486,6 +505,10 @@ class GroceryHubOptionsFlow(OptionsFlow):  # type: ignore[misc]
                     merged_options[CONF_GROCY_API_KEY] = str(
                         current.get(CONF_GROCY_API_KEY, "")
                     )
+                if CONF_LATITUDE not in merged_options:
+                    merged_options[CONF_LATITUDE] = None
+                if CONF_LONGITUDE not in merged_options:
+                    merged_options[CONF_LONGITUDE] = None
                 return self.async_create_entry(title="", data=merged_options)
             current = {**current, **user_input}
 

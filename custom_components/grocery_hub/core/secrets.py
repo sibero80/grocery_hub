@@ -20,11 +20,13 @@ _AUTH_HEADER_LINE_RE = re.compile(
     r"(?im)^(\s*authorization\s*:\s*)(.+)$"
 )
 _COOKIE_HEADER_LINE_RE = re.compile(
-    r"(?im)^(\s*(?:cookie|set-cookie|x-api-key|x-vtex-api-appkey|x-vtex-api-apptoken)\s*:\s*)(.+)$"
+    r"(?im)^(\s*(?:cookie|set-cookie|x-api-key|x-grocery-hub-token|"
+    r"x-vtex-api-appkey|x-vtex-api-apptoken)\s*:\s*)(.+)$"
 )
 _JSON_SECRET_KV_RE = re.compile(
     r'(?i)("(?:authorization|cookie|set-cookie|password|passwd|secret|access_token|'
-    r'refresh_token|id_token|api_key|apikey|x-vtex-api-appkey|x-vtex-api-apptoken|'
+    r'refresh_token|id_token|api_key|apikey|code_webhook_token|access_key_webhook_token|'
+    r'access_key_login|bearer_token|x-vtex-api-appkey|x-vtex-api-apptoken|'
     r'vtexidclientautcookie[^"]*)"\s*:\s*)"((?:\\.|[^"\\])*)"'
 )
 _JSON_SECRET_LIST_RE = re.compile(

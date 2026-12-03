@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import yaml  # type: ignore[import-untyped]
 from custom_components.grocery_hub.core.adapters.base import MockMerchantAdapter
+from custom_components.grocery_hub.core.dialog import MockDialogChannel
 from custom_components.grocery_hub.core.errors import AuthError, SchemaDrift
 from custom_components.grocery_hub.core.grocy_client import GrocyClient
 from custom_components.grocery_hub.core.invariants import (
@@ -620,7 +621,7 @@ def test_manifest_and_hacs_hassfest_rules() -> None:
     assert manifest["domain"] == "grocery_hub"
     assert manifest["name"] == "Grocery Hub"
     assert re.match(r"^\d+\.\d+\.\d+$", manifest["version"])
-    assert manifest["version"] == "0.2.0"
+    assert manifest["version"] == "0.2.1"
     assert manifest["iot_class"] == "cloud_polling"
     assert manifest["config_flow"] is True
     assert manifest["codeowners"] == ["@sibero80"]
@@ -654,7 +655,9 @@ def test_services_yaml_schema_and_inv1_no_place_order() -> None:
 
     expected = {
         "quote_list",
+        "approve_plan",
         "populate_carts",
+        "restore_cart",
         "refresh_prices",
         "import_orders",
         "resolve_mapping",
@@ -702,7 +705,9 @@ def test_translations_en_es_exact_key_parity() -> None:
     assert {"auth_failed", "schema_drift"} <= set(en["issues"].keys())
     assert {
         "quote_list",
+        "approve_plan",
         "populate_carts",
+        "restore_cart",
         "refresh_prices",
         "import_orders",
         "resolve_mapping",
@@ -923,8 +928,68 @@ async def test_config_flow_surfaces_grocy_connection_errors(
     )
 
     assert result["type"] == "form"
-    assert result["errors"] == {const_mod.CONF_GROCY_API_KEY: "cannot_connect"}
+    assert result["errors"] == {const_mod.CONF_GROCY_URL: "cannot_connect"}
     assert probed == [("http://grocy.local:9283", "grocy-key")]
+
+
+async def test_options_flow_hides_stored_key_probes_grocy_and_clears_coords(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg_mod = importlib.import_module("custom_components.grocery_hub.config_flow")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    entry = ha_env["ConfigEntry"](
+        data={
+            const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+            const_mod.CONF_GROCY_URL: "http://a0d7b954-grocy",
+            const_mod.CONF_GROCY_API_KEY: "stored-secret-key",
+            const_mod.CONF_POSTAL_CODE: "050021",
+            const_mod.CONF_LATITUDE: 6.2088,
+            const_mod.CONF_LONGITUDE: -75.5659,
+        }
+    )
+    options_flow = cfg_mod.GroceryHubConfigFlow.async_get_options_flow(entry)
+    options_flow._bound_config_entry = entry
+    options_flow.hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg")
+
+    form = await options_flow.async_step_init()
+    api_key_marker = next(
+        k
+        for k in form["data_schema"].schema
+        if getattr(k, "schema", None) == const_mod.CONF_GROCY_API_KEY
+    )
+    assert api_key_marker.default() == ""
+
+    probed: list[tuple[str, str]] = []
+
+    async def _probe(
+        url: str,
+        api_key: str,
+        *,
+        verify_ssl: bool = True,
+        transport: Any = None,
+    ) -> str | None:
+        del verify_ssl, transport
+        probed.append((url, api_key))
+        return None
+
+    monkeypatch.setattr(cfg_mod, "async_validate_grocy_connection", _probe)
+    submitted = {
+        const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+        const_mod.CONF_GROCY_URL: "http://a0d7b954-grocy",
+        const_mod.CONF_GROCY_API_KEY: "",
+        const_mod.CONF_POSTAL_CODE: "050021",
+    }
+    done = await options_flow.async_step_init(submitted)
+    assert done["type"] == "create_entry"
+    assert probed == [("http://a0d7b954-grocy", "stored-secret-key")]
+    assert done["data"][const_mod.CONF_GROCY_API_KEY] == "stored-secret-key"
+
+    merged = cfg_mod.get_merged_entry_config(entry.data, done["data"])
+    assert const_mod.CONF_LATITUDE not in merged
+    assert const_mod.CONF_LONGITUDE not in merged
 
 
 async def test_diagnostics_redacts_secrets_and_pii(
@@ -1023,6 +1088,8 @@ def test_sensor_state_derivation_and_descriptions(ha_env: dict[str, Any]) -> Non
                 canary_checked_at=_NOW,
                 last_error="Cloudflare 403",
                 capabilities={"search": "api"},
+                login_locked=True,
+                lock_reason="max_consecutive_failures",
             ),
             "d1": coord_mod.MerchantStatusSnapshot(
                 merchant_id="d1",
@@ -1059,6 +1126,13 @@ def test_sensor_state_derivation_and_descriptions(ha_env: dict[str, Any]) -> Non
     }
 
     assert by_key["exito_status"].native_value == "auth_failed"
+    assert by_key["exito_status"].extra_state_attributes["login_locked"] is True
+    assert (
+        by_key["exito_status"].extra_state_attributes["lock_reason"]
+        == "max_consecutive_failures"
+    )
+    assert by_key["d1_status"].extra_state_attributes["login_locked"] is False
+    assert by_key["d1_status"].extra_state_attributes["lock_reason"] is None
     assert by_key["exito_last_success"].native_value == _NOW
     assert by_key["exito_circuit_state"].native_value == "open"
     assert by_key["exito_daily_budget_used"].native_value == 12
@@ -1521,6 +1595,239 @@ async def test_integration_setup_and_unload_registers_panel(
 
     assert await init_mod.async_unload_entry(hass, entry) is True
     assert ha_env["panel_removed"] == ["grocery_hub"]
+
+
+async def test_approve_plan_restore_cart_non_sticky_policy_and_secret_redaction(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    coord_mod = importlib.import_module("custom_components.grocery_hub.coordinator")
+    services_mod = importlib.import_module("custom_components.grocery_hub.services")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    (secrets_dir / "exito.json").write_text(
+        json.dumps(
+            {
+                "code_webhook_url": "http://192.168.1.211:5678/webhook/test",
+                "code_webhook_token": "webhook-secret-token-999",
+                "access_key_login": "owner@example.com",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (secrets_dir / "d1.json").write_text(
+        json.dumps({"email": "d1user@example.com", "password": "d1-secret-password"}),
+        encoding="utf-8",
+    )
+
+    hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg")
+    entry = ha_env["ConfigEntry"](
+        data={
+            const_mod.CONF_ENABLED_MERCHANTS: ["exito", "d1"],
+            const_mod.CONF_SECRETS_DIR: str(secrets_dir),
+            const_mod.CONF_POSTAL_CODE: "050021",
+            const_mod.CONF_CITY: "Medellín",
+        }
+    )
+    d1_adapter = MockMerchantAdapter(
+        id="d1",
+        offers=[
+            Offer(
+                merchant_id="d1",
+                sku="D1-2001",
+                name="Leche Deslactosada 1L",
+                price=450_000,
+                observed_at=_NOW,
+            )
+        ],
+        shipping_fee=0,
+        min_order=0,
+    )
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"d1": d1_adapter},
+        dialog_channel=MockDialogChannel(),
+        now_wall=lambda: _NOW,
+    )
+    entry.runtime_data = coord
+    hass.config_entries.add_entry(entry)
+    await coord.async_initialize()
+    await services_mod.async_setup_services(hass)
+
+    # exito.json and d1.json secrets are scrubbed automatically.
+    scrubbed = coord._scrub(
+        "token=webhook-secret-token-999 pass=d1-secret-password user=d1user@example.com"
+    )
+    assert "webhook-secret-token-999" not in scrubbed
+    assert "d1-secret-password" not in scrubbed
+    assert "d1user@example.com" not in scrubbed
+
+    # Preselected unquoted policy applies to the next quote ONLY (not sticky).
+    await hass.services.async_call(
+        const_mod.DOMAIN,
+        const_mod.SERVICE_SET_CART_POLICY,
+        {"merchant_id": "d1", "policy": "include"},
+        return_response=True,
+    )
+    quote_resp = await hass.services.async_call(
+        const_mod.DOMAIN,
+        const_mod.SERVICE_QUOTE_LIST,
+        {"items": "1 leche deslactosada 1L", "use_grocy_shopping_list": False},
+        return_response=True,
+    )
+    assert coord._preselected_policies == {}
+    plan = quote_resp["plan"]
+
+    # Separate approve_plan service persists approval, so populate_carts works without inline args,
+    # even if _last_quote_result was cleared (simulating HA restart).
+    approval_resp = await hass.services.async_call(
+        const_mod.DOMAIN,
+        const_mod.SERVICE_APPROVE_PLAN,
+        {
+            "quote_id": plan["quote_id"],
+            "basket_hash": plan["basket_hash"],
+            "max_total": plan["max_total"],
+            "approved": True,
+        },
+        return_response=True,
+    )
+    assert approval_resp["approved"] is True
+    coord._last_quote_result = None
+
+    pop_resp = await hass.services.async_call(
+        const_mod.DOMAIN,
+        const_mod.SERVICE_POPULATE_CARTS,
+        {"quote_id": plan["quote_id"]},
+        return_response=True,
+    )
+    assert pop_resp["carts"]["d1"]["items"][0]["sku"] == "D1-2001"
+    assert any(ev[0] == const_mod.EVENT_CART_POPULATED for ev in hass.bus.events)
+
+    restored = await hass.services.async_call(
+        const_mod.DOMAIN,
+        const_mod.SERVICE_RESTORE_CART,
+        {"merchant_id": "d1"},
+        return_response=True,
+    )
+    assert restored["items"] == []
+
+    await services_mod.async_unload_services(hass)
+    await coord.async_shutdown()
+
+
+async def test_persisted_seen_message_ids_and_default_adapter_secret_wiring(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    coord_mod = importlib.import_module("custom_components.grocery_hub.coordinator")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    (secrets_dir / "exito.json").write_text(
+        json.dumps(
+            {
+                "code_webhook_url": "http://192.168.1.211:5678/webhook/test",
+                "code_webhook_token": "webhook-secret-token-123",
+                "access_key_login": "owner@example.com",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (secrets_dir / "d1.json").write_text(
+        json.dumps({"email": "d1user@example.com", "password": "d1-secret-password"}),
+        encoding="utf-8",
+    )
+    (secrets_dir / "vaquita.json").write_text(
+        json.dumps({"email": "vaq@example.com", "password": "vaq-secret-password"}),
+        encoding="utf-8",
+    )
+
+    ha_env["storage_data"][f"{const_mod.DOMAIN}.login_guard"] = {
+        "merchants": {},
+        "seen_message_ids": ["msg-persisted-1"],
+    }
+
+    hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg")
+    entry = ha_env["ConfigEntry"](
+        data={
+            const_mod.CONF_ENABLED_MERCHANTS: ["exito", "d1", "vaquita"],
+            const_mod.CONF_SECRETS_DIR: str(secrets_dir),
+            const_mod.CONF_POSTAL_CODE: "050021",
+        }
+    )
+    coord = coord_mod.GroceryHubCoordinator(hass, entry, now_wall=lambda: _NOW)
+    await coord.async_initialize()
+
+    assert coord._exito_code_provider is not None
+    assert coord._exito_code_provider.export_seen_message_ids() == ["msg-persisted-1"]
+    coord._exito_code_provider._remember_message_id("msg-persisted-2")
+    assert ha_env["storage_data"][f"{const_mod.DOMAIN}.login_guard"]["seen_message_ids"] == [
+        "msg-persisted-1",
+        "msg-persisted-2",
+    ]
+    assert coord.adapters["d1"]._credentials is not None
+    assert coord.adapters["d1"]._credentials[0].reveal() == "d1user@example.com"
+    assert coord.adapters["vaquita"]._email is not None
+    assert coord.adapters["vaquita"]._email.reveal() == "vaq@example.com"
+    await coord.async_shutdown()
+
+
+async def test_import_orders_calls_login_before_get_orders(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    coord_mod = importlib.import_module("custom_components.grocery_hub.coordinator")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    class _LoginTrackingAdapter(MockMerchantAdapter):
+        def __init__(self) -> None:
+            super().__init__(id="exito")
+            self.calls: list[str] = []
+
+        async def login(self) -> None:
+            self.calls.append("login")
+
+        async def get_orders(self, since: Any = None) -> list[Order]:
+            del since
+            self.calls.append("get_orders")
+            assert "login" in self.calls
+            return [
+                Order(
+                    merchant_id="exito",
+                    external_id="ORD-LOGIN-1",
+                    placed_at=_NOW,
+                    total=500_000,
+                    lines=(
+                        OrderLine(
+                            sku="EX-1",
+                            name="Leche 1L",
+                            qty=1,
+                            unit_price=500_000,
+                            line_total=500_000,
+                        ),
+                    ),
+                )
+            ]
+
+    hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg")
+    entry = ha_env["ConfigEntry"](data={const_mod.CONF_ENABLED_MERCHANTS: ["exito"]})
+    tracker = _LoginTrackingAdapter()
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"exito": tracker},
+        dialog_channel=MockDialogChannel(),
+        now_wall=lambda: _NOW,
+    )
+    res = await coord.async_import_orders(merchants=["exito"], bootstrap_mappings=False)
+    assert tracker.calls == ["login", "get_orders"]
+    assert res["imported_orders"] == 1
+    assert res["errors"] == {}
+    await coord.async_shutdown()
 
 
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:

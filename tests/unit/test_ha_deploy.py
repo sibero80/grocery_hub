@@ -165,3 +165,18 @@ def test_main_forwards_mac_and_ssh_options(monkeypatch: pytest.MonkeyPatch) -> N
     assert "hassio@homeassistant.local" in extract_cmd
     assert ".grocery_hub.staging.$$" in extract_cmd[-1]
     assert recorded[1][0][-1] == "ha core check"
+
+
+def test_main_skip_check_skips_ha_core_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded: list[list[str]] = []
+    monkeypatch.setattr(ha_deploy.shutil, "which", lambda name: "/usr/bin/ssh")
+    monkeypatch.setattr(
+        ha_deploy,
+        "_run",
+        lambda command, *, payload=None: recorded.append(list(command)),
+    )
+
+    rc = main(["--host", "homeassistant.local", "--user", "hassio", "--skip-check"])
+    assert rc == 0
+    assert len(recorded) == 1
+    assert ".grocery_hub.staging.$$" in recorded[0][-1]

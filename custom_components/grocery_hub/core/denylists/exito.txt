@@ -1,0 +1,40 @@
+# Denylist of checkout, payment, and order-placement URL patterns for exito.com (INV-1)
+# Status: patterns cover BOTH the customer site (www.exito.com, Cloudflare-fronted)
+# and the VTEX account host used by the adapter (exitocol.vtexcommercestable.com.br),
+# verified 2026-12-02 against live catalog/regions/simulation/orderForm routes.
+# Note: read-only GET /api/checkout/pub/orderForm, POST /api/checkout/pub/orderForms/simulation,
+# and GET /api/checkout/pub/regions are intentionally NOT matched here.
+
+# VTEX Checkout UI routes (customer site and account host)
+^https?://([^/]+\.)?exito\.com/checkout(/|#|\?|$)
+^https?://exitocol\.vtexcommercestable\.com\.br/checkout(/|#|\?|$)
+
+# VTEX Checkout order placement & transaction APIs (customer site)
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/orderForm/[^/]+/transaction
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/orderForm/[^/]+/attachments/paymentData
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/orders(/|\?|$)
+^https?://([^/]+\.)?exito\.com/api/checkout/pub/gatewayCallback
+^https?://([^/]+\.)?exito\.com/api/checkout/pvt/
+
+# VTEX Checkout order placement & transaction APIs (account host)
+^https?://exitocol\.vtexcommercestable\.com\.br/api/checkout/pub/orderForm/[^/]+/transaction
+^https?://exitocol\.vtexcommercestable\.com\.br/api/checkout/pub/orderForm/[^/]+/attachments/paymentData
+^https?://exitocol\.vtexcommercestable\.com\.br/api/checkout/pub/orders(/|\?|$)
+^https?://exitocol\.vtexcommercestable\.com\.br/api/checkout/pub/gatewayCallback
+^https?://exitocol\.vtexcommercestable\.com\.br/api/checkout/pvt/
+^https?://exitocol\.vtexcommercestable\.com\.br/api/oms/pvt/
+
+# Placement verbs must never appear in any recorded request URL
+placeOrder
+startTransaction
+sendPayments
+
+# VTEX Payments APIs
+^https?://([^/]+\.)?exito\.com/api/payments/
+^https?://exitocol\.vtexcommercestable\.com\.br/api/payments/
+
+# Placetopay hosted payment gateway (specs.md §3.1)
+placetopay\.com
+placetopay\.co
+checkout\.placetopay
+redirection\.placetopay

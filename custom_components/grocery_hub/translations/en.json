@@ -190,6 +190,28 @@
         }
       }
     },
+    "approve_plan": {
+      "name": "Approve purchase plan",
+      "description": "Record explicit owner approval bound to a quote's basket_hash and max_total (INV-2, INV-7).",
+      "fields": {
+        "quote_id": {
+          "name": "Quote ID",
+          "description": "Identifier of the generated quote."
+        },
+        "basket_hash": {
+          "name": "Basket hash",
+          "description": "Exact SHA-256 basket hash of the approved plan."
+        },
+        "max_total": {
+          "name": "Maximum total (centavos)",
+          "description": "Maximum approved total in integer COP centavos."
+        },
+        "approved": {
+          "name": "Approved",
+          "description": "True to approve or false to reject the plan."
+        }
+      }
+    },
     "populate_carts": {
       "name": "Populate merchant carts",
       "description": "Populate selected merchant carts for a quoted plan after explicit cart-policy and plan approvals (INV-2; never places an order).",
@@ -200,15 +222,29 @@
         },
         "basket_hash": {
           "name": "Basket hash",
-          "description": "Exact SHA-256 basket hash being approved by the owner."
+          "description": "Exact SHA-256 basket hash (optional if already approved via approve_plan)."
         },
         "max_total": {
           "name": "Maximum total (centavos)",
-          "description": "Maximum approved total in integer COP centavos."
+          "description": "Maximum approved total in integer COP centavos (optional if already approved via approve_plan)."
         },
         "approved": {
           "name": "Explicitly approved",
-          "description": "Must be true to authorize cart population."
+          "description": "Must be true to authorize cart population (optional if already approved via approve_plan)."
+        }
+      }
+    },
+    "restore_cart": {
+      "name": "Restore merchant cart from snapshot",
+      "description": "Restore a merchant cart to a previously captured CartSnapshot (INV-2).",
+      "fields": {
+        "merchant_id": {
+          "name": "Merchant ID",
+          "description": "Merchant identifier (exito, d1, euro, vaquita)."
+        },
+        "snapshot_id": {
+          "name": "Snapshot ID",
+          "description": "Optional specific snapshot_id to restore (defaults to latest)."
         }
       }
     },

@@ -17,7 +17,7 @@ from .errors import RateLimited
 from .store import RateLimitStateRecord
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 
 BOGOTA_TZ: Final[ZoneInfo] = ZoneInfo("America/Bogota")
 
@@ -476,6 +476,16 @@ class RateLimiter:
         state.last_failure_at = now_wall
         state.last_error = reason
         await self._open_circuit(state, cfg, reason, now_wall)
+
+    async def async_warm_merchants(self, merchant_ids: Sequence[str]) -> None:
+        """Preload persisted rate-limit state off the event loop before sync reads."""
+        for merchant_id in merchant_ids:
+            await self._get_or_load_state(merchant_id)
+
+    async def async_get_merchant_budget_status(self, merchant_id: str) -> MerchantBudgetStatus:
+        """Return budget status after loading persisted state without blocking."""
+        await self._get_or_load_state(merchant_id)
+        return self.get_merchant_budget_status(merchant_id)
 
     def get_merchant_budget_status(self, merchant_id: str) -> MerchantBudgetStatus:
         """Return synchronous status snapshot for HA diagnostic sensors."""

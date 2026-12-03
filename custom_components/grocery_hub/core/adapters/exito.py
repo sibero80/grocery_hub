@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..email_code import DEFAULT_EMAIL_WAIT_S
+from ..invariants import builtin_denylist_path
 from .vtex import VtexAdapter, VtexConfig
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ EXITO_DEFAULT_CONFIG = VtexConfig(
     simulation_price_unit="centavos",
     # Éxito splits one flat delivery fee across item SLA entries (sum, don't dedupe) [V].
     simulation_fee_mode="sum",
-    denylist_path="research/exito/denylist.txt",
+    denylist_path=builtin_denylist_path("exito"),
     canary_query="leche deslactosada 1l",
     # Simulation returns minimumOrderValue: 0 and no free-shipping threshold [V].
     min_order_centavos=None,

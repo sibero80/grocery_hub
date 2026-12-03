@@ -246,6 +246,50 @@ class ResponseCache:
                 )
             )
 
+    async def aget(
+        self,
+        merchant_id: str,
+        kind: CacheKind,
+        query_key: str,
+        *,
+        address_hash: str = "",
+        region: str = "",
+        default: object = None,
+    ) -> Any:  # noqa: ANN401
+        """Async wrapper for :meth:`get` that offloads SQLite lookups."""
+        return await asyncio.to_thread(
+            self.get,
+            merchant_id,
+            kind,
+            query_key,
+            address_hash=address_hash,
+            region=region,
+            default=default,
+        )
+
+    async def aset(
+        self,
+        merchant_id: str,
+        kind: CacheKind,
+        query_key: str,
+        value: object,
+        *,
+        address_hash: str = "",
+        region: str = "",
+        ttl_seconds: float | None = None,
+    ) -> None:
+        """Async wrapper for :meth:`set` that offloads SQLite persistence."""
+        await asyncio.to_thread(
+            self.set,
+            merchant_id,
+            kind,
+            query_key,
+            value,
+            address_hash=address_hash,
+            region=region,
+            ttl_seconds=ttl_seconds,
+        )
+
     def invalidate(
         self,
         merchant_id: str,

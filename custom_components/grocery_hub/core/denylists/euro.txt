@@ -1,0 +1,35 @@
+# INV-1 URL Denylist for eurosupermercados.com.co (VTEX IO)
+# Loaded as Python regexes by core/invariants.py:load_denylist_file()
+# Must block all checkout, payment, transaction, and order-placement endpoints
+# WITHOUT blocking read-only:
+#   - /api/checkout/pub/orderForms/simulation
+#   - /api/checkout/pub/regions
+#   - GET /api/checkout/pub/orderForm
+#   - GET /api/oms/user/orders
+
+# VTEX Checkout UI & order confirmation pages
+^https?://(?:www\.)?eurosupermercados\.com\.co/checkout(?:/|$|\?|#)
+/checkout/(?:#/)?(?:cart|email|profile|shipping|payment|orderPlaced|placeOrder)
+
+# VTEX Checkout transaction, order creation, and payment attachment APIs
+/api/checkout/pub/orderForm/[^/]+/transaction\b
+/api/checkout/pub/orderForm/[^/]+/attachments/paymentData\b
+/api/checkout/pub/orderForm/[^/]+/payments\b
+/api/checkout/pub/orders\b
+/api/checkout/pub/gatewayCallback\b
+/api/checkout/pvt/
+
+# VTEX Payments & PCI gateway APIs
+/api/payments/
+^https?://[^/]*\.vtexpayments\.com\.br/
+
+# Observed Euro Supermercados payment gateways / methods (from paymentSystems & terms)
+mercadopago\.(?:com|com\.co)
+pse\.com\.co
+nequi\.com\.co
+sistecredito\.com
+placetopay
+
+# Generic order-placement / payment confirmation patterns
+(?:^|[/?#&._-])place[-_]?order\b
+/(?:payments?|pagar|finalizar[-_]?compra|confirm[-_]?order|checkout/pay)(?:/|\?|$)

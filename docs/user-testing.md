@@ -25,6 +25,10 @@ python3 -m tools.ha_deploy --host homeassistant.local --user hassio --dry-run
 python3 -m tools.ha_deploy --host homeassistant.local --user hassio \
     --secrets-file ~/exito.json --restart
 
+# If the SSH add-on user lacks a Supervisor API token, pass --skip-check and validate via HA/OpenCode:
+python3 -m tools.ha_deploy --host homeassistant.local --user hassio \
+    --secrets-file ~/exito.json --skip-check
+
 # If the config check fails, the tool restores the previous deployment automatically.
 # To roll back manually later:
 python3 -m tools.ha_deploy --host homeassistant.local --user hassio --rollback

@@ -13,7 +13,9 @@ from threading import RLock
 from typing import TYPE_CHECKING, Any, Final
 
 from .models import (
+    Availability,
     CartItem,
+    CartPolicyChoice,
     CartSnapshot,
     MatchLevel,
     Merchant,
@@ -22,6 +24,7 @@ from .models import (
     Offer,
     Order,
     OrderLine,
+    PlanApproval,
     PurchasePlan,
     ShippingQuote,
 )
@@ -31,7 +34,7 @@ from .secrets import redact_text
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-SCHEMA_VERSION: Final[int] = 1
+SCHEMA_VERSION: Final[int] = 2
 HEARTBEAT_INTERVAL: Final[timedelta] = timedelta(hours=24)
 
 _VALID_PRICE_SOURCES: Final[frozenset[str]] = frozenset(
@@ -197,7 +200,23 @@ _MIGRATION_V1: Final[tuple[str, ...]] = (
     "CREATE INDEX IF NOT EXISTS idx_cache_entries_expires ON cache_entries(expires_at)",
 )
 
-_MIGRATIONS: Final[tuple[tuple[int, tuple[str, ...]], ...]] = ((1, _MIGRATION_V1),)
+_MIGRATION_V2: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE IF NOT EXISTS quote_metadata (
+        quote_id TEXT PRIMARY KEY REFERENCES quotes(id) ON DELETE CASCADE,
+        availabilities_json TEXT NOT NULL DEFAULT '[]',
+        shipping_quotes_json TEXT NOT NULL DEFAULT '[]',
+        cart_policies_json TEXT NOT NULL DEFAULT '{}',
+        approval_json TEXT,
+        updated_at TEXT NOT NULL
+    )
+    """,
+)
+
+_MIGRATIONS: Final[tuple[tuple[int, tuple[str, ...]], ...]] = (
+    (1, _MIGRATION_V1),
+    (2, _MIGRATION_V2),
+)
 
 
 def _to_utc(dt: datetime | None) -> datetime:
@@ -319,6 +338,18 @@ class QuoteRecord:
     request_json: str
     plan: PurchasePlan
     status: str
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteMetadataRecord:
+    """Stored freshness, cart-policy, and approval metadata for a quote."""
+
+    quote_id: str
+    availabilities: tuple[Availability, ...]
+    shipping_quotes: tuple[ShippingQuote, ...]
+    cart_policies: dict[str, CartPolicyChoice]
+    approval: PlanApproval | None
+    updated_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -1333,6 +1364,114 @@ class GroceryStore:
             status=str(row["status"]),
         )
 
+    def save_quote_metadata(
+        self,
+        quote_id: str,
+        *,
+        availabilities: Sequence[Availability] = (),
+        shipping_quotes: Sequence[ShippingQuote] = (),
+        cart_policies: Mapping[str, CartPolicyChoice] | None = None,
+        approval: PlanApproval | None = None,
+        updated_at: datetime | None = None,
+    ) -> None:
+        """Persist quote freshness, cart policies, and optional approval across restarts."""
+        avail_json = json.dumps(
+            [a.to_dict() for a in availabilities], sort_keys=True, ensure_ascii=False
+        )
+        ship_json = json.dumps(
+            [s.to_dict() for s in shipping_quotes], sort_keys=True, ensure_ascii=False
+        )
+        pol_json = json.dumps(
+            {k: v.to_dict() for k, v in (cart_policies or {}).items()},
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        approval_json = (
+            json.dumps(approval.to_dict(), sort_keys=True, ensure_ascii=False)
+            if approval is not None
+            else None
+        )
+        ts_str = _format_ts(_to_utc(updated_at))
+        with self._lock:
+            conn = self._connect()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO quote_metadata (
+                        quote_id, availabilities_json, shipping_quotes_json,
+                        cart_policies_json, approval_json, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(quote_id) DO UPDATE SET
+                        availabilities_json = excluded.availabilities_json,
+                        shipping_quotes_json = excluded.shipping_quotes_json,
+                        cart_policies_json = excluded.cart_policies_json,
+                        approval_json = COALESCE(
+                            excluded.approval_json, quote_metadata.approval_json
+                        ),
+                        updated_at = excluded.updated_at
+                    """,
+                    (quote_id, avail_json, ship_json, pol_json, approval_json, ts_str),
+                )
+
+    def save_quote_approval(
+        self,
+        quote_id: str,
+        approval: PlanApproval,
+        *,
+        updated_at: datetime | None = None,
+    ) -> None:
+        """Persist or update the owner's PlanApproval for an existing quote."""
+        approval_json = json.dumps(approval.to_dict(), sort_keys=True, ensure_ascii=False)
+        ts_str = _format_ts(_to_utc(updated_at))
+        with self._lock:
+            conn = self._connect()
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO quote_metadata (quote_id, approval_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(quote_id) DO UPDATE SET
+                        approval_json = excluded.approval_json,
+                        updated_at = excluded.updated_at
+                    """,
+                    (quote_id, approval_json, ts_str),
+                )
+
+    def get_quote_metadata(self, quote_id: str) -> QuoteMetadataRecord | None:
+        """Load persisted freshness, policy, and approval metadata for quote_id."""
+        with self._lock:
+            conn = self._connect()
+            row = conn.execute(
+                """
+                SELECT quote_id, availabilities_json, shipping_quotes_json,
+                       cart_policies_json, approval_json, updated_at
+                FROM quote_metadata
+                WHERE quote_id = ?
+                """,
+                (quote_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            avails_raw = json.loads(str(row["availabilities_json"]))
+            ships_raw = json.loads(str(row["shipping_quotes_json"]))
+            pols_raw = json.loads(str(row["cart_policies_json"]))
+            approval_raw = row["approval_json"]
+            return QuoteMetadataRecord(
+                quote_id=str(row["quote_id"]),
+                availabilities=tuple(Availability.from_dict(a) for a in avails_raw),
+                shipping_quotes=tuple(ShippingQuote.from_dict(s) for s in ships_raw),
+                cart_policies={
+                    str(k): CartPolicyChoice.from_dict(v) for k, v in pols_raw.items()
+                },
+                approval=(
+                    PlanApproval.from_dict(json.loads(str(approval_raw)))
+                    if approval_raw is not None
+                    else None
+                ),
+                updated_at=_parse_ts(str(row["updated_at"])),
+            )
+
     # ------------------------------------------------------------------
     # Cart snapshots (INV-2 safety / restore)
     # ------------------------------------------------------------------
@@ -1938,6 +2077,46 @@ class GroceryStore:
     async def async_list_quotes(self, *, limit: int = 50) -> list[QuoteRecord]:
         """Async wrapper for list_quotes()."""
         return await asyncio.to_thread(self.list_quotes, limit=limit)
+
+    async def async_save_quote_metadata(
+        self,
+        quote_id: str,
+        *,
+        availabilities: Sequence[Availability] = (),
+        shipping_quotes: Sequence[ShippingQuote] = (),
+        cart_policies: Mapping[str, CartPolicyChoice] | None = None,
+        approval: PlanApproval | None = None,
+        updated_at: datetime | None = None,
+    ) -> None:
+        """Async wrapper for save_quote_metadata()."""
+        await asyncio.to_thread(
+            self.save_quote_metadata,
+            quote_id,
+            availabilities=availabilities,
+            shipping_quotes=shipping_quotes,
+            cart_policies=cart_policies,
+            approval=approval,
+            updated_at=updated_at,
+        )
+
+    async def async_save_quote_approval(
+        self,
+        quote_id: str,
+        approval: PlanApproval,
+        *,
+        updated_at: datetime | None = None,
+    ) -> None:
+        """Async wrapper for save_quote_approval()."""
+        await asyncio.to_thread(
+            self.save_quote_approval,
+            quote_id,
+            approval,
+            updated_at=updated_at,
+        )
+
+    async def async_get_quote_metadata(self, quote_id: str) -> QuoteMetadataRecord | None:
+        """Async wrapper for get_quote_metadata()."""
+        return await asyncio.to_thread(self.get_quote_metadata, quote_id)
 
     async def async_save_cart_snapshot(self, snapshot: CartSnapshot) -> int:
         """Async wrapper for save_cart_snapshot()."""

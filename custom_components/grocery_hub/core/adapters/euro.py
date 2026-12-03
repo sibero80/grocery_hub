@@ -32,6 +32,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..errors import SchemaDrift, Unavailable
+from ..invariants import builtin_denylist_path
 from .vtex import VtexAdapter, VtexConfig
 
 if TYPE_CHECKING:
@@ -65,7 +66,7 @@ EURO_DEFAULT_CONFIG = VtexConfig(
     region_mode="dane_and_geo",
     search_price_unit="pesos",
     simulation_price_unit="centavos",
-    denylist_path="research/euro/denylist.txt",
+    denylist_path=builtin_denylist_path("euro"),
     canary_query="leche deslactosada 1l",
     min_order_centavos=EURO_DEFAULT_MIN_ORDER_CENTAVOS,
     free_over_centavos=None,

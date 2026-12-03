@@ -88,7 +88,9 @@ All services are exposed under the `grocery_hub` domain:
 | Service | Description |
 |---|---|
 | `grocery_hub.quote_list` | Parse a Spanish shopping list (or load open items from Grocy), compare enabled merchants, and return an optimal COP purchase plan without mutating carts. |
-| `grocery_hub.populate_carts` | Populate selected merchant carts for a quoted plan after explicit `CartPolicyChoice` and `PlanApproval` checks (**never places an order**). |
+| `grocery_hub.approve_plan` | Record explicit owner approval (or rejection) bound to a quote's `basket_hash` and `max_total` (`INV-2`, `INV-7`). |
+| `grocery_hub.populate_carts` | Populate selected merchant carts for an approved plan after explicit `CartPolicyChoice` and `PlanApproval` checks (**never places an order**). |
+| `grocery_hub.restore_cart` | Restore a merchant cart to a previously captured `CartSnapshot` (`INV-2`). |
 | `grocery_hub.refresh_prices` | Run a polite, rate-limited price refresh for watched Grocy products and merchant schema-drift health canaries. |
 | `grocery_hub.import_orders` | Import historical merchant orders into SQLite and optionally bootstrap high-confidence SKU mappings. |
 | `grocery_hub.resolve_mapping` | Confirm, deactivate, or reject a Grocy-product to merchant-SKU mapping in SQLite. |

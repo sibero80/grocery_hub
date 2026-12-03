@@ -110,11 +110,14 @@ DEFAULT_UPDATE_INTERVAL: Final[timedelta] = timedelta(minutes=15)
 # HA Bus Events (§14)
 EVENT_QUOTE_READY: Final[str] = "grocery_hub_quote_ready"
 EVENT_QUESTION: Final[str] = "grocery_hub_question"
+EVENT_CART_POPULATED: Final[str] = "grocery_hub_cart_populated"
 EVENT_ERROR: Final[str] = "grocery_hub_error"
 
 # HA Services (§14; INV-1: NEVER register place_order before Phase 3)
 SERVICE_QUOTE_LIST: Final[str] = "quote_list"
+SERVICE_APPROVE_PLAN: Final[str] = "approve_plan"
 SERVICE_POPULATE_CARTS: Final[str] = "populate_carts"
+SERVICE_RESTORE_CART: Final[str] = "restore_cart"
 SERVICE_REFRESH_PRICES: Final[str] = "refresh_prices"
 SERVICE_IMPORT_ORDERS: Final[str] = "import_orders"
 SERVICE_RESOLVE_MAPPING: Final[str] = "resolve_mapping"
@@ -123,7 +126,9 @@ SERVICE_RESET_LOGIN_LOCKOUT: Final[str] = "reset_login_lockout"
 
 ALL_SERVICES: Final[tuple[str, ...]] = (
     SERVICE_QUOTE_LIST,
+    SERVICE_APPROVE_PLAN,
     SERVICE_POPULATE_CARTS,
+    SERVICE_RESTORE_CART,
     SERVICE_REFRESH_PRICES,
     SERVICE_IMPORT_ORDERS,
     SERVICE_RESOLVE_MAPPING,

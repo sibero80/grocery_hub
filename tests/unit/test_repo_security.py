@@ -111,8 +111,11 @@ def test_inv1_no_place_order_definition_in_adapter_sources() -> None:
 @pytest.mark.parametrize("merchant", ["exito", "d1", "euro", "vaquita"])
 def test_inv1_merchant_denylists_block_checkout_and_spare_reads(merchant: str) -> None:
     denylist_path = RESEARCH_DIR / merchant / "denylist.txt"
+    packaged_path = CORE_DIR / "denylists" / f"{merchant}.txt"
     assert denylist_path.is_file(), f"missing denylist for {merchant}"
-    patterns = invariants.load_denylist_file(denylist_path)
+    assert packaged_path.is_file(), f"missing packaged denylist for {merchant}"
+    assert packaged_path.read_text(encoding="utf-8") == denylist_path.read_text(encoding="utf-8")
+    patterns = invariants.load_denylist_file(packaged_path)
     assert patterns, f"empty denylist for {merchant}"
 
     # Merchant list plus the baseline must block checkout/payment endpoints.
@@ -124,6 +127,47 @@ def test_inv1_merchant_denylists_block_checkout_and_spare_reads(merchant: str) -
     for url in READ_ONLY_URLS:
         assert invariants.matches_denylist(url, patterns) is None, url
         assert invariants.matches_denylist(url) is None, url
+
+
+def test_isolated_hacs_package_instantiates_all_adapters_without_research(
+    tmp_path: Path,
+) -> None:
+    """Simulated HACS / HA deploy (only custom_components/grocery_hub, no research/)."""
+    import shutil
+    import sys
+
+    component_src = REPO_ROOT / "custom_components" / "grocery_hub"
+    component_dst = tmp_path / "custom_components" / "grocery_hub"
+    shutil.copytree(
+        component_src,
+        component_dst,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+
+    script = (
+        "import sys\n"
+        "sys.path.insert(0, '.')\n"
+        "from custom_components.grocery_hub.core.ratelimit import RateLimiter\n"
+        "from custom_components.grocery_hub.core.http_client import ManagedHttpSessionFactory\n"
+        "from custom_components.grocery_hub.core.adapters.exito import ExitoAdapter\n"
+        "from custom_components.grocery_hub.core.adapters.d1 import D1Adapter\n"
+        "from custom_components.grocery_hub.core.adapters.euro import EuroAdapter\n"
+        "from custom_components.grocery_hub.core.adapters.vaquita import VaquitaAdapter\n"
+        "from custom_components.grocery_hub.core.invariants import matches_denylist\n"
+        "sf = ManagedHttpSessionFactory(RateLimiter())\n"
+        "for cls in (ExitoAdapter, D1Adapter, EuroAdapter, VaquitaAdapter):\n"
+        "    ad = cls(sf)\n"
+        "    assert matches_denylist('https://www.exito.com/checkout', ad._denylist_patterns)\n"
+        "    print(ad.id)\n"
+    )
+    proc = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.splitlines() == ["exito", "d1", "euro", "vaquita"]
 
 
 # ---------------------------------------------------------------- INV-3

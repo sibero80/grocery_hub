@@ -20,7 +20,7 @@ import os
 import re
 import secrets
 from collections import deque
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol, runtime_checkable
@@ -125,6 +125,7 @@ class N8nCodeProvider:
     token: RedactedSecret | None = None
     timeout_s: float = DEFAULT_WEBHOOK_TIMEOUT_S
     transport: WebhookTransport | None = field(default=None, repr=False, compare=False)
+    on_seen_change: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     _seen_message_ids: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     _seen_message_order: deque[str] = field(
         default_factory=deque, init=False, repr=False, compare=False
@@ -152,7 +153,16 @@ class N8nCodeProvider:
                 "(it is the HTTP budget, not the wait)"
             )
 
-    def _remember_message_id(self, message_id: str) -> None:
+    def _notify_seen_change(self) -> None:
+        callback = self.on_seen_change
+        if callback is None:
+            return
+        try:
+            callback()
+        except Exception as exc:  # pragma: no cover - persistence must never break login
+            _LOGGER.debug("Seen message ID hook failed: %s", type(exc).__name__)
+
+    def _remember_message_id(self, message_id: str, *, notify: bool = True) -> None:
         """Record a consumed mail ID, evicting the oldest once the cap is reached."""
         if message_id in self._seen_message_ids:
             return
@@ -160,6 +170,22 @@ class N8nCodeProvider:
         self._seen_message_order.append(message_id)
         while len(self._seen_message_order) > MAX_SEEN_MESSAGE_IDS:
             self._seen_message_ids.discard(self._seen_message_order.popleft())
+        if notify:
+            self._notify_seen_change()
+
+    def export_seen_message_ids(self) -> list[str]:
+        """Return bounded consumed message IDs in oldest-to-newest order."""
+        return list(self._seen_message_order)
+
+    def restore_seen_message_ids(self, ids: object) -> None:
+        """Rehydrate consumed message IDs from storage, ignoring malformed entries."""
+        if not isinstance(ids, Sequence) or isinstance(ids, str | bytes):
+            return
+        for raw_id in ids:
+            if isinstance(raw_id, str):
+                cleaned = raw_id.strip()
+                if cleaned:
+                    self._remember_message_id(cleaned, notify=False)
 
     async def fetch_code(
         self,

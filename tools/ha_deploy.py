@@ -178,6 +178,7 @@ def deploy(
     secrets_file: Path | None = None,
     restart: bool = False,
     rollback: bool = False,
+    skip_check: bool = False,
     dry_run: bool = False,
 ) -> int:
     """Copy the component (and optional secret) to the host, then optionally restart."""
@@ -207,8 +208,12 @@ def deploy(
         if secret_payload is not None:
             target = f"{config_dir}/grocery_hub/secrets/exito.json"
             print(f"would write {len(secret_payload)} bytes to {target} (previous kept as backup)")
-        print(f"would run: ha core check{' && ha core restart' if restart else ''}")
-        print("on check failure: would restore the previous component and secret")
+        print(
+            f"would run: {'skip ha core check' if skip_check else 'ha core check'}"
+            f"{' && ha core restart' if restart else ''}"
+        )
+        if not skip_check:
+            print("on check failure: would restore the previous component and secret")
         return 0
 
     _run([*ssh, extract], payload=payload)
@@ -217,20 +222,23 @@ def deploy(
         _run([*ssh, build_secret_command(config_dir)], payload=secret_payload)
         print("wrote grocery_hub/secrets/exito.json (0600)")
 
-    try:
-        _run([*ssh, "ha core check"])
-    except subprocess.CalledProcessError:
-        print("config check failed; restoring the previous deployment", file=sys.stderr)
+    if not skip_check:
         try:
-            _run([*ssh, build_rollback_command(config_dir)])
-            print("rollback complete", file=sys.stderr)
-        except subprocess.CalledProcessError as rollback_exc:
-            print(f"rollback also failed: {rollback_exc}", file=sys.stderr)
-        raise
+            _run([*ssh, "ha core check"])
+        except subprocess.CalledProcessError:
+            print("config check failed; restoring the previous deployment", file=sys.stderr)
+            try:
+                _run([*ssh, build_rollback_command(config_dir)])
+                print("rollback complete", file=sys.stderr)
+            except subprocess.CalledProcessError as rollback_exc:
+                print(f"rollback also failed: {rollback_exc}", file=sys.stderr)
+            raise
 
     if restart:
         _run([*ssh, "ha core restart"])
         print("restarted Home Assistant Core")
+    elif skip_check:
+        print("uploaded without running ha core check; validate with HA/OpenCode before restart")
     else:
         print("config check passed; restart Core or reload the Grocery Hub entry")
     return 0
@@ -264,6 +272,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="restore the component/secret backed up by the previous deploy",
     )
+    parser.add_argument(
+        "--skip-check",
+        action="store_true",
+        help="skip `ha core check` (e.g. when SSH user lacks a Supervisor API token)",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -279,6 +292,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             secrets_file=args.secrets_file,
             restart=args.restart,
             rollback=args.rollback,
+            skip_check=args.skip_check,
             dry_run=args.dry_run,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:

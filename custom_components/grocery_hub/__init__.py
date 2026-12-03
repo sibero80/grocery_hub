@@ -56,11 +56,13 @@ async def async_setup_entry(
     entry: GroceryHubConfigEntry,
 ) -> bool:
     """Set up Grocery Hub from a config entry."""
-    from .const import DOMAIN, PLATFORMS
+    from .const import DOMAIN, PLATFORMS, SUPPORTED_MERCHANTS
     from .coordinator import GroceryHubCoordinator
+    from .core.invariants import prewarm_builtin_denylists
     from .services import async_setup_services
 
     hass.data.setdefault(DOMAIN, {})
+    await hass.async_add_executor_job(prewarm_builtin_denylists, SUPPORTED_MERCHANTS)
     coordinator = GroceryHubCoordinator(hass, entry)
     await coordinator.async_initialize()
     await coordinator.async_config_entry_first_refresh()
@@ -75,7 +77,9 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     try:
-        panel_mod: Any = importlib.import_module(".panel", package=__package__)
+        panel_mod: Any = await hass.async_add_executor_job(
+            importlib.import_module, ".panel", __package__
+        )
         register_fn = getattr(panel_mod, "async_register_panel", None)
         if callable(register_fn):
             await register_fn(
@@ -112,7 +116,9 @@ async def async_unload_entry(
     if not remaining_entries:
         await async_unload_services(hass)
         try:
-            panel_mod: Any = importlib.import_module(".panel", package=__package__)
+            panel_mod: Any = await hass.async_add_executor_job(
+                importlib.import_module, ".panel", __package__
+            )
             unregister_fn = getattr(panel_mod, "async_unregister_panel", None)
             if callable(unregister_fn):
                 await unregister_fn(hass)

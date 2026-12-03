@@ -34,6 +34,7 @@ PANEL_ELEMENT_NAME: Final[str] = "grocery-hub-panel"
 PANEL_FRONTEND_URL: Final[str] = "grocery_hub"
 PANEL_STATIC_URL: Final[str] = "/grocery_hub_panel/grocery-hub-panel.js"
 PANEL_JS_PATH: Final[Path] = Path(__file__).resolve().parent / "frontend" / "grocery-hub-panel.js"
+PANEL_HTTP_REGISTERED_KEY: Final[str] = "panel_http_registered"
 PANEL_REGISTERED_KEY: Final[str] = "panel_registered"
 
 __all__ = [
@@ -89,12 +90,15 @@ async def async_register_panel(
         )
         domain_data[PANEL_STATE_KEY] = state
 
-    if not domain_data.get(PANEL_REGISTERED_KEY):
+    if not domain_data.get(PANEL_HTTP_REGISTERED_KEY):
         await hass.http.async_register_static_paths(
             [static_path_config(PANEL_STATIC_URL, str(PANEL_JS_PATH), False)]
         )
         for view in build_panel_views(lambda: domain_data[PANEL_STATE_KEY]):
             hass.http.register_view(view)
+        domain_data[PANEL_HTTP_REGISTERED_KEY] = True
+
+    if not domain_data.get(PANEL_REGISTERED_KEY):
         await panel_custom.async_register_panel(
             hass,
             webcomponent_name=PANEL_ELEMENT_NAME,

@@ -25,19 +25,19 @@ quote_list:
       selector:
         boolean:
 
-populate_carts:
-  name: Populate merchant carts
-  description: Populate selected merchant carts for a quoted plan after explicit cart-policy and plan approvals (INV-2; never places an order).
+approve_plan:
+  name: Approve purchase plan
+  description: Record explicit owner approval (or rejection) bound to a quote's basket_hash and max_total (INV-2, INV-7).
   fields:
     quote_id:
       name: Quote ID
-      description: Identifier of the generated quote to populate.
+      description: Identifier of the generated quote being approved.
       required: true
       selector:
         text:
     basket_hash:
       name: Basket hash
-      description: Exact SHA-256 basket hash of the approved plan.
+      description: Exact SHA-256 basket hash of the plan being approved.
       required: true
       selector:
         text:
@@ -51,11 +51,66 @@ populate_carts:
           max: 1000000000
           mode: box
     approved:
-      name: Explicitly approved
-      description: Must be true to authorize cart population.
-      required: true
+      name: Approved
+      description: Whether the owner approves (true) or rejects (false) this plan.
+      required: false
+      default: true
       selector:
         boolean:
+
+populate_carts:
+  name: Populate merchant carts
+  description: Populate selected merchant carts for a quoted plan after explicit cart-policy and plan approvals (INV-2; never places an order).
+  fields:
+    quote_id:
+      name: Quote ID
+      description: Identifier of the generated quote to populate.
+      required: true
+      selector:
+        text:
+    basket_hash:
+      name: Basket hash
+      description: Exact SHA-256 basket hash (optional if already approved via approve_plan).
+      required: false
+      selector:
+        text:
+    max_total:
+      name: Maximum total (centavos)
+      description: Approved maximum total in integer COP centavos (optional if already approved via approve_plan).
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000000
+          mode: box
+    approved:
+      name: Explicitly approved
+      description: Must be true to authorize cart population (optional if already approved via approve_plan).
+      required: false
+      selector:
+        boolean:
+
+restore_cart:
+  name: Restore merchant cart from snapshot
+  description: Restore a merchant cart to a previously captured CartSnapshot (INV-2).
+  fields:
+    merchant_id:
+      name: Merchant ID
+      description: Target merchant identifier.
+      required: true
+      selector:
+        select:
+          options:
+            - exito
+            - d1
+            - euro
+            - vaquita
+    snapshot_id:
+      name: Snapshot ID
+      description: Optional specific snapshot_id to restore (defaults to latest).
+      required: false
+      selector:
+        text:
 
 refresh_prices:
   name: Refresh watchlist prices
