@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   lint-type-test:
@@ -38,3 +39,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+          # `brands` requires a PR to `home-assistant/brands` for HACS Default Store inclusion
+          # and is not required for HACS Custom Repository installation.
+          ignore: brands
