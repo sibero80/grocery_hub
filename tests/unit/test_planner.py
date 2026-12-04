@@ -1247,3 +1247,89 @@ async def test_cleaned_three_bag_taxonomy_search_query_routes_to_organic_pet_bag
     assert res.demands[0].raw_text == "bolsas mascota"
     assert res.plan.per_merchant[0].items[0].sku == "EU-PET-50"
     store.close()
+
+
+def test_unique_head_noun_containment_links_cleanly_without_false_positives() -> None:
+    catalog = [
+        GrocyProduct(
+            id=37,
+            name="Mantequilla con Sal Colanta 250 g",
+            brand="Colanta",
+            variant="Con Sal",
+            size_text="250 g",
+            brand_policy="brand_locked",
+        ),
+        GrocyProduct(
+            id=92,
+            name="Quesito Fresco El Zarzal 400 g",
+            brand="El Zarzal",
+            size_text="400 g",
+            brand_policy="brand_locked",
+        ),
+        GrocyProduct(
+            id=81,
+            name="Detergente Líquido Ropa 1800 ml",
+            size_text="1800 ml",
+            category="Aseo Casa",
+            brand_policy="brand_agnostic",
+            search_query="detergente liquido 1800 ml",
+        ),
+        GrocyProduct(
+            id=169,
+            name="Shampoo Pantene Bambú 400 ml",
+            brand="Pantene",
+            variant="Bambú",
+            size_text="400 ml",
+            brand_policy="brand_locked",
+        ),
+        GrocyProduct(
+            id=117,
+            name="Churu Gato Salmón 4x14 g",
+            brand="Churu",
+            variant="Salmón",
+            size_text="56 g",
+        ),
+        GrocyProduct(
+            id=64,
+            name="Lavaloza Líquido Limón 2x1500 ml",
+            variant="Limón",
+            size_text="2x1500 ml",
+            brand_policy="brand_agnostic",
+        ),
+        GrocyProduct(
+            id=125,
+            name="Desodorante Hombre Nivea Black & White 50 ml",
+            brand="Nivea",
+            brand_policy="brand_locked",
+        ),
+        GrocyProduct(
+            id=126,
+            name="Desodorante Mujer Rexona Clinical Classic 50 ml",
+            brand="Rexona",
+            brand_policy="brand_locked",
+        ),
+    ]
+    demands, _ = parse_shopping_list(
+        "mantequilla, quesito, detergente, shampoo, salmón, limón, mantequilla sin sal, "
+        "desodorante",
+        grocy_products=catalog,
+    )
+    by_raw = {d.raw_text: d for d in demands}
+    assert by_raw["mantequilla"].grocy_product_id == 37
+    assert by_raw["mantequilla"].brand_lock is True
+    assert by_raw["quesito"].grocy_product_id == 92
+    assert by_raw["detergente"].grocy_product_id == 81
+    assert by_raw["detergente"].brand_policy == "brand_agnostic"
+    assert by_raw["shampoo"].grocy_product_id == 169
+
+    # Head-noun & incompatible-attribute guards prevent false linking
+    assert by_raw["salmón"].grocy_product_id is None
+    assert by_raw["limón"].grocy_product_id is None
+    assert by_raw["mantequilla sin sal"].grocy_product_id is None
+
+    # Multi-match stays unlinked so find_ambiguous_grocy_candidates presents all options
+    assert by_raw["desodorante"].grocy_product_id is None
+    assert [c.id for c in find_ambiguous_grocy_candidates(by_raw["desodorante"], catalog)] == [
+        125,
+        126,
+    ]

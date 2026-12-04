@@ -360,6 +360,32 @@ def _looks_unparseable_segment(segment: str) -> bool:
     return len(words) > _MAX_DETERMINISTIC_WORDS
 
 
+def _build_linked_demand(demand: Demand, gp: GrocyProduct) -> Demand:
+    eff_policy = resolve_brand_policy(gp, demand)
+    eff_req = demand.required_attributes or gp.required_attributes
+    eff_pack = (
+        demand.preferred_pack_size
+        if demand.preferred_pack_size is not None
+        else (
+            gp.size_text
+            if parse_pack_optional(demand.raw_text) is None
+            else None
+        )
+    )
+    return Demand(
+        request_item_id=demand.request_item_id,
+        raw_text=demand.raw_text,
+        qty=demand.qty,
+        grocy_product_id=gp.id,
+        unit=demand.unit,
+        allow_substitutes=demand.allow_substitutes and gp.allow_substitutes,
+        brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
+        brand_policy=eff_policy,
+        required_attributes=eff_req,
+        preferred_pack_size=eff_pack,
+    )
+
+
 def _link_grocy_product(
     demand: Demand,
     grocy_products: Sequence[GrocyProduct],
@@ -368,30 +394,7 @@ def _link_grocy_product(
     if demand.grocy_product_id is not None:
         for gp in grocy_products:
             if gp.id == demand.grocy_product_id:
-                eff_policy = resolve_brand_policy(gp, demand)
-                eff_req = demand.required_attributes or gp.required_attributes
-                eff_pack = (
-                    demand.preferred_pack_size
-                    if demand.preferred_pack_size is not None
-                    else (
-                        gp.size_text
-                        if parse_pack_optional(demand.raw_text) is None
-                        else None
-                    )
-                )
-                enriched = Demand(
-                    request_item_id=demand.request_item_id,
-                    raw_text=demand.raw_text,
-                    qty=demand.qty,
-                    grocy_product_id=gp.id,
-                    unit=demand.unit,
-                    allow_substitutes=demand.allow_substitutes and gp.allow_substitutes,
-                    brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
-                    brand_policy=eff_policy,
-                    required_attributes=eff_req,
-                    preferred_pack_size=eff_pack,
-                )
-                return enriched, gp
+                return _build_linked_demand(demand, gp), gp
         return demand, None
 
     if not grocy_products:
@@ -400,6 +403,10 @@ def _link_grocy_product(
     demand_tokens = tokenize_product(demand.raw_text)
     demand_attrs = extract_attributes(demand.raw_text)
     demand_core = demand_tokens.core_tokens or demand_tokens.tokens
+    present_ids = {p.id for p in grocy_products}
+    eligible_entries: list[
+        tuple[GrocyProduct, tuple[str, ...], tuple[str, ...], frozenset[str]]
+    ] = []
     best_gp: GrocyProduct | None = None
     best_rank: tuple[float, int, int, int, int, int] = (-1.0, 0, 0, 0, 0, 0)
 
@@ -429,6 +436,7 @@ def _link_grocy_product(
         )
         gp_name_tokens = tokenize_product(gp.name, brand=gp.brand)
         gp_name_core = gp_name_tokens.core_tokens or gp_name_tokens.tokens
+        eligible_entries.append((gp, gp_tokens.tokens, gp_name_core, gp_attrs))
         name_score = (
             token_set_similarity(demand_core, gp_name_core, use_rapidfuzz=False)
             if demand_core and gp_name_core
@@ -449,30 +457,39 @@ def _link_grocy_product(
             best_gp = gp
 
     if best_gp is not None and best_rank[0] >= 0.85:
-        eff_policy = resolve_brand_policy(best_gp, demand)
-        eff_req = demand.required_attributes or best_gp.required_attributes
-        eff_pack = (
-            demand.preferred_pack_size
-            if demand.preferred_pack_size is not None
-            else (
-                best_gp.size_text
-                if parse_pack_optional(demand.raw_text) is None
-                else None
-            )
-        )
-        linked = Demand(
-            request_item_id=demand.request_item_id,
-            raw_text=demand.raw_text,
-            qty=demand.qty,
-            grocy_product_id=best_gp.id,
-            unit=demand.unit,
-            allow_substitutes=demand.allow_substitutes and best_gp.allow_substitutes,
-            brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
-            brand_policy=eff_policy,
-            required_attributes=eff_req,
-            preferred_pack_size=eff_pack,
-        )
-        return linked, best_gp
+        return _build_linked_demand(demand, best_gp), best_gp
+
+    # Unique head-noun containment fallback when Grocy adds descriptor words (e.g. "mantequilla"
+    # -> "Mantequilla con Sal Colanta 250 g") and exactly 1 non-child catalog product matches.
+    d_core_ordered = [
+        _singularize_es(tok)
+        for tok in demand_core
+        if _singularize_es(tok) not in {"bolsa", "rollo", "paquete"}
+    ]
+    if d_core_ordered:
+        d_head = d_core_ordered[0]
+        d_core_set = set(d_core_ordered)
+        containment_hits: list[GrocyProduct] = []
+        for gp, gp_all_toks, gp_name_core, gp_attrs in eligible_entries:
+            if gp.parent_product_id is not None and gp.parent_product_id in present_ids:
+                continue
+            if demand_attrs and not (demand_attrs <= gp_attrs):
+                continue
+            gp_name_sing = [
+                _singularize_es(tok)
+                for tok in gp_name_core
+                if _singularize_es(tok) not in {"bolsa", "rollo", "paquete"}
+            ]
+            if not gp_name_sing or gp_name_sing[0] != d_head:
+                continue
+            gp_full_sing = {_singularize_es(tok) for tok in gp_all_toks}
+            if d_core_set <= (set(gp_name_sing) | gp_full_sing):
+                containment_hits.append(gp)
+        if len(containment_hits) == 1 and not find_ambiguous_grocy_candidates(
+            demand, grocy_products
+        ):
+            unique_gp = containment_hits[0]
+            return _build_linked_demand(demand, unique_gp), unique_gp
 
     return demand, None
 
@@ -1854,6 +1871,14 @@ class QuotePlanner:
                         if gp is not None and gp.search_query
                         else demand.raw_text
                     ).strip()
+                    if (
+                        gp is not None
+                        and not gp.search_query
+                        and eff_policy == "brand_locked"
+                        and gp.brand
+                        and normalize_text(gp.brand) not in normalize_text(search_query)
+                    ):
+                        search_query = f"{search_query} {gp.brand.strip()}"
                     if demand.required_attributes:
                         norm_q = normalize_text(search_query)
                         missing_attrs = [
