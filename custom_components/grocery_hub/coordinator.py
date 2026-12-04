@@ -108,6 +108,7 @@ from .core.models import (
     CartPolicy,
     CartPolicyChoice,
     CartSnapshot,
+    Demand,
     MatchLevel,
     Merchant,
     MerchantKind,
@@ -636,6 +637,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         }
         self._pending_questions[question_id] = entry
         self._fire_event(EVENT_QUESTION, entry)
+        if self.data is not None:
+            self.async_set_updated_data(self._build_coordinator_data())
 
     def _on_question_resolved(self, question_id: str, answer: Answer | None) -> None:
         self._pending_questions.pop(question_id, None)
@@ -649,6 +652,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     "value": answer.value,
                 },
             )
+        if self.data is not None:
+            self.async_set_updated_data(self._build_coordinator_data())
 
     def _on_circuit_open(self, merchant_id: str, reason: str) -> None:
         scrubbed = self._scrub(reason)
@@ -1211,25 +1216,32 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             for p in self._grocy_products
         ]
 
-        request_input = (items_text_or_demands or "").strip()
-        if not request_input and use_grocy_shopping_list and self.grocy_client is not None:
+        quote_input: str | list[Demand] = (items_text_or_demands or "").strip()
+        if not quote_input and use_grocy_shopping_list and self.grocy_client is not None:
             sl_items = await self.grocy_client.get_shopping_list(use_cache=False)
-            lines: list[str] = []
+            grocy_demands: list[Demand] = []
             for item in sl_items:
                 if item.done:
                     continue
                 prod_name = self._product_names.get(item.product_id or -1)
-                label = prod_name or item.note or ""
-                if label.strip():
+                label = (prod_name or item.note or "").strip()
+                if label:
                     qty_int = max(1, round(item.amount))
-                    lines.append(f"{qty_int} {label.strip()}")
-            request_input = "\n".join(lines)
+                    grocy_demands.append(
+                        Demand(
+                            request_item_id=f"item-{len(grocy_demands) + 1:03d}",
+                            raw_text=label,
+                            qty=float(qty_int),
+                            grocy_product_id=item.product_id,
+                        )
+                    )
+            quote_input = grocy_demands
 
         preselected = dict(self._preselected_policies)
         self._preselected_policies.clear()
         try:
             result = await self.planner.quote_list(
-                request_input,
+                quote_input,
                 address=self.address,
                 grocy_products=matcher_products,
                 preselected_policies=preselected or None,

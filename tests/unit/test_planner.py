@@ -882,3 +882,16 @@ async def test_quote_list_tolerates_auth_error_on_read_cart() -> None:
     assert res.plan.total == 450_000
     assert res.plan.per_merchant[0].items[0].sku == "VAQ-1"
     store.close()
+
+
+def test_parse_shopping_list_leading_qty_preserves_pack_multiplier() -> None:
+    """Leading quantities must not be overwritten by trailing pack-count names like 'Huevos x15'."""
+    text = "1 Huevos x15\n2 Leche x6\narroz 1kg x3"
+    demands, unparsed = parse_shopping_list(text)
+
+    assert unparsed == []
+    assert [(d.raw_text, d.qty, d.unit) for d in demands] == [
+        ("Huevos x15", 1.0, None),
+        ("Leche x6", 2.0, None),
+        ("arroz 1kg", 3.0, None),
+    ]

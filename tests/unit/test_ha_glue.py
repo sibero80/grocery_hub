@@ -1830,5 +1830,87 @@ async def test_import_orders_calls_login_before_get_orders(
     await coord.async_shutdown()
 
 
+async def test_grocy_pack_name_preserves_qty_and_question_updates_coordinator_data(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    """Preserve qty=1 for 'Huevos x15' and refresh sensor data on question lifecycle."""
+    coord_mod = importlib.import_module("custom_components.grocery_hub.coordinator")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+
+    class _EggsGrocyTransport(_FakeGrocyTransport):
+        async def request(
+            self,
+            method: str,
+            url: str,
+            *,
+            headers: Mapping[str, str] | None = None,
+            json_body: Any = None,
+        ) -> Any:
+            resp = await super().request(method, url, headers=headers, json_body=json_body)
+            if url.endswith("/api/objects/products"):
+                resp._payload = [
+                    {
+                        "id": 4,
+                        "name": "Huevos x15",
+                        "min_stock_amount": 1,
+                        "userfields": {},
+                    }
+                ]
+            elif url.endswith("/api/objects/product_barcodes"):
+                resp._payload = [{"id": 1, "product_id": 4, "barcode": "7700000000015"}]
+            elif url.endswith("/api/objects/shopping_list"):
+                resp._payload = [{"id": 1, "product_id": 4, "amount": 1.0, "done": 0}]
+            return resp
+
+    exito_adapter = _ControllableAdapter(
+        id="exito",
+        offers=[
+            Offer(
+                merchant_id="exito",
+                sku="EGG-15",
+                ean="7700000000015",
+                name="Huevos AAA Kikes (15 und)",
+                price=1_090_000,
+                observed_at=_NOW,
+            )
+        ],
+        shipping_fee=250_000,
+        min_order=0,
+    )
+    hass = ha_env["HomeAssistant"](tmp_path / "ha_cfg_eggs")
+    entry = ha_env["ConfigEntry"](data={const_mod.CONF_ENABLED_MERCHANTS: ["exito"]})
+    grocy_client = GrocyClient(
+        base_url="http://127.0.0.1:9192",
+        api_key=RedactedSecret("grocy-secret"),
+        transport=_EggsGrocyTransport(),
+    )
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"exito": exito_adapter},
+        grocy_client=grocy_client,
+        dialog_channel=MockDialogChannel(),
+        now_wall=lambda: _NOW,
+    )
+    await coord.async_initialize()
+    coord.async_set_updated_data(coord._build_coordinator_data())
+
+    # Pending-question start & resolution refresh coordinator data immediately
+    coord._on_question_started("q-live", "Confirm SKU?", [])
+    assert coord.data is not None
+    assert coord.data.pending_questions_count == 1
+    coord._on_question_resolved("q-live", None)
+    assert coord.data.pending_questions_count == 0
+
+    quote_res = await coord.async_quote_list(use_grocy_shopping_list=True)
+    plan_items = quote_res["plan"]["per_merchant"][0]["items"]
+    assert len(plan_items) == 1
+    assert plan_items[0]["qty"] == 1
+    assert plan_items[0]["grocy_product_id"] == 4
+    assert quote_res["plan"]["total"] == 1_340_000
+    await coord.async_shutdown()
+
+
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:
     assert verify_no_homeassistant_imports() == []

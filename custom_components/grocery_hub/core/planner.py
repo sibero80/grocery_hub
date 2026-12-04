@@ -377,6 +377,7 @@ def parse_shopping_list(
         qty = 1.0
         unit: str | None = None
         item_text = cleaned
+        has_leading_qty = False
 
         # Check leading multiplier: "2x leche", "x3 arroz"
         lead_mult = _LEADING_MULT_RE.match(item_text)
@@ -387,6 +388,7 @@ def parse_shopping_list(
             if qty_val > 0:
                 qty = float(qty_val)
                 item_text = lead_mult.group(3).strip()
+                has_leading_qty = True
         else:
             # Check leading count+unit: "2 paquetes arepas", "3 uds huevos"
             lead_cu = _LEADING_COUNT_UNIT_RE.match(item_text)
@@ -396,6 +398,7 @@ def parse_shopping_list(
                     qty = float(qty_val)
                     unit = lead_cu.group(2).lower()
                     item_text = lead_cu.group(3).strip()
+                    has_leading_qty = True
             else:
                 # Check leading bare integer: "2 leche deslactosada 1L"
                 # Do NOT consume "2" in "2 kg arroz" (where next token is a measurement unit).
@@ -408,15 +411,19 @@ def parse_shopping_list(
                         if qty_val > 0:
                             qty = float(qty_val)
                             item_text = rest
+                            has_leading_qty = True
 
-        # Check trailing multiplier: "arroz 1kg x3", "huevos x 12", "aceite * 2"
-        trail_mult = _TRAILING_MULT_RE.search(item_text)
-        if trail_mult is not None:
-            trail_qty = int(trail_mult.group(1))
-            candidate_prefix = item_text[: trail_mult.start()].strip()
-            if trail_qty > 0 and candidate_prefix and any(ch.isalpha() for ch in candidate_prefix):
-                qty = float(trail_qty)
-                item_text = candidate_prefix
+        # Check trailing multiplier only when no leading quantity was specified
+        # (so pack-size product names like "1 Huevos x15" keep qty=1.0).
+        if not has_leading_qty:
+            trail_mult = _TRAILING_MULT_RE.search(item_text)
+            if trail_mult is not None:
+                trail_qty = int(trail_mult.group(1))
+                candidate_prefix = item_text[: trail_mult.start()].strip()
+                has_alpha = any(ch.isalpha() for ch in candidate_prefix)
+                if trail_qty > 0 and candidate_prefix and has_alpha:
+                    qty = float(trail_qty)
+                    item_text = candidate_prefix
 
         if _looks_unparseable_segment(item_text):
             unparsed.append(cleaned)
