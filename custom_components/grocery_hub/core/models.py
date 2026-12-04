@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -12,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 from .money import Money, ensure_money
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
 type MerchantKind = Literal["vtex", "web", "browser", "whatsapp"]
 type NormUnit = Literal["100g", "L", "m", "unit"]
@@ -24,6 +25,7 @@ type MatchLevel = Literal[
     "substitute",
 ]
 type CartPolicy = Literal["leave", "include", "replace"]
+type BrandPolicy = Literal["brand_agnostic", "brand_preferred", "brand_locked"]
 type UnfulfilledReason = Literal[
     "not_found",
     "undeliverable",
@@ -43,6 +45,9 @@ _VALID_MATCH_LEVELS: frozenset[str] = frozenset(
     }
 )
 _VALID_CART_POLICIES: frozenset[str] = frozenset({"leave", "include", "replace"})
+_VALID_BRAND_POLICIES: frozenset[str] = frozenset(
+    {"brand_agnostic", "brand_preferred", "brand_locked"}
+)
 _VALID_UNFULFILLED_REASONS: frozenset[str] = frozenset(
     {"not_found", "undeliverable", "below_min_order", "needs_confirmation"}
 )
@@ -349,16 +354,22 @@ class Demand:
     unit: str | None = None
     allow_substitutes: bool = True
     brand_lock: bool = False
+    brand_policy: BrandPolicy | None = None
+    required_attributes: tuple[str, ...] = ()
+    preferred_pack_size: str | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.qty, bool) or not isinstance(self.qty, int | float):
             raise TypeError(f"Demand.qty must be numeric, got {type(self.qty).__name__}")
         if self.qty <= 0:
             raise ValueError(f"Demand.qty must be > 0, got {self.qty}")
+        if self.brand_policy is not None and self.brand_policy not in _VALID_BRAND_POLICIES:
+            raise ValueError(f"Invalid Demand.brand_policy: {self.brand_policy!r}")
+        object.__setattr__(self, "required_attributes", _freeze_tuple(self.required_attributes))
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize Demand to JSON-compatible dict."""
-        return {
+        out: dict[str, Any] = {
             "request_item_id": self.request_item_id,
             "grocy_product_id": self.grocy_product_id,
             "raw_text": self.raw_text,
@@ -367,10 +378,24 @@ class Demand:
             "allow_substitutes": self.allow_substitutes,
             "brand_lock": self.brand_lock,
         }
+        if self.brand_policy is not None:
+            out["brand_policy"] = self.brand_policy
+        if self.required_attributes:
+            out["required_attributes"] = list(self.required_attributes)
+        if self.preferred_pack_size is not None:
+            out["preferred_pack_size"] = self.preferred_pack_size
+        return out
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Self:
         """Deserialize Demand from dict."""
+        raw_req = data.get("required_attributes")
+        req_tuple = (
+            tuple(str(item) for item in raw_req if str(item).strip())
+            if isinstance(raw_req, Sequence) and not isinstance(raw_req, str | bytes)
+            else ()
+        )
+        raw_pref_pack = data.get("preferred_pack_size")
         return cls(
             request_item_id=str(data["request_item_id"]),
             grocy_product_id=data.get("grocy_product_id"),
@@ -379,6 +404,9 @@ class Demand:
             unit=data.get("unit"),
             allow_substitutes=bool(data.get("allow_substitutes", True)),
             brand_lock=bool(data.get("brand_lock", False)),
+            brand_policy=data.get("brand_policy"),
+            required_attributes=req_tuple,
+            preferred_pack_size=str(raw_pref_pack) if raw_pref_pack is not None else None,
         )
 
 

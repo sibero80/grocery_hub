@@ -305,6 +305,16 @@ _WORD_ATTRIBUTES: Final[dict[str, str]] = {
     "economico": "economico",
     "estandar": "estandar",
     "dietetico": "light",
+    "aaa": "aaa",
+    "aa": "aa",
+    "jumbo": "jumbo",
+    "rojo": "rojo",
+    "rojos": "rojo",
+    "blancos": "blanco",
+    "criollo": "criollo",
+    "criollos": "criollo",
+    "campesino": "campesino",
+    "campesinos": "campesino",
 }
 
 _PACKAGING_WORDS: Final[dict[str, str]] = {
@@ -858,6 +868,11 @@ def extract_attributes(text: str) -> frozenset[str]:
     for phrase, canonical in _PHRASE_ATTRIBUTES:
         if re.search(rf"\b{re.escape(phrase)}\b", norm):
             found.add(canonical)
+
+    if re.search(r"\b(?:(?:tipo|grado)\s+a|huevos?\s+a)\b", norm):
+        found.add("tipo_a")
+    for compact_grade in re.finditer(r"\b(aaa|aa)\s*[x\u00d7*]\s*\d+", norm):
+        found.add(compact_grade.group(1))
 
     for token in re.findall(r"[a-z0-9%]+", norm):
         if token in _WORD_ATTRIBUTES:

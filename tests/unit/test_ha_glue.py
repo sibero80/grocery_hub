@@ -2369,5 +2369,98 @@ async def test_first_refresh_inside_window_schedules_background_nightly_refresh(
     assert coord._nightly_refresh_task is None
 
 
+@pytest.mark.asyncio
+async def test_coordinator_propagates_group_policy_parent_inheritance_and_unit_prices(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    from custom_components.grocery_hub import const as const_mod
+    from custom_components.grocery_hub import coordinator as coord_mod
+    from custom_components.grocery_hub.core.grocy_client import GrocyClient
+    from custom_components.grocery_hub.core.matcher import resolve_brand_policy
+
+    class _GroupAndParentGrocyTransport(_FakeGrocyTransport):
+        async def request(
+            self,
+            method: str,
+            url: str,
+            *,
+            headers: Mapping[str, str] | None = None,
+            json_body: Any = None,
+        ) -> Any:
+            resp = await super().request(method, url, headers=headers, json_body=json_body)
+            if url.endswith("/api/objects/product_groups"):
+                resp._payload = [
+                    {
+                        "id": 12,
+                        "name": "Aseo Casa",
+                        "userfields": {"brand_policy": "brand_agnostic"},
+                    }
+                ]
+            elif url.endswith("/api/objects/products"):
+                resp._payload = [
+                    {
+                        "id": 4,
+                        "name": "Huevos x15",
+                        "product_group_id": 6,
+                        "userfields": {
+                            "brand": "Kikes",
+                            "size_text": "15 und",
+                            "brand_policy": "brand_agnostic",
+                            "required_attributes": "AAA",
+                            "watch_price": "1",
+                        },
+                    },
+                    {
+                        "id": 24,
+                        "name": "Huevos Avinal AAA x12",
+                        "parent_product_id": 4,
+                        "product_group_id": 6,
+                        "userfields": {"brand": "Avinal"},
+                    },
+                    {
+                        "id": 62,
+                        "name": "Detergente Liquido",
+                        "product_group_id": 12,
+                        "userfields": {"brand": "Varela", "size_text": "900 ml"},
+                    },
+                ]
+            elif url.endswith("/api/objects/product_barcodes"):
+                resp._payload = []
+            return resp
+
+    hass = ha_env["HomeAssistant"](tmp_path)
+    entry = ha_env["ConfigEntry"](data={const_mod.CONF_ENABLED_MERCHANTS: ["exito"]})
+    grocy = GrocyClient(
+        base_url="http://127.0.0.1:9192",
+        api_key=RedactedSecret("grocy-secret"),
+        transport=_GroupAndParentGrocyTransport(),
+    )
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"exito": _ControllableAdapter(id="exito")},
+        grocy_client=grocy,
+        now_wall=lambda: _NOW,
+    )
+    await coord.async_initialize()
+    await coord._async_refresh_grocy_catalog()
+
+    matcher_prods = {p.id: p for p in coord._build_matcher_products()}
+    assert matcher_prods[4].is_generic_parent is True
+    assert resolve_brand_policy(matcher_prods[4]) == "brand_agnostic"
+    assert matcher_prods[4].required_attributes == ("aaa",)
+    # Child product inherits parent brand_policy, required_attributes, and size_text
+    assert matcher_prods[24].parent_product_id == 4
+    assert resolve_brand_policy(matcher_prods[24]) == "brand_agnostic"
+    assert matcher_prods[24].required_attributes == ("aaa",)
+    assert matcher_prods[24].size_text == "15 und"
+    # Product group 12 (Aseo Casa) propagates group_brand_policy
+    assert matcher_prods[62].category == "Aseo Casa"
+    assert matcher_prods[62].group_brand_policy == "brand_agnostic"
+    assert resolve_brand_policy(matcher_prods[62]) == "brand_agnostic"
+    await coord.async_shutdown()
+
+
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:
     assert verify_no_homeassistant_imports() == []

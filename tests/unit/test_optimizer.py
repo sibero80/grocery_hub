@@ -1020,3 +1020,39 @@ def test_find_exclusive_demands_by_merchant_solo_aqui() -> None:
         },
     )
     assert solo_from_mapping == solo_from_matches
+
+
+def test_optimizer_ranks_brand_agnostic_offers_by_unit_price_and_band() -> None:
+    shipping = {"exito": MerchantShippingModel(merchant_id="exito", default_fee=0)}
+    demands = [
+        Demand(
+            request_item_id="d-eggs",
+            raw_text="huevos",
+            qty=1,
+            brand_policy="brand_agnostic",
+            required_attributes=("AAA",),
+            preferred_pack_size="15 und",
+        )
+    ]
+    from custom_components.grocery_hub.core.units import normalize_offer
+
+    o_15_expensive = normalize_offer(
+        _make_offer("exito", "EX-15-EXP", 1_200_000, name="Huevos Kikes AAA x15", brand="Kikes")
+    )
+    o_12_cheaper_unit = normalize_offer(
+        _make_offer("exito", "EX-12-CHEAP", 840_000, name="Huevos Avinal AAA x12", brand="Avinal")
+    )
+    o_30_oversize = normalize_offer(
+        _make_offer("exito", "EX-30-BIG", 1_800_000, name="Huevos Oro AAA x30", brand="Oro")
+    )
+    matches = [
+        Match("d-eggs", o_15_expensive, "same_brand_variant", 0.95, True),
+        Match("d-eggs", o_12_cheaper_unit, "same_brand_variant", 0.80, True),
+        Match("d-eggs", o_30_oversize, "same_brand_other_size", 0.65, True),
+    ]
+    avails = [_make_avail("exito", m.offer.sku) for m in matches]
+    plan = optimize_purchase_plan(demands, matches, avails, shipping, quote_id="q-eggs-unit")
+
+    assert len(plan.per_merchant) == 1
+    assert plan.per_merchant[0].items[0].sku == "EX-12-CHEAP"
+    assert plan.per_merchant[0].items[0].unit_price_norm == 70_000

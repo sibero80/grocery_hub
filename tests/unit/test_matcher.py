@@ -16,6 +16,7 @@ from custom_components.grocery_hub.core.matcher import (
     bootstrap_from_orders,
     match_demand,
     propose_grocy_product,
+    resolve_brand_policy,
     score_offer_match,
     token_set_similarity,
 )
@@ -713,4 +714,165 @@ async def test_matcher_to_optimizer_auto_and_needs_confirmation_contract() -> No
     fulfilled_ids = {item.demand_id for mp in best.per_merchant for item in mp.items}
     assert fulfilled_ids == {"d_conf", "d_sub"}
     assert [(u.demand_id, u.reason) for u in best.unfulfilled] == [("d_wait", "needs_confirmation")]
+
+
+def test_resolve_brand_policy_three_tiers() -> None:
+    # Aseo Casa defaults to brand_agnostic even when a brand is set
+    detergente = GrocyProduct(
+        id=1, name="Detergente Coco 900 ml", brand="Varela", category="Aseo Casa"
+    )
+    assert resolve_brand_policy(detergente) == "brand_agnostic"
+
+    # Explicit product brand_policy overrides Aseo Casa group default
+    clorox_locked = GrocyProduct(
+        id=2,
+        name="Clorox Power Gel",
+        brand="Clorox",
+        category="Aseo Casa",
+        brand_policy="brand_locked",
+    )
+    assert resolve_brand_policy(clorox_locked) == "brand_locked"
+
+    # Branded food defaults to brand_preferred (or brand_locked if allow_substitutes=False)
+    mantequilla = GrocyProduct(id=3, name="Mantequilla", brand="Alpina", category="Lacteos")
+    assert resolve_brand_policy(mantequilla) == "brand_preferred"
+
+    mantequilla_locked = GrocyProduct(
+        id=4, name="Mantequilla", brand="Alpina", category="Lacteos", allow_substitutes=False
+    )
+    assert resolve_brand_policy(mantequilla_locked) == "brand_locked"
+
+    # Generic parent or empty-brand product -> brand_agnostic
+    parent_huevos = GrocyProduct(id=5, name="Huevos AAA", is_generic_parent=True)
+    assert resolve_brand_policy(parent_huevos) == "brand_agnostic"
+
+
+@pytest.mark.asyncio
+async def test_brand_agnostic_eggs_required_aaa_pack_band_and_override() -> None:
+    huevos_gp = GrocyProduct(
+        id=4,
+        name="Huevos x15",
+        brand="Kikes",
+        variant="AAA Rojo",
+        size_text="15 und",
+        barcodes=("7700001",),
+        brand_policy="brand_agnostic",
+        required_attributes=("AAA",),
+    )
+    # Even if Kikes is already in sku_map, brand_agnostic lets cheaper peer brands compete
+    store = InMemorySkuMapStore()
+    store.save_mapping(
+        SkuMapping(
+            grocy_product_id=4,
+            merchant_id="exito",
+            sku="EX-KIKES-15",
+            level="exact_sku",
+            confirmed_by="owner",
+            confirmed_at=datetime(2026, 12, 1, 12, 0, tzinfo=UTC),
+        )
+    )
+
+    offers = [
+        # AA x15 is cheaper per egg but MUST be excluded because required_attributes=("AAA",)
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-AA-15",
+            name="Huevos Avinal AA x15",
+            brand="Avinal",
+            price=850_000,
+        ),
+        # AAA x30 has lowest unit price ($650/u) but out of band vs typical 15 und (30 > 1.5*15)
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-AAA-30",
+            name="Huevos Kikes AAA x30",
+            brand="Kikes",
+            price=1_950_000,
+        ),
+        # Kikes AAA x15: $800/u, in-band
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-KIKES-15",
+            name="Huevos Kikes AAA x15",
+            brand="Kikes",
+            price=1_200_000,
+            ean="7700001",
+        ),
+        # Avinal AAA x12: $750/u ($9.000 / 12), in-band (12/15 = 0.80 >= 0.50) -> cheapest valid!
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-AVINAL-12",
+            name="Huevos Avinal AAA x12",
+            brand="Avinal",
+            price=900_000,
+        ),
+    ]
+
+    d_default = Demand(
+        request_item_id="d1",
+        raw_text="huevos",
+        grocy_product_id=4,
+        brand_policy="brand_agnostic",
+        required_attributes=("AAA",),
+        preferred_pack_size="15 und",
+    )
+    res_default = await match_demand(
+        d_default,
+        offers,
+        grocy_product=huevos_gp,
+        sku_map_store=store,
+    )
+    matched_skus = [m.offer.sku for m in res_default.matches]
+    assert "EX-AA-15" not in matched_skus
+    assert "EX-AAA-30" not in matched_skus
+    assert matched_skus == ["EX-AVINAL-12", "EX-KIKES-15"]
+    assert all(m.auto for m in res_default.matches)
+
+    # Explicit user size request "1 huevos x30" overrides typical 15 and selects x30!
+    d_x30 = Demand(
+        request_item_id="d2",
+        raw_text="huevos x30",
+        grocy_product_id=4,
+        brand_policy="brand_agnostic",
+        required_attributes=("AAA",),
+    )
+    res_x30 = await match_demand(d_x30, offers, grocy_product=huevos_gp, sku_map_store=store)
+    assert res_x30.matches[0].offer.sku == "EX-AAA-30"
+    assert "EX-AA-15" not in [m.offer.sku for m in res_x30.matches]
+
+
+@pytest.mark.asyncio
+async def test_brand_locked_product_strictly_rejects_competitor_brands() -> None:
+    locked_butter = GrocyProduct(
+        id=37,
+        name="Mantequilla con Sal Colanta 250 g",
+        brand="Colanta",
+        size_text="250 g",
+        brand_policy="brand_locked",
+    )
+    d_locked = Demand(
+        request_item_id="d-butter",
+        raw_text="mantequilla",
+        grocy_product_id=37,
+        brand_policy="brand_locked",
+        brand_lock=True,
+    )
+    offers = [
+        _make_offer(
+            merchant_id="euro",
+            sku="ALP-250",
+            name="Mantequilla con Sal Alpina 250 g",
+            brand="Alpina",
+            price=850_000,
+        ),
+        _make_offer(
+            merchant_id="euro",
+            sku="COL-250",
+            name="Mantequilla con Sal Colanta 250 g",
+            brand="Colanta",
+            price=950_000,
+        ),
+    ]
+    res = await match_demand(d_locked, offers, grocy_product=locked_butter)
+    assert [m.offer.sku for m in res.matches] == ["COL-250"]
 

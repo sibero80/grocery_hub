@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, runtime_checkable
 
-from .models import Demand, Match, MatchLevel, Offer, Option, Order, OrderLine
+from .models import BrandPolicy, Demand, Match, MatchLevel, Offer, Option, Order, OrderLine
 from .units import (
     PackSpec,
     ProductTokens,
@@ -37,7 +37,15 @@ _INCOMPATIBLE_ATTR_PAIRS: Final[tuple[tuple[str, str], ...]] = (
     ("integral", "blanco"),
     ("polvo", "liquido"),
     ("condensada", "deslactosada"),
+    ("aaa", "aa"),
+    ("aaa", "tipo_a"),
+    ("aaa", "jumbo"),
+    ("aa", "tipo_a"),
+    ("aa", "jumbo"),
 )
+
+_BRAND_AGNOSTIC_CATEGORIES: Final[frozenset[str]] = frozenset({"aseo casa"})
+_REQ_ATTR_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"[,;\n]+")
 
 _GENERIC_HEAD_TOKENS: Final[frozenset[str]] = frozenset(
     {
@@ -68,6 +76,11 @@ class GrocyProduct:
     preferred_merchants: tuple[str, ...] = ()
     allow_substitutes: bool = True
     watch_price: bool = False
+    parent_product_id: int | None = None
+    is_generic_parent: bool = False
+    brand_policy: BrandPolicy | None = None
+    group_brand_policy: BrandPolicy | None = None
+    required_attributes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.id <= 0:
@@ -82,6 +95,8 @@ class GrocyProduct:
         *,
         barcodes: Sequence[str] = (),
         category: str | None = None,
+        group_brand_policy: BrandPolicy | None = None,
+        is_generic_parent: bool = False,
     ) -> GrocyProduct:
         """Build a GrocyProduct from a raw Grocy `/api/objects/products` item."""
         userfields = data.get("userfields") or {}
@@ -109,6 +124,8 @@ class GrocyProduct:
             watch_price = bool(watch_raw)
 
         clean_barcodes = tuple(str(b).strip() for b in barcodes if str(b).strip())
+        raw_parent = data.get("parent_product_id")
+        parent_id = int(raw_parent) if raw_parent not in (None, "", 0, "0") else None
         return cls(
             id=int(data["id"]),
             name=str(data["name"]),
@@ -122,7 +139,74 @@ class GrocyProduct:
             preferred_merchants=preferred,
             allow_substitutes=allow_subs,
             watch_price=watch_price,
+            parent_product_id=parent_id,
+            is_generic_parent=is_generic_parent,
+            brand_policy=parse_brand_policy(userfields.get("brand_policy")),
+            group_brand_policy=group_brand_policy,
+            required_attributes=parse_required_attributes(userfields.get("required_attributes")),
         )
+
+
+def parse_brand_policy(value: Any) -> BrandPolicy | None:  # noqa: ANN401
+    """Normalize a Grocy userfield string into a BrandPolicy literal, or None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    norm = normalize_text(value).replace("-", "_").replace(" ", "_")
+    if norm == "brand_agnostic":
+        return "brand_agnostic"
+    if norm == "brand_preferred":
+        return "brand_preferred"
+    if norm == "brand_locked":
+        return "brand_locked"
+    return None
+
+
+def parse_required_attributes(value: Any) -> tuple[str, ...]:  # noqa: ANN401
+    """Parse comma/semicolon/newline-separated required attributes into normalized tokens."""
+    if value is None:
+        return ()
+    raw_items: Sequence[str]
+    if isinstance(value, str):
+        raw_items = [part.strip() for part in _REQ_ATTR_SPLIT_RE.split(value) if part.strip()]
+    elif isinstance(value, Sequence) and not isinstance(value, bytes):
+        raw_items = [str(part).strip() for part in value if str(part).strip()]
+    else:
+        return ()
+    seen: dict[str, None] = {}
+    for item in raw_items:
+        norm = normalize_text(item)
+        if norm:
+            seen[norm] = None
+    return tuple(seen.keys())
+
+
+def resolve_brand_policy(
+    grocy_product: GrocyProduct | None,
+    demand: Demand | None = None,
+) -> BrandPolicy:
+    """Resolve effective 3-tier BrandPolicy across Demand, GrocyProduct, and product group."""
+    if demand is not None:
+        if demand.brand_lock:
+            return "brand_locked"
+        if demand.brand_policy is not None:
+            return demand.brand_policy
+    if grocy_product is not None:
+        if grocy_product.brand_policy is not None:
+            return grocy_product.brand_policy
+        if grocy_product.group_brand_policy is not None:
+            return grocy_product.group_brand_policy
+        if grocy_product.is_generic_parent and not grocy_product.brand:
+            return "brand_agnostic"
+        if (
+            grocy_product.category
+            and normalize_text(grocy_product.category) in _BRAND_AGNOSTIC_CATEGORIES
+        ):
+            return "brand_agnostic"
+        if not grocy_product.brand or not grocy_product.brand.strip():
+            return "brand_agnostic"
+        if not grocy_product.allow_substitutes:
+            return "brand_locked"
+    return "brand_preferred"
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,6 +360,9 @@ class MatchScoreBreakdown:
     brand_matched: bool
     same_size: bool
     level: MatchLevel
+    in_band: bool = True
+    req_attrs_matched: bool = True
+    incompatible_attrs: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -494,7 +581,61 @@ def _variant_compatibility(
     return (overlap / union) if union else 0.0, True, False
 
 
+def _pack_band_status(
+    target_pack: PackSpec | None,
+    offer_pack: PackSpec | None,
+    *,
+    min_ratio: float = 0.50,
+    max_ratio: float = 1.50,
+) -> tuple[bool, float]:
+    """Return (in_band, closeness) checking if offer_pack stays near typical target_pack."""
+    if target_pack is None:
+        return True, 1.0
+    if offer_pack is None or target_pack.norm_unit != offer_pack.norm_unit:
+        return False, 0.0
+    if target_pack.base_amount <= 0 or offer_pack.base_amount <= 0:
+        return False, 0.0
+    ratio = offer_pack.base_amount / target_pack.base_amount
+    closeness = min(ratio, 1.0 / ratio)
+    in_band = min_ratio <= ratio <= max_ratio
+    return in_band, closeness
+
+
+def _matches_required_attributes(
+    required: Sequence[str],
+    offer: Offer,
+    offer_toks: ProductTokens,
+) -> bool:
+    """Return True if offer satisfies all hard required attribute constraints."""
+    if not required:
+        return True
+    norm_offer_name = normalize_text(offer.name)
+    compact_offer_name = re.sub(r"\s+", "", norm_offer_name)
+    offer_tokens_set = set(offer_toks.tokens)
+    for req in required:
+        clean_req = normalize_text(req)
+        if not clean_req:
+            continue
+        canonical_req = clean_req.replace(" ", "_")
+        if canonical_req in offer_toks.attributes or clean_req in offer_tokens_set:
+            continue
+        if re.search(rf"\b{re.escape(clean_req)}\b", norm_offer_name):
+            continue
+        compact_req = re.sub(r"\s+", "", clean_req)
+        if compact_req and "x" in compact_req and compact_req in compact_offer_name:
+            continue
+        return False
+    return True
+
+
 def _infer_target_pack(demand: Demand, grocy_product: GrocyProduct | None) -> PackSpec | None:
+    spec = parse_pack_optional(demand.raw_text)
+    if spec is not None:
+        return spec
+    if demand.preferred_pack_size:
+        spec = parse_pack_optional(demand.preferred_pack_size)
+        if spec is not None:
+            return spec
     if grocy_product is not None and grocy_product.size_text:
         spec = parse_pack_optional(grocy_product.size_text)
         if spec is not None:
@@ -504,10 +645,8 @@ def _infer_target_pack(demand: Demand, grocy_product: GrocyProduct | None) -> Pa
         if spec is not None:
             return spec
     if grocy_product is not None:
-        spec = parse_pack_optional(grocy_product.name)
-        if spec is not None:
-            return spec
-    return parse_pack_optional(demand.raw_text)
+        return parse_pack_optional(grocy_product.name)
+    return None
 
 
 def _extract_product_head_noun(tokens: ProductTokens) -> str | None:
@@ -529,24 +668,44 @@ def score_offer_match(
 ) -> MatchScoreBreakdown:
     """Compute Stage 3 weighted attribute match breakdown between a Demand and an Offer."""
     cfg = config or MatcherConfig()
-    target_brand = grocy_product.brand if grocy_product is not None else None
+    policy = resolve_brand_policy(grocy_product, demand)
+    req_attrs = demand.required_attributes or (
+        grocy_product.required_attributes if grocy_product is not None else ()
+    )
+    brand_for_similarity = (
+        None
+        if policy == "brand_agnostic"
+        else (grocy_product.brand if grocy_product is not None else None)
+    )
+    tok_target_brand = grocy_product.brand if grocy_product is not None else None
 
     if grocy_product is not None:
         parts = [grocy_product.name]
-        if grocy_product.variant:
+        if grocy_product.variant and not (policy == "brand_agnostic" and req_attrs):
             parts.append(grocy_product.variant)
-        if grocy_product.size_text:
+        if req_attrs:
+            parts.extend(req_attrs)
+        if parse_pack_optional(demand.raw_text) is not None:
+            parts.append(demand.raw_text)
+        elif demand.preferred_pack_size:
+            parts.append(demand.preferred_pack_size)
+        elif grocy_product.size_text:
             parts.append(grocy_product.size_text)
         target_text = " ".join(parts)
     else:
-        target_text = demand.raw_text
+        parts = [demand.raw_text]
+        if req_attrs:
+            parts.extend(req_attrs)
+        if parse_pack_optional(demand.raw_text) is None and demand.preferred_pack_size:
+            parts.append(demand.preferred_pack_size)
+        target_text = " ".join(parts)
 
-    target_toks = tokenize_product(target_text, brand=target_brand)
-    offer_brand_for_tok = offer.brand or target_brand
+    target_toks = tokenize_product(target_text, brand=tok_target_brand)
+    offer_brand_for_tok = offer.brand or tok_target_brand
     offer_toks = tokenize_product(offer.name, brand=offer_brand_for_tok)
 
     brand_score, brand_matched, has_target_brand = _brand_similarity(
-        target_brand,
+        brand_for_similarity,
         offer.brand,
         offer_toks.tokens,
     )
@@ -564,6 +723,9 @@ def score_offer_match(
         target_toks,
         offer_toks,
     )
+    req_attrs_matched = _matches_required_attributes(req_attrs, offer, offer_toks)
+    if not req_attrs_matched:
+        incompatible_attrs = True
 
     target_pack = _infer_target_pack(demand, grocy_product)
     offer_pack = (
@@ -572,6 +734,15 @@ def score_offer_match(
         else offer_toks.pack
     )
     pack_score, same_size, has_target_pack = _pack_compatibility(target_pack, offer_pack)
+    in_band = True
+    if policy == "brand_agnostic" and has_target_pack:
+        in_band, closeness = _pack_band_status(target_pack, offer_pack)
+        if in_band:
+            same_size = True
+            pack_score = max(pack_score, closeness)
+        else:
+            same_size = False
+            pack_score = min(pack_score, 0.35)
 
     w_brand = cfg.weight_brand if has_target_brand else 0.0
     w_tok = cfg.weight_token_set
@@ -586,7 +757,9 @@ def score_offer_match(
         + w_pack * pack_score
     ) / weight_sum
 
-    if incompatible_attrs:
+    if not req_attrs_matched:
+        weighted = min(weighted, min(0.45, max(0.0, cfg.ask_owner - 0.10)))
+    elif incompatible_attrs:
         weighted = min(weighted, min(0.55, max(0.0, cfg.ask_owner - 0.05)))
 
     # Product head-noun mismatch guard (e.g., "leche" vs "alimento para perro con leche")
@@ -617,6 +790,9 @@ def score_offer_match(
         brand_matched=brand_matched,
         same_size=same_size,
         level=level,
+        in_band=in_band,
+        req_attrs_matched=req_attrs_matched,
+        incompatible_attrs=incompatible_attrs,
     )
 
 
@@ -738,8 +914,13 @@ async def match_demand(
     cfg = config or MatcherConfig()
     ts = now or datetime.now(tz=UTC)
     grocy_id = grocy_product.id if grocy_product is not None else demand.grocy_product_id
-    allow_subs = demand.allow_substitutes and (
-        grocy_product.allow_substitutes if grocy_product is not None else True
+    policy = resolve_brand_policy(grocy_product, demand)
+    effective_brand_lock = demand.brand_lock or (policy == "brand_locked")
+    allow_subs = (
+        False
+        if effective_brand_lock
+        else demand.allow_substitutes
+        and (grocy_product.allow_substitutes if grocy_product is not None else True)
     )
 
     offers_by_merchant: dict[str, list[Offer]] = defaultdict(list)
@@ -764,42 +945,45 @@ async def match_demand(
     for merchant_id in sorted(offers_by_merchant):
         m_offers = sorted(offers_by_merchant[merchant_id], key=lambda o: (o.sku, o.name))
 
-        # Stage 1: Confirmed active mapping in sku_map -> exact_sku, score=1.0, auto=True
-        active_mappings = _lookup_active_mappings(
-            grocy_id, merchant_id, sku_map_store, sku_mappings
-        )
-        mapped_skus = {m.sku for m in active_mappings}
-        stage1_hits = [o for o in m_offers if o.sku in mapped_skus]
-        if stage1_hits:
-            for hit in stage1_hits:
-                matches.append(
-                    Match(
-                        demand_id=demand.request_item_id,
-                        offer=hit,
-                        level="exact_sku",
-                        score=1.0,
-                        auto=True,
-                    )
-                )
-            continue
-
-        # Stage 2: EAN/barcode exact match -> level="ean", score=1.0, auto=True
-        if target_eans:
-            stage2_hits = [
-                o for o in m_offers if (_normalize_ean(o.ean) or "") in target_eans
-            ]
-            if stage2_hits:
-                for hit in stage2_hits:
+        # For brand-preferred/locked items, Stage 1 & 2 exact matches short-circuit.
+        # For brand-agnostic items, skip early short-circuit so cheaper peer brands compete.
+        if policy != "brand_agnostic":
+            # Stage 1: Confirmed active mapping in sku_map -> exact_sku, score=1.0, auto=True
+            active_mappings = _lookup_active_mappings(
+                grocy_id, merchant_id, sku_map_store, sku_mappings
+            )
+            mapped_skus = {m.sku for m in active_mappings}
+            stage1_hits = [o for o in m_offers if o.sku in mapped_skus]
+            if stage1_hits:
+                for hit in stage1_hits:
                     matches.append(
                         Match(
                             demand_id=demand.request_item_id,
                             offer=hit,
-                            level="ean",
+                            level="exact_sku",
                             score=1.0,
                             auto=True,
                         )
                     )
                 continue
+
+            # Stage 2: EAN/barcode exact match -> level="ean", score=1.0, auto=True
+            if target_eans:
+                stage2_hits = [
+                    o for o in m_offers if (_normalize_ean(o.ean) or "") in target_eans
+                ]
+                if stage2_hits:
+                    for hit in stage2_hits:
+                        matches.append(
+                            Match(
+                                demand_id=demand.request_item_id,
+                                offer=hit,
+                                level="ean",
+                                score=1.0,
+                                auto=True,
+                            )
+                        )
+                    continue
 
         # Stage 3: Attribute match (brand + token-set + variant + pack-size)
         scored: list[tuple[Offer, MatchScoreBreakdown]] = []
@@ -808,9 +992,47 @@ async def match_demand(
             if bd.total >= cfg.ask_owner and bd.total > best_overall_score:
                 best_overall_score = bd.total
                 best_overall_offer = offer
-            if demand.brand_lock and not bd.brand_matched:
+            if not bd.req_attrs_matched:
+                continue
+            if effective_brand_lock and not bd.brand_matched:
                 continue
             scored.append((offer, bd))
+
+        if policy == "brand_agnostic":
+            scored.sort(
+                key=lambda item: (
+                    0 if item[1].in_band else 1,
+                    item[0].unit_price_norm
+                    if item[0].unit_price_norm is not None
+                    else item[0].price,
+                    -item[1].pack_size_score,
+                    -item[1].total,
+                    item[0].sku,
+                )
+            )
+            valid_agnostic = [
+                (offer, bd)
+                for offer, bd in scored
+                if bd.total >= cfg.ask_owner and not bd.incompatible_attrs
+            ]
+            in_band_hits = [
+                (offer, bd)
+                for offer, bd in valid_agnostic
+                if bd.in_band and bd.level == "same_brand_variant"
+            ]
+            agnostic_hits = in_band_hits or valid_agnostic
+            if agnostic_hits:
+                for offer, bd in agnostic_hits:
+                    matches.append(
+                        Match(
+                            demand_id=demand.request_item_id,
+                            offer=offer,
+                            level=bd.level,
+                            score=bd.total,
+                            auto=True,
+                        )
+                    )
+                continue
 
         scored.sort(
             key=lambda item: (
@@ -824,7 +1046,7 @@ async def match_demand(
             (offer, bd)
             for offer, bd in scored
             if bd.total >= cfg.auto_accept
-            and (bd.level != "substitute" or (allow_subs and not demand.brand_lock))
+            and (bd.level != "substitute" or (allow_subs and not effective_brand_lock))
         ]
         if auto_hits:
             for offer, bd in auto_hits:
@@ -927,13 +1149,17 @@ async def match_demand(
 
         # Stage 4: Substitution search (only if allow_substitutes and not brand_lock)
         stage4_matches_added = False
-        if allow_subs and not demand.brand_lock:
+        if allow_subs and not effective_brand_lock:
             subs: list[tuple[Offer, MatchScoreBreakdown]] = []
             for offer, bd in scored:
                 if owner_rejected and offer.sku in {o.sku for o, _ in ask_band}:
                     continue
                 if _is_substitution_eligible(demand, grocy_product, offer, bd, cfg):
                     subs.append((offer, bd))
+            if policy == "brand_agnostic":
+                in_band_subs = [(o, bd) for o, bd in subs if bd.in_band]
+                if in_band_subs:
+                    subs = in_band_subs
             subs.sort(
                 key=lambda item: (
                     item[0].unit_price_norm
@@ -1198,7 +1424,10 @@ __all__ = [
     "SkuMapping",
     "bootstrap_from_orders",
     "match_demand",
+    "parse_brand_policy",
+    "parse_required_attributes",
     "propose_grocy_product",
+    "resolve_brand_policy",
     "score_offer_match",
     "token_set_similarity",
 ]

@@ -343,7 +343,7 @@ def _is_match_policy_allowed(
             elif offer_brand != expected_brand:
                 return False
 
-    return True
+    return not (demand.brand_policy == "brand_locked" and match.level == "substitute")
 
 
 def _is_offer_deliverable(
@@ -1038,7 +1038,7 @@ def optimize_top_k_plans(
 
     pre_unfulfilled: dict[str, UnfulfilledReason] = {}
     options_by_dm: dict[str, dict[str, _CandidateOption]] = {}
-    best_rank_by_dm: dict[tuple[str, str], tuple[Money, Money, Money, float, str, str]] = {}
+    best_rank_by_dm: dict[tuple[str, str], tuple[int, int, float, float, str, str]] = {}
     demand_has_min_order_merchant: dict[str, bool] = {}
 
     for demand_id in sorted(demands_by_id):
@@ -1091,7 +1091,10 @@ def optimize_top_k_plans(
                 has_min_order = True
 
             line_total = multiply_money(match.offer.price, qty_int)
-            penalty = cfg.substitution_penalties[match.level]
+            if demand.brand_policy == "brand_agnostic":
+                penalty = 0 if match.level != "same_brand_other_size" else 500
+            else:
+                penalty = cfg.substitution_penalties[match.level]
             effective_cost = line_total + penalty
             plan_item = PlanItem(
                 demand_id=demand_id,
@@ -1117,14 +1120,30 @@ def optimize_top_k_plans(
                 effective_cost=effective_cost,
                 match_score=float(match.score),
             )
-            rank = (
-                effective_cost,
-                penalty,
-                line_total,
-                -float(match.score),
-                match.offer.sku,
-                match.offer.seller or "",
-            )
+            if demand.brand_policy == "brand_agnostic":
+                in_band_rank = 0 if match.level != "same_brand_other_size" else 1
+                unit_rank = (
+                    match.offer.unit_price_norm
+                    if match.offer.unit_price_norm is not None
+                    else match.offer.price
+                )
+                rank: tuple[int, int, float, float, str, str] = (
+                    in_band_rank,
+                    unit_rank,
+                    -float(match.score),
+                    float(line_total),
+                    match.offer.sku,
+                    match.offer.seller or "",
+                )
+            else:
+                rank = (
+                    effective_cost,
+                    penalty,
+                    float(line_total),
+                    -float(match.score),
+                    match.offer.sku,
+                    match.offer.seller or "",
+                )
             dm_key = (demand_id, merchant_id)
             if dm_key not in best_rank_by_dm or rank < best_rank_by_dm[dm_key]:
                 best_rank_by_dm[dm_key] = rank

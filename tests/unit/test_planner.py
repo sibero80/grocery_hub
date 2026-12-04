@@ -968,3 +968,82 @@ async def test_quote_list_progress_callbacks_and_merchant_error_isolation() -> N
     assert err_payload["merchant_id"] == "exito"
     assert err_payload["step"] == "search"
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_planner_links_brand_agnostic_eggs_and_formats_runner_up() -> None:
+    store = GroceryStore(":memory:")
+    huevos_gp = GrocyProduct(
+        id=4,
+        name="Huevos x15",
+        brand="Kikes",
+        variant="AAA Rojo",
+        size_text="15 und",
+        barcodes=("7700001",),
+        brand_policy="brand_agnostic",
+        required_attributes=("AAA",),
+        watch_price=True,
+    )
+    exito = MockMerchantAdapter(
+        id="exito",
+        offers=[
+            Offer(
+                merchant_id="exito",
+                sku="EX-AVINAL-15",
+                name="Huevos Avinal AAA x15",
+                brand="Avinal",
+                price=1_050_000,
+                observed_at=_NOW,
+            ),
+            Offer(
+                merchant_id="exito",
+                sku="EX-KIKES-15",
+                ean="7700001",
+                name="Huevos Kikes AAA x15",
+                brand="Kikes",
+                price=1_200_000,
+                observed_at=_NOW,
+            ),
+            Offer(
+                merchant_id="exito",
+                sku="EX-AA-15",
+                name="Huevos AA x15",
+                brand="Avinal",
+                price=800_000,
+                observed_at=_NOW,
+            ),
+        ],
+        shipping_fee=0,
+        min_order=0,
+    )
+    dialog = MockDialogChannel()
+    planner = QuotePlanner(
+        adapters={"exito": exito},
+        store=store,
+        cache=ResponseCache(now_wall=lambda: _NOW),
+        dialog=dialog,
+        clock=lambda: _NOW,
+    )
+    res = await planner.quote_list(
+        "huevos",
+        address=_ADDR,
+        grocy_products=[huevos_gp],
+        quote_id="q-eggs-aaa",
+    )
+    assert res.demands[0].grocy_product_id == 4
+    assert res.demands[0].brand_policy == "brand_agnostic"
+    assert [a.lower() for a in res.demands[0].required_attributes] == ["aaa"]
+    assert res.plan.per_merchant[0].items[0].sku == "EX-AVINAL-15"
+    assert "item-001" in res.runner_up_by_demand
+    assert res.runner_up_by_demand["item-001"].sku == "EX-KIKES-15"
+
+    await planner.request_plan_approval(
+        res.plan,
+        availabilities=res.availabilities,
+        shipping_quotes=res.live_shipping_quotes,
+        runner_ups=res.runner_up_by_demand,
+    )
+    prompt = str(dialog.asked_questions[-1]["text"])
+    assert "/u)" in prompt
+    assert "↳ alt: Huevos Kikes AAA x15" in prompt
+    store.close()

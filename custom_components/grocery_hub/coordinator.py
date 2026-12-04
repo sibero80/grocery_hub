@@ -102,7 +102,7 @@ from .core.errors import (
     SchemaDrift,
     Unavailable,
 )
-from .core.grocy_client import GrocyClient
+from .core.grocy_client import GrocyClient, GrocyProductGroup
 from .core.grocy_client import GrocyProduct as ClientGrocyProduct
 from .core.http_client import ManagedHttpSessionFactory
 from .core.invariants import LoginAttemptGuard
@@ -111,6 +111,8 @@ from .core.matcher import (
     GrocyProduct,
     MatcherConfig,
     bootstrap_from_orders,
+    parse_brand_policy,
+    parse_required_attributes,
 )
 from .core.models import (
     Address,
@@ -286,12 +288,30 @@ class _TrackedDialogChannel(UserDialogChannel):
 def _to_matcher_grocy_product(
     item: ClientGrocyProduct,
     barcodes: Sequence[str] = (),
+    *,
+    product_groups: Mapping[int, GrocyProductGroup] | None = None,
+    products_by_id: Mapping[int, ClientGrocyProduct] | None = None,
+    parent_ids: set[int] | None = None,
 ) -> GrocyProduct:
     """Convert a GrocyClient product record into a matcher GrocyProduct."""
     uf = item.userfields
+    parent = (
+        products_by_id.get(item.parent_product_id)
+        if item.parent_product_id is not None and products_by_id is not None
+        else None
+    )
+    parent_uf = parent.userfields if parent is not None else {}
+
+    group = None
+    if product_groups is not None:
+        gid = item.product_group_id or (parent.product_group_id if parent is not None else None)
+        if gid is not None:
+            group = product_groups.get(gid)
+
+    raw_pref = str(uf.get("preferred_merchants") or parent_uf.get("preferred_merchants") or "")
     preferred = tuple(
         part.strip().lower()
-        for part in str(uf.get("preferred_merchants", "") or "").split(",")
+        for part in raw_pref.split(",")
         if part.strip()
     )
     allow_subs_raw = uf.get("allow_substitutes")
@@ -300,15 +320,42 @@ def _to_matcher_grocy_product(
         if allow_subs_raw is None
         else str(allow_subs_raw).lower() not in {"0", "false"}
     )
+    watch_raw = uf.get("watch_price")
+    watch_price = (
+        str(watch_raw).strip().lower() in {"1", "true", "yes", "si"}
+        if watch_raw is not None
+        else False
+    )
+    size_text = (
+        str(uf["size_text"]).strip()
+        if uf.get("size_text")
+        else (str(parent_uf["size_text"]).strip() if parent_uf.get("size_text") else None)
+    )
+    brand_policy = parse_brand_policy(uf.get("brand_policy")) or parse_brand_policy(
+        parent_uf.get("brand_policy")
+    )
+    group_brand_policy = (
+        parse_brand_policy(group.userfields.get("brand_policy")) if group is not None else None
+    )
+    req_attrs = parse_required_attributes(uf.get("required_attributes")) or (
+        parse_required_attributes(parent_uf.get("required_attributes"))
+    )
     return GrocyProduct(
         id=item.id,
         name=item.name,
         brand=str(uf["brand"]).strip() if uf.get("brand") else None,
         variant=str(uf["variant"]).strip() if uf.get("variant") else None,
-        size_text=str(uf["size_text"]).strip() if uf.get("size_text") else None,
+        size_text=size_text,
+        category=group.name if group is not None else None,
         barcodes=tuple(barcodes),
         preferred_merchants=preferred,
         allow_substitutes=allow_subs,
+        watch_price=watch_price,
+        parent_product_id=item.parent_product_id,
+        is_generic_parent=bool(parent_ids and item.id in parent_ids),
+        brand_policy=brand_policy,
+        group_brand_policy=group_brand_policy,
+        required_attributes=req_attrs,
     )
 
 
@@ -490,6 +537,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         }
         self._auth_failures: dict[str, str] = {}
         self._grocy_products: list[ClientGrocyProduct] = []
+        self._grocy_groups: dict[int, GrocyProductGroup] = {}
         self._grocy_barcodes: dict[int, tuple[str, ...]] = {}
         self._product_names: dict[int, str] = {}
         self._last_quote_result: QuoteResult | None = None
@@ -1024,10 +1072,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             try:
                 await self.async_initialize()
                 await self._async_refresh_grocy_catalog()
-                matcher_products = [
-                    _to_matcher_grocy_product(p, self._grocy_barcodes.get(p.id, ()))
-                    for p in self._grocy_products
-                ]
+                matcher_products = self._build_matcher_products()
                 demands, unparsed = parse_shopping_list(
                     msg.text,
                     grocy_products=matcher_products,
@@ -1257,12 +1302,35 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             updated_at=now_wall,
         )
 
+    def _build_matcher_products(self) -> list[GrocyProduct]:
+        products_by_id = {p.id: p for p in self._grocy_products}
+        parent_ids = {
+            p.parent_product_id
+            for p in self._grocy_products
+            if p.parent_product_id is not None
+        }
+        return [
+            _to_matcher_grocy_product(
+                p,
+                self._grocy_barcodes.get(p.id, ()),
+                product_groups=self._grocy_groups,
+                products_by_id=products_by_id,
+                parent_ids=parent_ids,
+            )
+            for p in self._grocy_products
+        ]
+
     async def _async_refresh_grocy_catalog(self) -> None:
         if self.grocy_client is None:
             return
         try:
             products = await self.grocy_client.get_products(use_cache=False)
             barcodes_list = await self.grocy_client.get_product_barcodes(use_cache=False)
+            groups: list[GrocyProductGroup] = []
+            try:
+                groups = await self.grocy_client.get_product_groups(use_cache=False)
+            except GroceryHubError as exc:
+                _LOGGER.debug("Grocy product_groups refresh skipped: %s", self._scrub(str(exc)))
         except AuthError as exc:
             self._fire_event(
                 EVENT_ERROR,
@@ -1281,6 +1349,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             if bc.barcode.strip():
                 barcode_map.setdefault(bc.product_id, []).append(bc.barcode.strip())
         self._grocy_products = products
+        self._grocy_groups = {g.id: g for g in groups}
         self._grocy_barcodes = {pid: tuple(codes) for pid, codes in barcode_map.items()}
         self._product_names = {p.id: p.name for p in products}
 
@@ -1509,10 +1578,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         """Run QuotePlanner.quote_list and publish grocery_hub_quote_ready."""
         await self.async_initialize()
         await self._async_refresh_grocy_catalog()
-        matcher_products = [
-            _to_matcher_grocy_product(p, self._grocy_barcodes.get(p.id, ()))
-            for p in self._grocy_products
-        ]
+        matcher_products = self._build_matcher_products()
 
         quote_input: str | list[Demand] = (items_text_or_demands or "").strip()
         if not quote_input and use_grocy_shopping_list and self.grocy_client is not None:
@@ -1572,6 +1638,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 result.plan,
                 availabilities=result.availabilities,
                 shipping_quotes=result.live_shipping_quotes,
+                runner_ups=result.runner_up_by_demand,
             )
             await self.store.async_save_quote_approval(
                 result.plan.quote_id,

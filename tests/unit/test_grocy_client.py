@@ -304,7 +304,8 @@ async def test_grocy_writes_blocked_when_owner_declines_or_times_out() -> None:
     # 2. Explicit decline -> zero POSTs
     uf_decl_qid = (
         "grocy_ensure_userfields:"
-        "allow_substitutes,brand,preferred_merchants,size_text,variant,watch_price"
+        "allow_substitutes,brand,brand_policy,preferred_merchants,"
+        "required_attributes,size_text,variant,watch_price"
     )
     decline_dialog = MockDialogChannel(
         scripted_answers={
@@ -365,3 +366,31 @@ async def test_grocy_writes_succeed_when_owner_confirms() -> None:
     assert ("POST", "/api/objects/products") in methods_and_paths
     assert ("PUT", "/api/userfields/products/42") in methods_and_paths
     assert ("POST", "/api/objects/product_barcodes") in methods_and_paths
+
+
+@pytest.mark.unit
+async def test_grocy_get_product_groups() -> None:
+    def handler(method: str, url: str, _h: Mapping[str, str], _body: Any) -> FakeResponse:
+        if method == "GET" and url.endswith("/api/objects/product_groups"):
+            return FakeResponse(
+                status=200,
+                payload=[
+                    {
+                        "id": 12,
+                        "name": "Aseo Casa",
+                        "description": "Productos de limpieza",
+                        "userfields": {"brand_policy": "brand_agnostic"},
+                    }
+                ],
+            )
+        return FakeResponse(status=404, payload={})
+
+    client = GrocyClient(
+        api_key=RedactedSecret("grocy-secret-1234"),
+        transport=FakeGrocyTransport(handler),
+    )
+    groups = await client.get_product_groups()
+    assert len(groups) == 1
+    assert groups[0].id == 12
+    assert groups[0].name == "Aseo Casa"
+    assert groups[0].userfields["brand_policy"] == "brand_agnostic"

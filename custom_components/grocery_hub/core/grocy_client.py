@@ -32,6 +32,12 @@ GROCERY_HUB_USERFIELDS: Final[tuple[tuple[str, str, str], ...]] = (
     ("preferred_merchants", "Preferred Merchants", "text-single-line"),
     ("allow_substitutes", "Allow Substitutes", "checkbox"),
     ("watch_price", "Watch Price", "checkbox"),
+    ("brand_policy", "Brand Policy", "preset-list"),
+    ("required_attributes", "Required Attributes", "text-single-line"),
+)
+
+GROCERY_HUB_USERFIELD_CONFIGS: Final[Mapping[str, str]] = MappingProxyType(
+    {"brand_policy": "brand_agnostic\nbrand_preferred\nbrand_locked"}
 )
 
 
@@ -343,6 +349,31 @@ class GrocyShoppingListItem:
 
 
 @dataclass(frozen=True, slots=True)
+class GrocyProductGroup:
+    """Normalized Grocy product_groups row."""
+
+    id: int
+    name: str
+    description: str | None = None
+    userfields: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    @classmethod
+    def from_api(cls, data: Mapping[str, Any]) -> GrocyProductGroup:
+        """Construct GrocyProductGroup from a Grocy /api/objects/product_groups payload."""
+        raw_uf = data.get("userfields")
+        uf_map: Mapping[str, Any] = (
+            MappingProxyType(dict(raw_uf)) if isinstance(raw_uf, Mapping) else MappingProxyType({})
+        )
+        desc_raw = data.get("description")
+        return cls(
+            id=_to_int(data["id"], field_name="product_group.id"),
+            name=str(data["name"]),
+            description=str(desc_raw) if desc_raw is not None else None,
+            userfields=uf_map,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class GrocyUserfieldDefinition:
     """Normalized Grocy userfield definition from /api/objects/userfields."""
 
@@ -596,6 +627,11 @@ class GrocyClient:
         rows = await self._get_list("/api/objects/products", use_cache=use_cache)
         return [GrocyProduct.from_api(row) for row in rows]
 
+    async def get_product_groups(self, *, use_cache: bool = True) -> list[GrocyProductGroup]:
+        """Read all product groups from GET /api/objects/product_groups."""
+        rows = await self._get_list("/api/objects/product_groups", use_cache=use_cache)
+        return [GrocyProductGroup.from_api(row) for row in rows]
+
     async def get_product_barcodes(self, *, use_cache: bool = True) -> list[GrocyProductBarcode]:
         """Read all product barcodes from GET /api/objects/product_barcodes."""
         rows = await self._get_list("/api/objects/product_barcodes", use_cache=use_cache)
@@ -686,17 +722,20 @@ class GrocyClient:
 
         created: list[str] = []
         for idx, (name, caption, field_type) in enumerate(missing, start=1):
+            uf_payload: dict[str, Any] = {
+                "entity": "products",
+                "name": name,
+                "caption": caption,
+                "type": field_type,
+                "show_as_column_in_tables": 0,
+                "sort_number": idx,
+            }
+            if name in GROCERY_HUB_USERFIELD_CONFIGS:
+                uf_payload["config"] = GROCERY_HUB_USERFIELD_CONFIGS[name]
             await self._request_json(
                 "POST",
                 "/api/objects/userfields",
-                json_body={
-                    "entity": "products",
-                    "name": name,
-                    "caption": caption,
-                    "type": field_type,
-                    "show_as_column_in_tables": 0,
-                    "sort_number": idx,
-                },
+                json_body=uf_payload,
             )
             created.append(name)
 

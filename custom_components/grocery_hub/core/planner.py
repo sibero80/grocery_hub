@@ -33,6 +33,7 @@ from .matcher import (
     SkuMapping,
     SkuMapStore,
     match_demand,
+    resolve_brand_policy,
     token_set_similarity,
 )
 from .models import (
@@ -43,6 +44,7 @@ from .models import (
     Demand,
     Match,
     MerchantPlan,
+    NormUnit,
     Offer,
     PlanApproval,
     PlanItem,
@@ -63,7 +65,13 @@ from .optimizer import (
     optimize_top_k_plans,
     reprice_plan_with_live_shipping,
 )
-from .units import extract_attributes, normalize_offer, tokenize_product
+from .units import (
+    extract_attributes,
+    normalize_offer,
+    normalize_text,
+    parse_pack_optional,
+    tokenize_product,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -179,6 +187,7 @@ class QuoteResult:
     live_shipping_quotes: tuple[ShippingQuote, ...]
     merchant_errors: Mapping[str, str] = field(default_factory=dict)
     merchant_error_types: Mapping[str, str] = field(default_factory=dict)
+    runner_up_by_demand: Mapping[str, Offer] = field(default_factory=dict)
 
 
 def _parse_confirmed_by(value: str) -> ConfirmedBy:
@@ -352,11 +361,34 @@ def _link_grocy_product(
     demand: Demand,
     grocy_products: Sequence[GrocyProduct],
 ) -> tuple[Demand, GrocyProduct | None]:
-    """Match a Demand to an existing GrocyProduct when unambiguous."""
+    """Match a Demand to an existing GrocyProduct and propagate policy metadata."""
     if demand.grocy_product_id is not None:
         for gp in grocy_products:
             if gp.id == demand.grocy_product_id:
-                return demand, gp
+                eff_policy = resolve_brand_policy(gp, demand)
+                eff_req = demand.required_attributes or gp.required_attributes
+                eff_pack = (
+                    demand.preferred_pack_size
+                    if demand.preferred_pack_size is not None
+                    else (
+                        gp.size_text
+                        if parse_pack_optional(demand.raw_text) is None
+                        else None
+                    )
+                )
+                enriched = Demand(
+                    request_item_id=demand.request_item_id,
+                    raw_text=demand.raw_text,
+                    qty=demand.qty,
+                    grocy_product_id=gp.id,
+                    unit=demand.unit,
+                    allow_substitutes=demand.allow_substitutes and gp.allow_substitutes,
+                    brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
+                    brand_policy=eff_policy,
+                    required_attributes=eff_req,
+                    preferred_pack_size=eff_pack,
+                )
+                return enriched, gp
         return demand, None
 
     if not grocy_products:
@@ -364,8 +396,9 @@ def _link_grocy_product(
 
     demand_tokens = tokenize_product(demand.raw_text)
     demand_attrs = extract_attributes(demand.raw_text)
+    demand_core = demand_tokens.core_tokens or demand_tokens.tokens
     best_gp: GrocyProduct | None = None
-    best_score = 0.0
+    best_rank: tuple[float, int, int, int, int] = (-1.0, 0, 0, 0, 0)
 
     for gp in sorted(grocy_products, key=lambda p: p.id):
         gp_text = " ".join(
@@ -373,18 +406,50 @@ def _link_grocy_product(
         )
         gp_tokens = tokenize_product(gp_text)
         gp_attrs = extract_attributes(gp_text)
-        # Do not auto-link across conflicting dietary attributes
+        # Do not auto-link across conflicting dietary or grade attributes
         if (
             ("deslactosada" in demand_attrs) != ("deslactosada" in gp_attrs)
             or ("sin_azucar" in demand_attrs) != ("sin_azucar" in gp_attrs)
+            or ("condensada" in demand_attrs) != ("condensada" in gp_attrs)
+            or ("aaa" in demand_attrs and "aa" in gp_attrs and "aaa" not in gp_attrs)
+            or ("aa" in demand_attrs and "aaa" in gp_attrs and "aa" not in gp_attrs)
         ):
             continue
-        score = token_set_similarity(demand_tokens.tokens, gp_tokens.tokens, use_rapidfuzz=False)
-        if score > best_score:
-            best_score = score
+        full_score = token_set_similarity(
+            demand_tokens.tokens, gp_tokens.tokens, use_rapidfuzz=False
+        )
+        gp_name_tokens = tokenize_product(gp.name, brand=gp.brand)
+        gp_name_core = gp_name_tokens.core_tokens or gp_name_tokens.tokens
+        name_score = (
+            token_set_similarity(demand_core, gp_name_core, use_rapidfuzz=False)
+            if demand_core and gp_name_core
+            else 0.0
+        )
+        score = max(full_score, name_score)
+        policy = resolve_brand_policy(gp)
+        cand_rank = (
+            score,
+            1 if gp.is_generic_parent else 0,
+            1 if policy == "brand_agnostic" else 0,
+            1 if gp.watch_price else 0,
+            -gp.id,
+        )
+        if cand_rank > best_rank:
+            best_rank = cand_rank
             best_gp = gp
 
-    if best_gp is not None and best_score >= 0.85:
+    if best_gp is not None and best_rank[0] >= 0.85:
+        eff_policy = resolve_brand_policy(best_gp, demand)
+        eff_req = demand.required_attributes or best_gp.required_attributes
+        eff_pack = (
+            demand.preferred_pack_size
+            if demand.preferred_pack_size is not None
+            else (
+                best_gp.size_text
+                if parse_pack_optional(demand.raw_text) is None
+                else None
+            )
+        )
         linked = Demand(
             request_item_id=demand.request_item_id,
             raw_text=demand.raw_text,
@@ -392,7 +457,10 @@ def _link_grocy_product(
             grocy_product_id=best_gp.id,
             unit=demand.unit,
             allow_substitutes=demand.allow_substitutes and best_gp.allow_substitutes,
-            brand_lock=demand.brand_lock,
+            brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
+            brand_policy=eff_policy,
+            required_attributes=eff_req,
+            preferred_pack_size=eff_pack,
         )
         return linked, best_gp
 
@@ -902,6 +970,22 @@ async def refresh_plan_if_stale(
     return repriced, True
 
 
+_UNIT_SUFFIX_LABELS: Final[dict[str, str]] = {
+    "unit": "/u",
+    "100g": "/100g",
+    "L": "/L",
+    "m": "/m",
+}
+
+
+def _format_unit_price(unit_price_norm: Money | None, norm_unit: NormUnit | None) -> str:
+    """Format normalized unit price like '$727/u' or '$1.200/100g'."""
+    if unit_price_norm is None or norm_unit is None:
+        return ""
+    suffix = _UNIT_SUFFIX_LABELS.get(norm_unit, f"/{norm_unit}")
+    return f"{format_cop(unit_price_norm)}{suffix}"
+
+
 async def request_plan_approval(
     plan: PurchasePlan,
     dialog: UserDialogChannel,
@@ -912,6 +996,7 @@ async def request_plan_approval(
     availabilities: Sequence[Availability] = (),
     shipping_quotes: Sequence[ShippingQuote] = (),
     check_staleness: bool = True,
+    runner_ups: Mapping[str, Offer] | None = None,
 ) -> PlanApproval:
     """Ask owner for explicit PlanApproval bound to basket_hash & max_total (INV-2 / AC-10)."""
     cfg = config or PlannerConfig()
@@ -938,10 +1023,24 @@ async def request_plan_approval(
             f"{mp.merchant}: {len(mp.items)} art. ({format_cop(mp.subtotal)} + "
             f"envío {format_cop(mp.shipping_fee)})"
         )
-        item_lines = [
-            f"  • {item.qty}x {item.name} ({format_cop(item.line_total)})"
-            for item in mp.items[:8]
-        ]
+        item_lines: list[str] = []
+        for item in mp.items[:8]:
+            unit_str = _format_unit_price(item.unit_price_norm, item.norm_unit)
+            price_part = (
+                f"{format_cop(item.line_total)} · {unit_str}"
+                if unit_str
+                else format_cop(item.line_total)
+            )
+            item_lines.append(f"  • {item.qty}x {item.name} ({price_part})")
+            if runner_ups is not None and item.demand_id in runner_ups:
+                alt = runner_ups[item.demand_id]
+                alt_unit = _format_unit_price(alt.unit_price_norm, alt.norm_unit)
+                alt_price = (
+                    f"{format_cop(alt.price)} · {alt_unit}"
+                    if alt_unit
+                    else format_cop(alt.price)
+                )
+                item_lines.append(f"    ↳ alt: {alt.name} ({alt_price} en {alt.merchant_id})")
         if len(mp.items) > 8:
             item_lines.append(f"  • ... (+{len(mp.items) - 8} más)")
         merchant_lines.append("\n".join([header, *item_lines]))
@@ -1309,9 +1408,11 @@ class QuotePlanner:
         *,
         ean: str | None,
         address_hash: str,
+        search_text: str | None = None,
     ) -> list[Offer]:
         """Fetch normalized Offers for (merchant, demand) using ResponseCache -> adapter.search."""
-        query_key = f"{demand.raw_text.strip().lower()}|ean={ean or ''}"
+        effective_query = (search_text if search_text is not None else demand.raw_text).strip()
+        query_key = f"{effective_query.lower()}|ean={ean or ''}"
         cached = await self.cache.aget(
             merchant_id,
             "search",
@@ -1323,7 +1424,7 @@ class QuotePlanner:
             return offers[: self.config.max_candidates_per_pair]
 
         raw_offers = await adapter.search(
-            demand.raw_text,
+            effective_query,
             ean=ean,
             limit=self.config.max_candidates_per_pair,
         )
@@ -1590,14 +1691,38 @@ class QuotePlanner:
                         if demand.grocy_product_id
                         else None
                     )
-                    ean = gp.barcodes[0] if gp is not None and gp.barcodes else None
+                    eff_policy = resolve_brand_policy(gp, demand)
+                    fallback_ean = gp.barcodes[0] if gp is not None and gp.barcodes else None
+                    # Brand-agnostic demands must search all competing brands first rather than
+                    # filtering to one historical barcode/EAN.
+                    ean = None if eff_policy == "brand_agnostic" else fallback_ean
+                    search_query = demand.raw_text.strip()
+                    if demand.required_attributes:
+                        norm_q = normalize_text(search_query)
+                        missing_attrs = [
+                            attr
+                            for attr in demand.required_attributes
+                            if normalize_text(attr) not in norm_q
+                        ]
+                        if missing_attrs:
+                            search_query = f"{search_query} {' '.join(missing_attrs)}"
                     found = await self._search_merchant_candidates(
                         merchant_id,
                         adapter,
                         demand,
                         ean=ean,
                         address_hash=addr_hash,
+                        search_text=search_query,
                     )
+                    if not found and eff_policy == "brand_agnostic" and fallback_ean is not None:
+                        found = await self._search_merchant_candidates(
+                            merchant_id,
+                            adapter,
+                            demand,
+                            ean=fallback_ean,
+                            address_hash=addr_hash,
+                            search_text=search_query,
+                        )
                     merchant_offers_count += len(found)
                     for offer in found:
                         known_offers_by_key[(offer.merchant_id, offer.sku)] = offer
@@ -1630,7 +1755,7 @@ class QuotePlanner:
         expected_brands: dict[str, str] = {}
         for demand in raw_demands:
             gp = grocy_by_id.get(demand.grocy_product_id) if demand.grocy_product_id else None
-            if gp is not None and gp.brand:
+            if gp is not None and gp.brand and resolve_brand_policy(gp, demand) != "brand_agnostic":
                 expected_brands[demand.request_item_id] = gp.brand
 
             match_res = await match_demand(
@@ -1866,6 +1991,52 @@ class QuotePlanner:
             ),
         )
 
+        # Compute deliverable runner-up Offer per demand for unit-price transparency
+        winning_key_by_demand: dict[str, tuple[str, str]] = {
+            item.demand_id: (mp.merchant, item.sku)
+            for mp in best_plan.per_merchant
+            for item in mp.items
+        }
+        deliverable_keys = {
+            (a.merchant_id, a.sku) for a in all_availabilities if a.deliverable
+        }
+        demands_by_id = {d.request_item_id: d for d in raw_demands}
+        runner_up_by_demand: dict[str, Offer] = {}
+        for d_id, win_key in winning_key_by_demand.items():
+            d_obj = demands_by_id.get(d_id)
+            if d_obj is None:
+                continue
+            alt_candidates = [
+                m
+                for m in all_matches
+                if m.demand_id == d_id
+                and (m.offer.merchant_id, m.offer.sku) != win_key
+                and (not self.config.optimizer_config.require_auto_match or m.auto)
+                and (
+                    not self.config.optimizer_config.require_availability_record
+                    or (m.offer.merchant_id, m.offer.sku) in deliverable_keys
+                )
+            ]
+            if not alt_candidates:
+                continue
+            if d_obj.brand_policy == "brand_agnostic":
+                alt_candidates.sort(
+                    key=lambda m: (
+                        0 if m.level != "same_brand_other_size" else 1,
+                        m.offer.unit_price_norm
+                        if m.offer.unit_price_norm is not None
+                        else m.offer.price,
+                        m.offer.price,
+                        m.offer.merchant_id,
+                        m.offer.sku,
+                    )
+                )
+            else:
+                alt_candidates.sort(
+                    key=lambda m: (m.offer.price, m.offer.merchant_id, m.offer.sku)
+                )
+            runner_up_by_demand[d_id] = alt_candidates[0].offer
+
         # Step 8: Persist quote and audit log
         await self.store.async_save_quote(
             best_plan.quote_id,
@@ -1904,6 +2075,7 @@ class QuotePlanner:
             live_shipping_quotes=tuple(live_quotes_recorded),
             merchant_errors=dict(merchant_errors),
             merchant_error_types=dict(merchant_error_types),
+            runner_up_by_demand=runner_up_by_demand,
         )
 
     async def request_plan_approval(
@@ -1913,6 +2085,7 @@ class QuotePlanner:
         availabilities: Sequence[Availability] = (),
         shipping_quotes: Sequence[ShippingQuote] = (),
         check_staleness: bool = True,
+        runner_ups: Mapping[str, Offer] | None = None,
     ) -> PlanApproval:
         """Ask the owner to explicitly approve a generated PurchasePlan."""
         return await request_plan_approval(
@@ -1924,6 +2097,7 @@ class QuotePlanner:
             availabilities=availabilities,
             shipping_quotes=shipping_quotes,
             check_staleness=check_staleness,
+            runner_ups=runner_ups,
         )
 
     async def populate_carts(

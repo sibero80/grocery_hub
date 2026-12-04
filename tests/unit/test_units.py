@@ -327,3 +327,21 @@ def test_length_meter_normalization_inv8() -> None:
     assert norm_offer.pack_unit == "m"
     assert norm_offer.pack_qty == pytest.approx(132.0)
     assert norm_offer.unit_price_norm == 10_000
+
+
+def test_egg_grade_and_attribute_extraction() -> None:
+    t1 = tokenize_product("Huevos Kikes AAA x15 Rojo")
+    assert "aaa" in t1.attributes
+    assert "rojo" in t1.attributes
+    assert t1.pack is not None
+    assert t1.pack.base_amount == pytest.approx(15.0)
+
+    t2 = tokenize_product("Huevos Avinal AAx30 Blanco")
+    assert "aa" in t2.attributes
+    assert "blanco" in t2.attributes
+    assert t2.pack is not None
+    assert t2.pack.base_amount == pytest.approx(30.0)
+
+    assert "tipo_a" in extract_attributes("Huevos tipo A x12")
+    assert "jumbo" in extract_attributes("Huevos Jumbo Kikes x12")
+    assert "tipo_a" not in extract_attributes("Aceite a granel 1L")
