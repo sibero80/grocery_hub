@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import unicodedata
@@ -156,6 +157,28 @@ def _extract_event_data(event: object) -> Mapping[str, Any]:
     if isinstance(data, Mapping):
         return data
     return {}
+
+
+def _resolve_future_threadsafe(fut: asyncio.Future[Answer], answer: Answer) -> None:
+    """Resolve an asyncio Future safely from either its owning loop or another thread."""
+    if fut.done():
+        return
+    loop = fut.get_loop()
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    if running is loop:
+        if not fut.done():
+            fut.set_result(answer)
+        return
+
+    def _set_if_pending() -> None:
+        if not fut.done():
+            fut.set_result(answer)
+
+    with contextlib.suppress(RuntimeError):
+        loop.call_soon_threadsafe(_set_if_pending)
 
 
 def parse_choice_reply(raw_reply: str, options: Sequence[Option]) -> str | None:
@@ -312,14 +335,15 @@ class HaNotifyChannel(UserDialogChannel):
                     data = _extract_event_data(raw_event)
                     matched_id = self._match_choice_event(question_id, data, options)
                     if matched_id is not None:
-                        fut.set_result(
+                        _resolve_future_threadsafe(
+                            fut,
                             Answer(
                                 question_id=question_id,
                                 value=matched_id,
                                 timed_out=False,
                                 answered_at=self._now_wall(),
                                 channel="ha_notify",
-                            )
+                            ),
                         )
 
                 unsubs.append(self._events.async_listen(self._action_event_name, _on_event))
@@ -426,14 +450,15 @@ class HaNotifyChannel(UserDialogChannel):
                         return
                     reply = data.get("reply") or data.get("text") or data.get("value")
                     if isinstance(reply, str) and reply.strip():
-                        fut.set_result(
+                        _resolve_future_threadsafe(
+                            fut,
                             Answer(
                                 question_id=question_id,
                                 value=reply.strip(),
                                 timed_out=False,
                                 answered_at=self._now_wall(),
                                 channel="ha_notify",
-                            )
+                            ),
                         )
 
                 unsubs.append(self._events.async_listen(self._reply_event_name, _on_reply))
@@ -587,6 +612,8 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         self._seen_message_ids: deque[str] = deque(maxlen=256)
         self._bot_sent_message_ids: deque[str] = deque(maxlen=256)
         self._ingest_tasks: set[asyncio.Task[Any]] = set()
+        self._detected_client_id: RedactedSecret | None = None
+        self._notified_unauth_qids: set[str] = set()
 
     @property
     def is_group_target(self) -> bool:
@@ -596,6 +623,16 @@ class WhatsAppOwnerChannel(UserDialogChannel):
     def set_send_schema(self, schema: WhatsAppSendSchema) -> None:
         """Select outgoing WhatsApp service payload schema (`faserf` or `addon_v1`)."""
         self._send_schema = schema
+
+    def set_account(self, account: str | RedactedSecret | None) -> None:
+        """Set or replace the outgoing WhatsApp account / clientId."""
+        if account is None:
+            self._account = None
+        elif isinstance(account, RedactedSecret):
+            self._account = account if account.reveal().strip() else None
+        else:
+            clean = account.strip()
+            self._account = RedactedSecret(clean) if clean else None
 
     def start_listening(self) -> None:
         """Attach event listeners immediately (used for passive WhatsApp ingest)."""
@@ -615,6 +652,8 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         secrets_list: list[RedactedSecret] = [self._owner_target]
         if self._account is not None:
             secrets_list.append(self._account)
+        if self._detected_client_id is not None:
+            secrets_list.append(self._detected_client_id)
         secrets_list.extend(self._authorized_owners)
         return tuple(secrets_list)
 
@@ -656,16 +695,57 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         return payload
 
     def _addon_v1_payload(self, body: str) -> dict[str, Any]:
-        client_id = (
-            normalize_whatsapp_jid(self._account.reveal())
-            if self._account is not None and self._account.reveal().strip()
-            else "default"
-        )
+        if self._account is not None and self._account.reveal().strip():
+            client_id = normalize_whatsapp_jid(self._account.reveal())
+        elif self._detected_client_id is not None and self._detected_client_id.reveal().strip():
+            client_id = self._detected_client_id.reveal().strip()
+        else:
+            client_id = "default"
         return {
             "clientId": client_id,
             "to": self._target_jid,
             "body": body,
         }
+
+    def _capture_client_id(self, data: Mapping[str, Any]) -> None:
+        raw_cid = data.get("clientId")
+        if isinstance(raw_cid, str) and raw_cid.strip():
+            self._detected_client_id = RedactedSecret(raw_cid.strip())
+
+    def _schedule_unauth_notice(self, data: Mapping[str, Any], question_id: str) -> None:
+        if question_id in self._notified_unauth_qids:
+            return
+        self._notified_unauth_qids.add(question_id)
+
+        candidates = self._extract_sender_candidates(data)
+        if candidates and all("@lid" in c.lower() for c in candidates):
+            notice_text = (
+                "Solo un propietario autorizado puede aprobar este plan. "
+                "WhatsApp envió un identificador privado (@lid) que no coincide con los números "
+                "autorizados; cambia 'Modo de aprobación' a 'Cualquier miembro del grupo' en "
+                "Opciones de Grocery Hub o aprueba desde Home Assistant."
+            )
+        else:
+            notice_text = "Solo un propietario autorizado puede aprobar este plan."
+
+        async def _send_notice() -> None:
+            with contextlib.suppress(Exception):
+                await self.notify(notice_text, level="warning")
+
+        def _create_notice_task(loop: asyncio.AbstractEventLoop) -> None:
+            task: asyncio.Task[None] = loop.create_task(_send_notice())
+            self._ingest_tasks.add(task)
+            task.add_done_callback(self._ingest_tasks.discard)
+
+        try:
+            running_loop = asyncio.get_running_loop()
+            _create_notice_task(running_loop)
+        except RuntimeError:
+            pending = self._pending.get(question_id)
+            if pending is not None and not pending.future.done():
+                target_loop = pending.future.get_loop()
+                with contextlib.suppress(RuntimeError):
+                    target_loop.call_soon_threadsafe(_create_notice_task, target_loop)
 
     @staticmethod
     def _extract_event_key(data: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -882,6 +962,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         data = _extract_event_data(raw_event)
         if not self._matches_channel_scope(data):
             return
+        self._capture_client_id(data)
         raw_button_id = data.get("button_id")
         if not isinstance(raw_button_id, str) or not raw_button_id.strip():
             return
@@ -889,8 +970,6 @@ class WhatsAppOwnerChannel(UserDialogChannel):
 
         pending = self._find_target_question(data, button_id=button_id)
         if pending is None or pending.future.done() or pending.kind != "choice":
-            return
-        if not self._is_authorized_for_question(data, pending.question_id):
             return
 
         matched = parse_choice_reply(button_id, pending.options)
@@ -902,14 +981,18 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                 )
         if matched is None:
             return
-        pending.future.set_result(
+        if not self._is_authorized_for_question(data, pending.question_id):
+            self._schedule_unauth_notice(data, pending.question_id)
+            return
+        _resolve_future_threadsafe(
+            pending.future,
             Answer(
                 question_id=pending.question_id,
                 value=matched,
                 timed_out=False,
                 answered_at=self._now_wall(),
                 channel="whatsapp",
-            )
+            ),
         )
 
     def _dispatch_incoming_message(
@@ -953,6 +1036,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         data = _extract_event_data(raw_event)
         if not self._matches_channel_scope(data):
             return
+        self._capture_client_id(data)
         event_type = str(data.get("type", "message")).lower()
         if event_type in {"config", "state", "presence"}:
             return
@@ -980,32 +1064,44 @@ class WhatsAppOwnerChannel(UserDialogChannel):
 
         if target_pending is not None and not target_pending.future.done():
             if not self._is_authorized_for_question(data, target_pending.question_id):
+                looks_like_answer = (
+                    any(
+                        parse_choice_reply(c, target_pending.options) is not None
+                        for c in candidates
+                    )
+                    if target_pending.kind == "choice"
+                    else bool(candidates)
+                )
+                if looks_like_answer:
+                    self._schedule_unauth_notice(data, target_pending.question_id)
                 return
             if target_pending.kind == "choice":
                 for candidate in candidates:
                     matched = parse_choice_reply(candidate, target_pending.options)
                     if matched is not None:
-                        target_pending.future.set_result(
+                        _resolve_future_threadsafe(
+                            target_pending.future,
                             Answer(
                                 question_id=target_pending.question_id,
                                 value=matched,
                                 timed_out=False,
                                 answered_at=self._now_wall(),
                                 channel="whatsapp",
-                            )
+                            ),
                         )
                         return
             else:
-                target_pending.future.set_result(
+                _resolve_future_threadsafe(
+                    target_pending.future,
                     Answer(
                         question_id=target_pending.question_id,
                         value=candidates[0],
                         timed_out=False,
                         answered_at=self._now_wall(),
                         channel="whatsapp",
-                    )
+                    ),
                 )
-            return
+                return
 
         if not data.get("vote"):
             self._dispatch_incoming_message(data, candidates[0], msg_id)
@@ -1199,6 +1295,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             raise
         finally:
             self._pending.pop(question_id, None)
+            self._notified_unauth_qids.discard(question_id)
             if question_id in self._pending_order:
                 self._pending_order.remove(question_id)
 
@@ -1265,6 +1362,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             raise
         finally:
             self._pending.pop(question_id, None)
+            self._notified_unauth_qids.discard(question_id)
             if question_id in self._pending_order:
                 self._pending_order.remove(question_id)
 

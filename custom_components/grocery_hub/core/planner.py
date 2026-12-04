@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import re
@@ -15,6 +16,7 @@ from .cache import DEFAULT_CACHE_TTLS, ResponseCache
 from .errors import (
     AuthError,
     CartPolicyRequiredError,
+    GroceryHubError,
     PlanApprovalRequiredError,
     Unavailable,
 )
@@ -64,10 +66,12 @@ from .optimizer import (
 from .units import extract_attributes, normalize_offer, tokenize_product
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from .dialog import UserDialogChannel
     from .store import GroceryStore
+
+type ProgressCallback = Callable[[str, Mapping[str, Any]], Awaitable[None] | None]
 
 DEFAULT_SEARCH_TTL_S: Final[float] = DEFAULT_CACHE_TTLS["search"]
 DEFAULT_AVAILABILITY_TTL_S: Final[float] = DEFAULT_CACHE_TTLS["availability"]
@@ -173,6 +177,8 @@ class QuoteResult:
     pending_question_ids: tuple[str, ...]
     availabilities: tuple[Availability, ...]
     live_shipping_quotes: tuple[ShippingQuote, ...]
+    merchant_errors: Mapping[str, str] = field(default_factory=dict)
+    merchant_error_types: Mapping[str, str] = field(default_factory=dict)
 
 
 def _parse_confirmed_by(value: str) -> ConfirmedBy:
@@ -283,6 +289,46 @@ def _to_utc(dt: datetime) -> datetime:
 
 def _default_now() -> datetime:
     return datetime.now(tz=UTC)
+
+
+async def _emit_progress(
+    on_progress: ProgressCallback | None,
+    stage: str,
+    payload: Mapping[str, Any],
+) -> None:
+    if on_progress is None:
+        return
+    with contextlib.suppress(Exception):
+        res = on_progress(stage, payload)
+        if res is not None:
+            await res
+
+
+async def _record_recoverable_merchant_error(
+    merchant_id: str,
+    step: str,
+    exc: Exception,
+    *,
+    merchant_errors: dict[str, str] | None,
+    merchant_error_types: dict[str, str] | None,
+    on_progress: ProgressCallback | None,
+) -> None:
+    detail = str(exc) or type(exc).__name__
+    err_type = type(exc).__name__
+    if merchant_errors is not None:
+        merchant_errors[merchant_id] = detail
+    if merchant_error_types is not None:
+        merchant_error_types[merchant_id] = err_type
+    await _emit_progress(
+        on_progress,
+        "merchant_error",
+        {
+            "merchant_id": merchant_id,
+            "step": step,
+            "error_type": err_type,
+            "error": detail,
+        },
+    )
 
 
 def _looks_unparseable_segment(segment: str) -> bool:
@@ -451,6 +497,10 @@ async def resolve_cart_policies(
     timeout_s: int = 600,
     preselected_policies: Mapping[str, CartPolicyChoice] | None = None,
     now: datetime | None = None,
+    continue_on_merchant_error: bool = False,
+    merchant_errors: dict[str, str] | None = None,
+    merchant_error_types: dict[str, str] | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, CartPolicyChoice], dict[str, CartSnapshot]]:
     """Inspect existing carts and resolve INV-2 cart policies before quoting/mutating."""
     ts = _to_utc(now) if now is not None else _default_now()
@@ -464,6 +514,30 @@ async def resolve_cart_policies(
         except AuthError:
             # Merchants whose cart endpoint requires login (e.g. Magento 2) cannot be
             # inspected without credentials; default safely to 'leave' (INV-2).
+            existing_carts[merchant_id] = CartSnapshot(
+                merchant_id=merchant_id,
+                captured_at=ts,
+                items=(),
+                subtotal=0,
+            )
+            resolved_policies[merchant_id] = CartPolicyChoice(
+                merchant_id=merchant_id,
+                policy="leave",
+                decided_at=ts,
+                timed_out=False,
+            )
+            continue
+        except (GroceryHubError, TimeoutError, OSError) as exc:
+            if not continue_on_merchant_error:
+                raise
+            await _record_recoverable_merchant_error(
+                merchant_id,
+                "cart",
+                exc,
+                merchant_errors=merchant_errors,
+                merchant_error_types=merchant_error_types,
+                on_progress=on_progress,
+            )
             existing_carts[merchant_id] = CartSnapshot(
                 merchant_id=merchant_id,
                 captured_at=ts,
@@ -858,27 +932,33 @@ async def request_plan_approval(
                 + "; ".join(stale)
             )
 
-    merchant_parts = [
-        (
+    merchant_lines: list[str] = []
+    for mp in plan.per_merchant:
+        header = (
             f"{mp.merchant}: {len(mp.items)} art. ({format_cop(mp.subtotal)} + "
             f"envío {format_cop(mp.shipping_fee)})"
         )
-        for mp in plan.per_merchant
-    ]
+        item_lines = [
+            f"  • {item.qty}x {item.name} ({format_cop(item.line_total)})"
+            for item in mp.items[:8]
+        ]
+        if len(mp.items) > 8:
+            item_lines.append(f"  • ... (+{len(mp.items) - 8} más)")
+        merchant_lines.append("\n".join([header, *item_lines]))
     unfulfilled_note = (
-        f" | No disponibles: {len(plan.unfulfilled)}" if plan.unfulfilled else ""
+        f"\nNo disponibles: {len(plan.unfulfilled)}" if plan.unfulfilled else ""
     )
     summary = (
         f"Plan {plan.quote_id} | Total {format_cop(plan.total)} "
-        f"(máx {format_cop(plan.max_total)}) | Hash {plan.basket_hash[:12]} | "
-        + " ; ".join(merchant_parts)
+        f"(máx {format_cop(plan.max_total)}) | Hash {plan.basket_hash[:12]}\n"
+        + "\n".join(merchant_lines)
         + unfulfilled_note
     )
 
     question_id = f"plan_approval:{plan.quote_id}:{plan.basket_hash[:12]}"
     ans = await dialog.ask_choice(
         question_id,
-        f"¿Aprobar este plan de compra para llenar carritos? {summary}",
+        f"¿Aprobar este plan de compra para llenar carritos?\n{summary}",
         [
             DialogOption(id="approve", label="Aprobar plan"),
             DialogOption(id="reject", label="Rechazar / Cancelar"),
@@ -1317,6 +1397,12 @@ class QuotePlanner:
         address: Address,
         cart_policies: Mapping[str, CartPolicyChoice],
         existing_carts: Mapping[str, CartSnapshot],
+        *,
+        continue_on_merchant_error: bool = False,
+        merchant_errors: dict[str, str] | None = None,
+        merchant_error_types: dict[str, str] | None = None,
+        failed_merchants: set[str] | None = None,
+        on_progress: ProgressCallback | None = None,
     ) -> dict[str, MerchantShippingModel]:
         """Build shipping models from stored history, cold-start probe, or defaults."""
         models: dict[str, MerchantShippingModel] = {}
@@ -1327,6 +1413,8 @@ class QuotePlanner:
                 base_model = build_shipping_model_from_observations(history)
             elif merchant_id in self.config.default_shipping_models:
                 base_model = self.config.default_shipping_models[merchant_id]
+            elif failed_merchants is not None and merchant_id in failed_merchants:
+                base_model = MerchantShippingModel(merchant_id=merchant_id)
             else:
                 # Cold start: probe shipping once using unique candidate SKUs
                 m_matches = matches_by_merchant.get(merchant_id, [])
@@ -1345,12 +1433,26 @@ class QuotePlanner:
                         key = (q.sku, q.seller)
                         if key not in dedup_probe:
                             dedup_probe[key] = q
-                    quote = await self.adapters[merchant_id].estimate_shipping(
-                        list(dedup_probe.values()),
-                        address,
-                    )
-                    await self.store.async_record_shipping_obs(quote)
-                    base_model = build_shipping_model_from_observations([quote])
+                    try:
+                        quote = await self.adapters[merchant_id].estimate_shipping(
+                            list(dedup_probe.values()),
+                            address,
+                        )
+                    except (GroceryHubError, TimeoutError, OSError) as exc:
+                        if not continue_on_merchant_error:
+                            raise
+                        await _record_recoverable_merchant_error(
+                            merchant_id,
+                            "shipping",
+                            exc,
+                            merchant_errors=merchant_errors,
+                            merchant_error_types=merchant_error_types,
+                            on_progress=on_progress,
+                        )
+                        base_model = MerchantShippingModel(merchant_id=merchant_id)
+                    else:
+                        await self.store.async_record_shipping_obs(quote)
+                        base_model = build_shipping_model_from_observations([quote])
                 else:
                     base_model = MerchantShippingModel(merchant_id=merchant_id)
 
@@ -1398,6 +1500,8 @@ class QuotePlanner:
         grocy_products: Sequence[GrocyProduct] = (),
         preselected_policies: Mapping[str, CartPolicyChoice] | None = None,
         quote_id: str | None = None,
+        on_progress: ProgressCallback | None = None,
+        continue_on_merchant_error: bool = False,
     ) -> QuoteResult:
         """Run the full §8 UC-1 quote pipeline and persist the winning PurchasePlan."""
         assert_order_placement_disabled()
@@ -1406,6 +1510,9 @@ class QuotePlanner:
 
         await self.store.async_initialize()
         now_ts = _to_utc(self._clock())
+        merchant_errors: dict[str, str] = {}
+        merchant_error_types: dict[str, str] = {}
+        failed_merchants: set[str] = set()
 
         if isinstance(request_text_or_demands, str):
             raw_demands, unparsed_lines = parse_shopping_list(
@@ -1444,6 +1551,10 @@ class QuotePlanner:
             timeout_s=self.config.cart_policy_timeout_s,
             preselected_policies=preselected_policies,
             now=now_ts,
+            continue_on_merchant_error=continue_on_merchant_error,
+            merchant_errors=merchant_errors,
+            merchant_error_types=merchant_error_types,
+            on_progress=on_progress,
         )
 
         # Step 3: Candidate retrieval + normalization + deterministic matching
@@ -1454,26 +1565,65 @@ class QuotePlanner:
         proposed_grocy: list[ProposedGrocyProduct] = []
         pending_qids: list[str] = []
 
-        # Collect candidate offers first so _StoreSkuMapAdapter can resolve SKUs cleanly
-        offers_per_demand: dict[str, list[Offer]] = {}
-        for demand in raw_demands:
-            gp = grocy_by_id.get(demand.grocy_product_id) if demand.grocy_product_id else None
-            ean = gp.barcodes[0] if gp is not None and gp.barcodes else None
-            demand_offers: list[Offer] = []
-            for merchant_id in sorted(self.adapters):
-                adapter = self.adapters[merchant_id]
-                found = await self._search_merchant_candidates(
+        # Collect candidate offers first (merchant-outer) so progress notifications are concise
+        offers_per_demand: dict[str, list[Offer]] = {
+            d.request_item_id: [] for d in raw_demands
+        }
+        sorted_merchants = sorted(self.adapters)
+        for idx, merchant_id in enumerate(sorted_merchants, start=1):
+            adapter = self.adapters[merchant_id]
+            await _emit_progress(
+                on_progress,
+                "searching_merchant",
+                {
+                    "merchant_id": merchant_id,
+                    "item_count": len(raw_demands),
+                    "index": idx,
+                    "total": len(sorted_merchants),
+                },
+            )
+            merchant_offers_count = 0
+            try:
+                for demand in raw_demands:
+                    gp = (
+                        grocy_by_id.get(demand.grocy_product_id)
+                        if demand.grocy_product_id
+                        else None
+                    )
+                    ean = gp.barcodes[0] if gp is not None and gp.barcodes else None
+                    found = await self._search_merchant_candidates(
+                        merchant_id,
+                        adapter,
+                        demand,
+                        ean=ean,
+                        address_hash=addr_hash,
+                    )
+                    merchant_offers_count += len(found)
+                    for offer in found:
+                        known_offers_by_key[(offer.merchant_id, offer.sku)] = offer
+                        offers_per_demand[demand.request_item_id].append(offer)
+                        await self.store.async_record_offer(offer, source="search")
+            except (GroceryHubError, TimeoutError, OSError) as exc:
+                if not continue_on_merchant_error:
+                    raise
+                failed_merchants.add(merchant_id)
+                await _record_recoverable_merchant_error(
                     merchant_id,
-                    adapter,
-                    demand,
-                    ean=ean,
-                    address_hash=addr_hash,
+                    "search",
+                    exc,
+                    merchant_errors=merchant_errors,
+                    merchant_error_types=merchant_error_types,
+                    on_progress=on_progress,
                 )
-                for offer in found:
-                    known_offers_by_key[(offer.merchant_id, offer.sku)] = offer
-                    demand_offers.append(offer)
-                    await self.store.async_record_offer(offer, source="search")
-            offers_per_demand[demand.request_item_id] = demand_offers
+            else:
+                await _emit_progress(
+                    on_progress,
+                    "merchant_searched",
+                    {
+                        "merchant_id": merchant_id,
+                        "offers_found": merchant_offers_count,
+                    },
+                )
 
         sku_map_adapter = _StoreSkuMapAdapter(self.store, known_offers=known_offers_by_key)
 
@@ -1506,11 +1656,21 @@ class QuotePlanner:
         for match in all_matches:
             matches_by_merchant.setdefault(match.offer.merchant_id, []).append(match)
 
+        active_matched_merchants = [
+            m
+            for m in sorted_merchants
+            if matches_by_merchant.get(m) and m not in failed_merchants
+        ]
+        if active_matched_merchants:
+            await _emit_progress(
+                on_progress,
+                "checking_availability",
+                {"merchants": active_matched_merchants},
+            )
+
         all_availabilities: list[Availability] = []
-        for merchant_id in sorted(self.adapters):
-            m_matches = matches_by_merchant.get(merchant_id, [])
-            if not m_matches:
-                continue
+        for merchant_id in active_matched_merchants:
+            m_matches = matches_by_merchant[merchant_id]
             max_qty_by_sku: dict[tuple[str, str | None], int] = {}
             for match in m_matches:
                 key = (match.offer.sku, match.offer.seller)
@@ -1521,12 +1681,27 @@ class QuotePlanner:
                 QtySku(sku=sku, qty=qty, seller=seller)
                 for (sku, seller), qty in sorted(max_qty_by_sku.items())
             ]
-            avails = await self._check_merchant_availability_batched(
-                merchant_id,
-                self.adapters[merchant_id],
-                qty_skus,
-                address,
-            )
+            try:
+                avails = await self._check_merchant_availability_batched(
+                    merchant_id,
+                    self.adapters[merchant_id],
+                    qty_skus,
+                    address,
+                )
+            except (GroceryHubError, TimeoutError, OSError) as exc:
+                if not continue_on_merchant_error:
+                    raise
+                failed_merchants.add(merchant_id)
+                await _record_recoverable_merchant_error(
+                    merchant_id,
+                    "availability",
+                    exc,
+                    merchant_errors=merchant_errors,
+                    merchant_error_types=merchant_error_types,
+                    on_progress=on_progress,
+                )
+                continue
+
             avail_by_sku = {a.sku: a for a in avails}
             all_availabilities.extend(avails)
 
@@ -1541,12 +1716,25 @@ class QuotePlanner:
                     )
 
         # Step 5: Optimize top-K and re-simulate actual per-merchant baskets (§8.5)
+        await _emit_progress(
+            on_progress,
+            "optimizing",
+            {
+                "matched_demands": len({m.demand_id for m in all_matches}),
+                "total_demands": len(raw_demands),
+            },
+        )
         shipping_models = await self._build_shipping_models(
             matches_by_merchant,
             qty_by_demand,
             address,
             cart_policies,
             existing_carts,
+            continue_on_merchant_error=continue_on_merchant_error,
+            merchant_errors=merchant_errors,
+            merchant_error_types=merchant_error_types,
+            failed_merchants=failed_merchants,
+            on_progress=on_progress,
         )
 
         include_warnings: list[str] = []
@@ -1561,6 +1749,8 @@ class QuotePlanner:
             include_warnings.append(
                 f"{len(unparsed_lines)} request line(s) could not be parsed deterministically"
             )
+        for merchant_id, err_detail in sorted(merchant_errors.items()):
+            include_warnings.append(f"Merchant {merchant_id!r} skipped/degraded: {err_detail}")
 
         candidate_plans = optimize_top_k_plans(
             raw_demands,
@@ -1577,7 +1767,7 @@ class QuotePlanner:
         # Re-simulate real baskets for each candidate plan (memoized per merchant basket)
         sim_memo: dict[
             tuple[str, tuple[tuple[str, int, str | None], ...], int],
-            ShippingQuote,
+            ShippingQuote | None,
         ] = {}
         repriced_plans: list[PurchasePlan] = []
         live_quotes_recorded: list[ShippingQuote] = []
@@ -1609,38 +1799,53 @@ class QuotePlanner:
                     existing_sub,
                 )
                 if memo_key not in sim_memo:
-                    used_combined = False
-                    if include_existing and existing_cart is not None:
-                        combined_skus = _aggregate_qty_skus(
-                            [*existing_cart.to_qty_skus(), *qty_skus]
-                        )
-                        try:
-                            raw_quote = await self.adapters[mp.merchant].estimate_shipping(
-                                combined_skus,
-                                address,
+                    try:
+                        used_combined = False
+                        if include_existing and existing_cart is not None:
+                            combined_skus = _aggregate_qty_skus(
+                                [*existing_cart.to_qty_skus(), *qty_skus]
                             )
-                            used_combined = True
-                        except Unavailable:
-                            raw_quote = await self.adapters[mp.merchant].estimate_shipping(
+                            try:
+                                raw_quote = await self.adapters[mp.merchant].estimate_shipping(
+                                    combined_skus,
+                                    address,
+                                )
+                                used_combined = True
+                            except Unavailable:
+                                raw_quote = await self.adapters[mp.merchant].estimate_shipping(
+                                    qty_skus,
+                                    address,
+                                )
+                            live_quotes_recorded.append(raw_quote)
+                            await self.store.async_record_shipping_obs(raw_quote)
+                            normalized_quote = _normalize_include_shipping_quote(
+                                raw_quote,
+                                existing_subtotal=existing_sub,
+                                used_combined=used_combined,
+                            )
+                        else:
+                            normalized_quote = await self.adapters[mp.merchant].estimate_shipping(
                                 qty_skus,
                                 address,
                             )
-                        live_quotes_recorded.append(raw_quote)
-                        await self.store.async_record_shipping_obs(raw_quote)
-                        normalized_quote = _normalize_include_shipping_quote(
-                            raw_quote,
-                            existing_subtotal=existing_sub,
-                            used_combined=used_combined,
+                            live_quotes_recorded.append(normalized_quote)
+                            await self.store.async_record_shipping_obs(normalized_quote)
+                        sim_memo[memo_key] = normalized_quote
+                    except (GroceryHubError, TimeoutError, OSError) as exc:
+                        if not continue_on_merchant_error:
+                            raise
+                        sim_memo[memo_key] = None
+                        await _record_recoverable_merchant_error(
+                            mp.merchant,
+                            "shipping",
+                            exc,
+                            merchant_errors=merchant_errors,
+                            merchant_error_types=merchant_error_types,
+                            on_progress=on_progress,
                         )
-                    else:
-                        normalized_quote = await self.adapters[mp.merchant].estimate_shipping(
-                            qty_skus,
-                            address,
-                        )
-                        live_quotes_recorded.append(normalized_quote)
-                        await self.store.async_record_shipping_obs(normalized_quote)
-                    sim_memo[memo_key] = normalized_quote
-                live_quotes_for_plan[mp.merchant] = sim_memo[memo_key]
+                memo_quote = sim_memo[memo_key]
+                if memo_quote is not None:
+                    live_quotes_for_plan[mp.merchant] = memo_quote
 
             repriced_plans.append(
                 reprice_plan_with_live_shipping(
@@ -1697,6 +1902,8 @@ class QuotePlanner:
             pending_question_ids=tuple(dict.fromkeys(pending_qids)),
             availabilities=tuple(all_availabilities),
             live_shipping_quotes=tuple(live_quotes_recorded),
+            merchant_errors=dict(merchant_errors),
+            merchant_error_types=dict(merchant_error_types),
         )
 
     async def request_plan_approval(

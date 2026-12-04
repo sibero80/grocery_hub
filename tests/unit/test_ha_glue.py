@@ -83,6 +83,7 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
         ONLY = "only"
 
     def callback(func: Callable[..., Any]) -> Callable[..., Any]:
+        func._hass_callback = True  # type: ignore[attr-defined]
         return func
 
     class ServiceCall:
@@ -209,7 +210,11 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
             self.config_entries = _FakeConfigEntries()
             self.config = _FakeConfig(config_dir)
             self.http = _FakeHttp()
+            self.loop: asyncio.AbstractEventLoop | None = None
             self.executor_calls: list[str] = []
+
+        def async_create_task(self, target: Any) -> asyncio.Task[Any]:
+            return asyncio.create_task(target)
 
         async def async_add_executor_job(
             self,
@@ -2139,6 +2144,174 @@ async def test_config_and_options_flow_whatsapp_group_discovery_and_ingest(
     diag_txt = json.dumps(diag)
     assert "573001112233" not in diag_txt
     assert "120363555000@g.us" not in diag_txt
+    await coord.async_shutdown()
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_callback_markers_auto_account_progress_and_thread_safety(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    import threading
+
+    from custom_components.grocery_hub import const as const_mod
+    from custom_components.grocery_hub import coordinator as coord_mod
+    from custom_components.grocery_hub.core.errors import Unavailable
+    from custom_components.grocery_hub.core.grocy_client import GrocyClient
+
+    hass = ha_env["HomeAssistant"](tmp_path)
+    hass.loop = asyncio.get_running_loop()
+    hass.services.async_register("whatsapp", "send_message", lambda call: None)
+    hass.config_entries.add_entry(
+        ha_env["ConfigEntry"](
+            entry_id="wa-1",
+            domain="whatsapp",
+            title="WhatsApp (+57 312 520 6457)",
+            data={"url": "http://127.0.0.1:8066", "session_id": "default"},
+        )
+    )
+
+    class _FailingSearchAdapter(_ControllableAdapter):
+        async def search(
+            self,
+            query: str,
+            *,
+            ean: str | None = None,
+            limit: int = 5,
+        ) -> list[Offer]:
+            raise Unavailable("502 Bad Gateway", merchant_id=self.id)
+
+    d1_adapter = _ControllableAdapter(
+        id="d1",
+        offers=[
+            Offer(
+                merchant_id="d1",
+                sku="D1-HUE-1",
+                name="Huevos",
+                price=1_090_000,
+                observed_at=_NOW,
+            )
+        ],
+        shipping_fee=200_000,
+        min_order=0,
+    )
+    exito_adapter = _FailingSearchAdapter(id="exito", offers=[], shipping_fee=250_000)
+
+    entry = ha_env["ConfigEntry"](
+        data={
+            const_mod.CONF_ENABLED_MERCHANTS: ["d1", "exito"],
+            const_mod.CONF_WHATSAPP_TARGET: "120363555000@g.us",
+            const_mod.CONF_WHATSAPP_ACCOUNT: "",
+            const_mod.CONF_WHATSAPP_OWNER_NUMBERS: "573001112233",
+            const_mod.CONF_WHATSAPP_INGEST_ENABLED: True,
+            const_mod.CONF_WHATSAPP_APPROVAL_MODE: "owner_only",
+        }
+    )
+    class _HuevosTransport(_FakeGrocyTransport):
+        async def request(
+            self,
+            method: str,
+            url: str,
+            *,
+            headers: Mapping[str, str] | None = None,
+            json_body: Any = None,
+        ) -> Any:
+            resp = await super().request(method, url, headers=headers, json_body=json_body)
+            if url.endswith("/api/objects/products"):
+                resp._payload = [
+                    {"id": 10, "name": "huevos", "min_stock_amount": 1, "userfields": {}}
+                ]
+            elif url.endswith("/api/objects/product_barcodes"):
+                resp._payload = []
+            return resp
+
+    grocy = GrocyClient(
+        base_url="http://127.0.0.1:9192",
+        api_key=RedactedSecret("grocy-secret"),
+        transport=_HuevosTransport(),
+    )
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"d1": d1_adapter, "exito": exito_adapter},
+        grocy_client=grocy,
+        now_wall=lambda: _NOW,
+    )
+    entry.runtime_data = coord
+    await coord.async_initialize()
+
+    # Every bus listener registered by the coordinator must have @callback marker
+    for event_type in (
+        "new_whatsapp_message",
+        "whatsapp_message_received",
+        "whatsapp_button_pressed",
+    ):
+        listeners = hass.bus._listeners.get(event_type, [])
+        assert listeners
+        assert all(getattr(fn, "_hass_callback", False) is True for fn in listeners)
+
+    # Firing from a worker thread must safely schedule onto hass.loop without raising
+    def _fire_from_thread() -> None:
+        hass.bus.async_fire(
+            "new_whatsapp_message",
+            {
+                "clientId": "573125206457@s.whatsapp.net",
+                "key": {
+                    "remoteJid": "120363555000@g.us",
+                    "fromMe": False,
+                    "id": "WA-THREAD-INGEST-1",
+                    "participantAlt": "573001112233@s.whatsapp.net",
+                },
+                "message": {"conversation": "1 huevos"},
+            },
+        )
+
+    thread = threading.Thread(target=_fire_from_thread)
+    thread.start()
+    thread.join(timeout=2)
+
+    for _ in range(50):
+        if any(
+            ev[0] == const_mod.EVENT_QUESTION
+            and str(ev[1].get("question_id", "")).startswith("plan_approval:")
+            for ev in hass.bus.events
+        ):
+            break
+        await asyncio.sleep(0.02)
+
+    wa_calls = [call[2] for call in hass.services.calls if call[:2] == ("whatsapp", "send_message")]
+    bodies = [str(c.get("body", "")) for c in wa_calls]
+    assert all(c.get("clientId") == "573125206457@s.whatsapp.net" for c in wa_calls)
+    assert any("Recibí 1 artículo(s)" in b for b in bodies)
+    assert any("Buscando en Tiendas D1 (1/2)" in b for b in bodies)
+    assert any("Buscando en Éxito (2/2)" in b for b in bodies)
+    assert any("Éxito falló en búsqueda" in b for b in bodies)
+    assert any("Verificando disponibilidad y envío" in b for b in bodies)
+    assert any("¿Aprobar este plan de compra" in b for b in bodies)
+
+    # Approve and confirm clean shutdown
+    hass.bus.async_fire(
+        "new_whatsapp_message",
+        {
+            "key": {
+                "remoteJid": "120363555000@g.us",
+                "fromMe": False,
+                "id": "WA-THREAD-APPROVE-1",
+                "participantAlt": "573001112233@s.whatsapp.net",
+            },
+            "message": {"conversation": "aprobar"},
+        },
+    )
+    for _ in range(50):
+        if any(ev[0] == const_mod.EVENT_WHATSAPP_INGEST for ev in hass.bus.events):
+            break
+        await asyncio.sleep(0.02)
+    approved_bodies = [
+        str(call[2].get("body", ""))
+        for call in hass.services.calls
+        if call[:2] == ("whatsapp", "send_message")
+    ]
+    assert any("aprobado" in body for body in approved_bodies)
     await coord.async_shutdown()
 
 

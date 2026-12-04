@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from custom_components.grocery_hub.core.adapters.base import MockMerchantAdapter
@@ -13,6 +13,7 @@ from custom_components.grocery_hub.core.dialog import MockDialogChannel
 from custom_components.grocery_hub.core.errors import (
     CartPolicyRequiredError,
     PlanApprovalRequiredError,
+    Unavailable,
 )
 from custom_components.grocery_hub.core.invariants import verify_no_homeassistant_imports
 from custom_components.grocery_hub.core.matcher import GrocyProduct, MatcherConfig
@@ -895,3 +896,75 @@ def test_parse_shopping_list_leading_qty_preserves_pack_multiplier() -> None:
         ("Leche x6", 2.0, None),
         ("arroz 1kg", 3.0, None),
     ]
+
+
+@pytest.mark.asyncio
+async def test_quote_list_progress_callbacks_and_merchant_error_isolation() -> None:
+    store = GroceryStore(":memory:")
+
+    class _FailingSearchAdapter(MockMerchantAdapter):
+        async def search(
+            self,
+            query: str,
+            *,
+            ean: str | None = None,
+            limit: int = 5,
+        ) -> list[Offer]:
+            raise Unavailable("HTTP 503 upstream timeout", merchant_id=self.id)
+
+    exito = _FailingSearchAdapter(
+        id="exito",
+        offers=[],
+        shipping_fee=250_000,
+    )
+    d1 = MockMerchantAdapter(
+        id="d1",
+        offers=[
+            Offer(
+                merchant_id="d1",
+                sku="D1-EGGS",
+                name="Huevos x15",
+                price=1_150_000,
+                observed_at=_NOW,
+            )
+        ],
+        shipping_fee=200_000,
+        min_order=0,
+    )
+    planner = QuotePlanner(
+        adapters={"exito": exito, "d1": d1},
+        store=store,
+        cache=ResponseCache(now_wall=lambda: _NOW),
+        dialog=MockDialogChannel(),
+        clock=lambda: _NOW,
+    )
+    stages: list[tuple[str, dict[str, Any]]] = []
+
+    def _on_progress(stage: str, payload: Any) -> None:
+        stages.append((stage, dict(payload)))
+
+    res = await planner.quote_list(
+        "1 huevos",
+        address=_ADDR,
+        quote_id="q-progress-err",
+        on_progress=_on_progress,
+        continue_on_merchant_error=True,
+    )
+
+    assert len(res.plan.per_merchant) == 1
+    assert res.plan.per_merchant[0].merchant == "d1"
+    assert res.plan.total == 1_350_000
+    assert "exito" in res.merchant_errors
+    assert res.merchant_error_types["exito"] == "Unavailable"
+    assert [s[0] for s in stages] == [
+        "searching_merchant",
+        "merchant_searched",
+        "searching_merchant",
+        "merchant_error",
+        "checking_availability",
+        "optimizing",
+    ]
+    err_payload = next(p for s, p in stages if s == "merchant_error")
+    assert err_payload["merchant_id"] == "exito"
+    assert err_payload["step"] == "search"
+    store.close()

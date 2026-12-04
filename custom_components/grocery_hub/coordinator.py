@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from functools import partial
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from homeassistant.core import callback as ha_callback  # type: ignore[import-not-found]
 from homeassistant.helpers import issue_registry as ir  # type: ignore[import-not-found]
 from homeassistant.helpers.storage import Store  # type: ignore[import-not-found]
 from homeassistant.helpers.update_coordinator import (  # type: ignore[import-not-found]
@@ -147,15 +149,19 @@ from .core.secrets import (
 )
 from .core.store import GroceryStore
 from .core.whatsapp_groups import parse_owner_numbers
-from .whatsapp_bridge import async_detect_whatsapp_send_schema
+from .whatsapp_bridge import (
+    async_detect_whatsapp_send_schema,
+    async_discover_whatsapp_accounts,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Sequence
 
-    from homeassistant.core import HomeAssistant  # type: ignore[import-not-found]
+    from homeassistant.core import HomeAssistant
 
     from .const import GroceryHubConfigEntry
     from .core.adapters.base import MerchantAdapter
+    from .core.planner import ProgressCallback
 
 _LOGGER = logging.getLogger(__name__)
 if not any(isinstance(f, RedactingLogFilter) for f in _LOGGER.filters):
@@ -201,6 +207,32 @@ class GroceryHubCoordinatorData:
     in_refresh_window: bool
     grocy_products_count: int
     updated_at: datetime
+
+
+_STEP_LABELS_ES: dict[str, str] = {
+    "search": "búsqueda",
+    "availability": "disponibilidad",
+    "shipping": "envío",
+    "cart": "carrito",
+}
+
+
+class _CallbackEventSubscriber:
+    """Wraps hass.bus so listeners always carry Home Assistant's @callback marker."""
+
+    def __init__(self, bus: Any) -> None:  # noqa: ANN401
+        self._bus = bus
+
+    def async_listen(
+        self,
+        event_type: str,
+        listener: Callable[[Any], Any],
+    ) -> Callable[[], None]:
+        def _wrapped(event: Any) -> Any:  # noqa: ANN401
+            return listener(event)
+
+        wrapped_cb: Any = ha_callback(_wrapped)
+        return self._bus.async_listen(event_type, wrapped_cb)  # type: ignore[no-any-return]
 
 
 class _TrackedDialogChannel(UserDialogChannel):
@@ -571,9 +603,10 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             self._config.get(CONF_FALLBACK_CHANNEL, DEFAULT_FALLBACK_CHANNEL)
         )
         mobile_service = str(self._config.get(CONF_MOBILE_NOTIFY_SERVICE, "")).strip() or None
+        callback_bus = _CallbackEventSubscriber(self.hass.bus)
         ha_notify = HaNotifyChannel(
             self.hass.services,
-            event_subscriber=self.hass.bus,
+            event_subscriber=callback_bus,
             mobile_notify_service=mobile_service if fallback_mode == "mobile_app" else None,
             now_wall=self._now_wall,
         )
@@ -595,7 +628,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         )
         wa_channel = WhatsAppOwnerChannel(
             self.hass.services,
-            self.hass.bus,
+            callback_bus,
             owner_target=RedactedSecret(wa_target),
             account=RedactedSecret(wa_account) if wa_account else None,
             buttons_as_polls=bool(
@@ -637,6 +670,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 secrets_list.append(RedactedSecret(val))
         for owner_num in parse_owner_numbers(self._config.get(CONF_WHATSAPP_OWNER_NUMBERS, "")):
             secrets_list.append(RedactedSecret(owner_num))
+        if self._whatsapp_channel is not None:
+            secrets_list.extend(self._whatsapp_channel.redaction_secrets())
         return tuple(secrets_list)
 
     def get_canary_statuses(self) -> dict[str, dict[str, Any]]:
@@ -922,6 +957,27 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         if self._whatsapp_channel is not None:
             schema = await async_detect_whatsapp_send_schema(self.hass)
             self._whatsapp_channel.set_send_schema(schema)
+            if not str(self._config.get(CONF_WHATSAPP_ACCOUNT, "")).strip():
+                accounts = await async_discover_whatsapp_accounts(self.hass)
+                discovered_num = next(
+                    (
+                        str(acc.get("number", "")).strip()
+                        for acc in accounts
+                        if str(acc.get("number", "")).strip()
+                    ),
+                    "",
+                )
+                if discovered_num:
+                    self._whatsapp_channel.set_account(RedactedSecret(discovered_num))
+                    seen_extra = {s.reveal() for s in self._extra_secrets}
+                    if discovered_num not in seen_extra:
+                        self._extra_secrets = (
+                            *self._extra_secrets,
+                            RedactedSecret(discovered_num),
+                        )
+                        for filt in _LOGGER.filters:
+                            if isinstance(filt, RedactingLogFilter):
+                                filt.update_secrets(self.redaction_secrets())
             if bool(
                 self._config.get(CONF_WHATSAPP_INGEST_ENABLED, DEFAULT_WHATSAPP_INGEST_ENABLED)
             ):
@@ -937,13 +993,29 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         """Schedule passive shopping-list ingest when a WhatsApp channel message arrives."""
         if not msg.text.strip():
             return
-        task: asyncio.Task[None] = self.hass.async_create_task(
-            self._async_process_whatsapp_ingest(msg)
-        ) if hasattr(self.hass, "async_create_task") else asyncio.create_task(
-            self._async_process_whatsapp_ingest(msg)
-        )
-        self._ingest_tasks.add(task)
-        task.add_done_callback(self._ingest_tasks.discard)
+
+        def _schedule() -> None:
+            coro = self._async_process_whatsapp_ingest(msg)
+            task: asyncio.Task[None] = (
+                self.hass.async_create_task(coro)
+                if hasattr(self.hass, "async_create_task")
+                else asyncio.create_task(coro)
+            )
+            self._ingest_tasks.add(task)
+            task.add_done_callback(self._ingest_tasks.discard)
+
+        hass_loop = getattr(self.hass, "loop", None)
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+
+        if running is not None and (hass_loop is None or running is hass_loop):
+            _schedule()
+        elif hass_loop is not None:
+            hass_loop.call_soon_threadsafe(_schedule)
+        elif hasattr(self.hass, "add_job"):
+            self.hass.add_job(self._async_process_whatsapp_ingest, msg)
 
     async def _async_process_whatsapp_ingest(self, msg: IncomingWhatsAppMessage) -> None:
         """Parse an incoming WhatsApp list, run read-only quote, and prompt owner approval."""
@@ -955,25 +1027,75 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     _to_matcher_grocy_product(p, self._grocy_barcodes.get(p.id, ()))
                     for p in self._grocy_products
                 ]
-                demands, _unparsed = parse_shopping_list(
+                demands, unparsed = parse_shopping_list(
                     msg.text,
                     grocy_products=matcher_products,
                 )
                 if not demands:
                     return
 
+                preview_items = [
+                    f"{int(d.qty) if float(d.qty).is_integer() else d.qty}x {d.raw_text}"
+                    for d in demands[:6]
+                ]
+                if len(demands) > 6:
+                    preview_items.append(f"(+{len(demands) - 6} más)")
+                preview = ", ".join(preview_items)
+                unparsed_note = (
+                    f" (ignoradas {len(unparsed)} línea(s) no reconocidas)"
+                    if unparsed
+                    else ""
+                )
                 await self.dialog.notify(
-                    f"Recibí {len(demands)} artículo(s). Cotizando en comercios...",
+                    f"🛒 Recibí {len(demands)} artículo(s): {preview}. "
+                    f"Buscando en {len(self.adapters)} comercio(s)...{unparsed_note}",
                     level="info",
                 )
+
+                async def _report_progress(stage: str, payload: Mapping[str, Any]) -> None:
+                    with contextlib.suppress(Exception):
+                        if stage == "searching_merchant":
+                            mid = str(payload.get("merchant_id", ""))
+                            name = MERCHANT_DISPLAY_NAMES.get(mid, mid)
+                            idx = int(payload.get("index", 1))
+                            total = int(payload.get("total", 1))
+                            await self.dialog.notify(
+                                f"🔎 Buscando en {name} ({idx}/{total})...",
+                                level="info",
+                            )
+                        elif stage == "merchant_error":
+                            mid = str(payload.get("merchant_id", ""))
+                            name = MERCHANT_DISPLAY_NAMES.get(mid, mid)
+                            step = str(payload.get("step", "consulta"))
+                            step_es = _STEP_LABELS_ES.get(step, step)
+                            err = self._scrub(str(payload.get("error", "")))
+                            await self.dialog.notify(
+                                f"⚠️ {name} falló en {step_es}: {err}",
+                                level="warning",
+                            )
+                        elif stage == "checking_availability":
+                            mids = payload.get("merchants") or ()
+                            names = [
+                                MERCHANT_DISPLAY_NAMES.get(str(m), str(m)) for m in mids
+                            ]
+                            if names:
+                                await self.dialog.notify(
+                                    "📦 Verificando disponibilidad y envío en "
+                                    f"{', '.join(names)}...",
+                                    level="info",
+                                )
+
                 quote_out = await self.async_quote_list(
                     items_text_or_demands=msg.text,
                     use_grocy_shopping_list=False,
                     request_approval=True,
+                    on_progress=_report_progress,
+                    continue_on_merchant_error=True,
                 )
                 plan_dict = quote_out["plan"]
                 approval = quote_out.get("approval") or {}
                 approved = bool(approval.get("approved")) if isinstance(approval, dict) else False
+                merchant_errors = quote_out.get("merchant_errors") or {}
 
                 self._fire_event(
                     EVENT_WHATSAPP_INGEST,
@@ -986,24 +1108,51 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                         "approved": approved,
                     },
                 )
-                if approved:
+                if not plan_dict.get("per_merchant"):
+                    demand_names = {d.request_item_id: d.raw_text for d in demands}
+                    unfulfilled = plan_dict.get("unfulfilled") or []
+                    unfulfilled_names: list[str] = []
+                    for u in unfulfilled[:6]:
+                        if not isinstance(u, Mapping):
+                            continue
+                        did = str(u.get("demand_id", ""))
+                        label = demand_names.get(did, did or "artículo")
+                        reason = u.get("reason", "no disponible")
+                        unfulfilled_names.append(f"{label} ({reason})")
+                    unfulfilled_summary = (
+                        ", ".join(unfulfilled_names) or f"{len(demands)} artículo(s)"
+                    )
+                    err_note = (
+                        f" ({len(merchant_errors)} comercio(s) con error)"
+                        if merchant_errors
+                        else ""
+                    )
+                    await self.dialog.notify(
+                        f"❌ No se pudieron cotizar artículos disponibles ({unfulfilled_summary})."
+                        f"{err_note}",
+                        level="warning",
+                    )
+                elif approved:
                     total_fmt = format_cop(plan_dict["total"])
                     await self.dialog.notify(
-                        f"Plan {plan_dict['quote_id']} aprobado ({total_fmt}). "
+                        f"✅ Plan {plan_dict['quote_id']} aprobado ({total_fmt}). "
                         "Listo para agregar al carrito con grocery_hub.populate_carts.",
+                        level="info",
+                    )
+                elif approval:
+                    await self.dialog.notify(
+                        f"Plan {plan_dict['quote_id']} no aprobado. Ningún carrito fue modificado.",
                         level="info",
                     )
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                _LOGGER.warning(
-                    "WhatsApp ingest processing failed: %s",
-                    self._scrub(str(exc) or type(exc).__name__),
-                )
+                detail = self._scrub(str(exc) or type(exc).__name__)
+                _LOGGER.warning("WhatsApp ingest processing failed: %s", detail)
                 with contextlib.suppress(Exception):
                     await self.dialog.notify(
-                        f"No pude completar la cotización del mensaje: {self._scrub(str(exc))}",
-                        level="warning",
+                        f"❌ Error al cotizar tu mensaje ({type(exc).__name__}): {detail}",
+                        level="error",
                     )
 
     async def async_shutdown(self) -> None:
@@ -1321,6 +1470,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         items_text_or_demands: str | None = None,
         use_grocy_shopping_list: bool = True,
         request_approval: bool = False,
+        on_progress: ProgressCallback | None = None,
+        continue_on_merchant_error: bool = True,
     ) -> dict[str, Any]:
         """Run QuotePlanner.quote_list and publish grocery_hub_quote_ready."""
         await self.async_initialize()
@@ -1359,6 +1510,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 address=self.address,
                 grocy_products=matcher_products,
                 preselected_policies=preselected or None,
+                on_progress=on_progress,
+                continue_on_merchant_error=continue_on_merchant_error,
             )
         except (AuthError, LoginLockoutError) as exc:
             if exc.merchant_id:
@@ -1368,6 +1521,13 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             if exc.merchant_id:
                 self._create_drift_issue(exc.merchant_id, str(exc))
             raise
+
+        for mid, err_detail in result.merchant_errors.items():
+            err_type = result.merchant_error_types.get(mid, "")
+            if err_type in {"AuthError", "LoginLockoutError"}:
+                self._create_auth_issue(mid, err_detail)
+            elif err_type == "SchemaDrift":
+                self._create_drift_issue(mid, err_detail)
 
         self._last_quote_result = result
         self._last_quote_total = result.plan.total
@@ -1412,6 +1572,9 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             "pending_question_ids": list(result.pending_question_ids),
             "proposed_grocy_products": [p.to_dict() for p in result.proposed_grocy_products],
             "approval": approval_payload,
+            "merchant_errors": {
+                mid: self._scrub(err) for mid, err in result.merchant_errors.items()
+            },
         }
 
     async def _load_plan_for_quote(self, quote_id: str) -> PurchasePlan:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -577,5 +578,170 @@ async def test_whatsapp_addon_v1_send_schema_payload() -> None:
         "to": "120363999888@g.us",
         "body": "[INFO] Cotizando lista",
     }
+    channel.close()
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_captures_client_id_for_addon_v1_and_redaction() -> None:
+    services = FakeServiceCaller()
+    bus = FakeEventBus()
+    ingested: list[IncomingWhatsAppMessage] = []
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target=RedactedSecret("120363999000@g.us"),
+        account=None,
+        send_schema="addon_v1",
+        on_incoming_message=ingested.append,
+    )
+    channel.start_listening()
+    bus.fire(
+        NEW_WHATSAPP_MESSAGE_EVENT,
+        {
+            "clientId": "573125206457@s.whatsapp.net",
+            "key": {
+                "remoteJid": "120363999000@g.us",
+                "fromMe": False,
+                "id": "WA-CID-1",
+                "participant": "111222333@lid",
+            },
+            "message": {"conversation": "huevos"},
+        },
+    )
+    await channel.notify("Buscando...", level="info")
+
+    assert len(ingested) == 1
+    assert services.calls[-1][2]["clientId"] == "573125206457@s.whatsapp.net"
+    assert services.calls[-1][2]["to"] == "120363999000@g.us"
+    assert "573125206457@s.whatsapp.net" not in channel._redact(
+        "client 573125206457@s.whatsapp.net"
+    )
+    channel.close()
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_lid_unauth_reply_sends_one_time_warning() -> None:
+    services = FakeServiceCaller()
+    bus = FakeEventBus()
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target="120363999000@g.us",
+        account="573125206457",
+        authorized_owner_numbers=("573001112233",),
+        approval_mode="owner_only",
+        send_schema="addon_v1",
+    )
+
+    async def _reply_sequence() -> None:
+        await asyncio.sleep(0.02)
+        # Casual chat should NOT trigger auth warning
+        bus.fire(
+            NEW_WHATSAPP_MESSAGE_EVENT,
+            {
+                "key": {
+                    "remoteJid": "120363999000@g.us",
+                    "fromMe": False,
+                    "id": "WA-CHAT-1",
+                    "participant": "999888777@lid",
+                },
+                "message": {"conversation": "qué más pues"},
+            },
+        )
+        await asyncio.sleep(0.02)
+        assert not any("@lid" in str(call[2].get("body", "")) for call in services.calls)
+
+        # Approval attempt from @lid triggers one-time warning
+        for idx in range(2):
+            bus.fire(
+                NEW_WHATSAPP_MESSAGE_EVENT,
+                {
+                    "key": {
+                        "remoteJid": "120363999000@g.us",
+                        "fromMe": False,
+                        "id": f"WA-LID-APPROVE-{idx}",
+                        "participant": "999888777@lid",
+                    },
+                    "message": {"conversation": "aprobar"},
+                },
+            )
+            await asyncio.sleep(0.02)
+
+        # Authorized owner approves
+        bus.fire(
+            NEW_WHATSAPP_MESSAGE_EVENT,
+            {
+                "key": {
+                    "remoteJid": "120363999000@g.us",
+                    "fromMe": False,
+                    "id": "WA-OWNER-OK",
+                    "participantAlt": "573001112233@s.whatsapp.net",
+                },
+                "message": {"conversation": "1"},
+            },
+        )
+
+    driver = asyncio.create_task(_reply_sequence())
+    ans = await channel.ask_choice(
+        "plan_approval:q-lid:hash12",
+        "¿Aprobar plan?",
+        [Option(id="approve", label="Aprobar"), Option(id="reject", label="Rechazar")],
+        timeout_s=5,
+        default="reject",
+    )
+    await driver
+
+    assert ans.value == "approve"
+    lid_warnings = [
+        call[2]["body"]
+        for call in services.calls
+        if "@lid" in str(call[2].get("body", ""))
+    ]
+    assert len(lid_warnings) == 1
+    assert "999888777" not in lid_warnings[0]
+    assert "573001112233" not in lid_warnings[0]
+    channel.close()
+
+
+@pytest.mark.asyncio
+async def test_resolve_future_threadsafe_from_worker_thread() -> None:
+    services = FakeServiceCaller()
+    bus = FakeEventBus()
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target="573001112233",
+        send_schema="addon_v1",
+    )
+
+    def _send_from_thread() -> None:
+        bus.fire(
+            NEW_WHATSAPP_MESSAGE_EVENT,
+            {
+                "key": {
+                    "remoteJid": "573001112233@s.whatsapp.net",
+                    "fromMe": False,
+                    "id": "WA-THREAD-1",
+                },
+                "message": {"conversation": "1"},
+            },
+        )
+
+    async def _trigger() -> None:
+        await asyncio.sleep(0.02)
+        t = threading.Thread(target=_send_from_thread)
+        t.start()
+        t.join(timeout=2)
+
+    driver = asyncio.create_task(_trigger())
+    ans = await channel.ask_choice(
+        "plan_approval:q-thread:abc",
+        "¿Aprobar?",
+        [Option(id="approve", label="Aprobar"), Option(id="reject", label="Rechazar")],
+        timeout_s=5,
+        default="reject",
+    )
+    await driver
+    assert ans.value == "approve"
     channel.close()
 
