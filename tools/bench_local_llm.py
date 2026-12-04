@@ -65,8 +65,10 @@ async def run_suite(
     label: str,
     data: dict[str, Any],
     timeout_s: float,
+    *,
+    use_json_schema: bool = True,
 ) -> dict[str, Any]:
-    """Run all 24 Grocery Hub LLM scenarios sequentially and grade accuracy + speed."""
+    """Run all Grocery Hub LLM scenarios sequentially and grade accuracy + speed."""
     grocy_by_id = _build_grocy_map(data["grocy_catalog"])
 
     assistant = OpenAiLocalLlmAssistant(
@@ -77,6 +79,7 @@ async def run_suite(
             max_tokens=384,
             temperature=0.0,
             strict_plan_audit=True,
+            use_json_schema=use_json_schema,
         )
     )
 
@@ -354,6 +357,7 @@ def main() -> int:
     parser.add_argument("--label", required=True, help="Human-readable label")
     parser.add_argument("--fixture", type=Path, default=_DEFAULT_FIXTURE)
     parser.add_argument("--timeout", type=float, default=60.0)
+    parser.add_argument("--no-json-schema", action="store_true")
     parser.add_argument("--out-json", type=Path, default=None)
     args = parser.parse_args()
 
@@ -366,6 +370,7 @@ def main() -> int:
             args.label,
             fixture_data,
             args.timeout,
+            use_json_schema=not args.no_json_schema,
         )
     )
     result["wall_total_s"] = round(time.monotonic() - t0, 2)

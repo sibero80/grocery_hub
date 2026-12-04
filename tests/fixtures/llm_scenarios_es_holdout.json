@@ -1,0 +1,221 @@
+{
+  "version": "1.0",
+  "description": "12-scenario held-out Colombian Spanish generalization suite (Tasks A-D, zero PII)",
+  "grocy_catalog": [
+    {
+      "id": 201,
+      "name": "Leche Entera Alpina 1L",
+      "brand": "Alpina",
+      "size_text": "1 L",
+      "category": "Lácteos",
+      "brand_policy": "brand_locked",
+      "product_lock": "none",
+      "required_attributes": ["entera"]
+    },
+    {
+      "id": 202,
+      "name": "Aceite de Oliva Extra Virgen Borges 500 ml",
+      "brand": "Borges",
+      "size_text": "500 ml",
+      "category": "Despensa",
+      "brand_policy": "brand_preferred",
+      "product_lock": "type_locked",
+      "required_attributes": ["oliva", "extra virgen"]
+    },
+    {
+      "id": 203,
+      "name": "Aceite Vegetal Girasol 900 ml",
+      "brand": null,
+      "size_text": "900 ml",
+      "category": "Despensa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "none",
+      "required_attributes": ["girasol"]
+    },
+    {
+      "id": 204,
+      "name": "Jabón Líquido para Manos Protex 500 ml",
+      "brand": "Protex",
+      "size_text": "500 ml",
+      "category": "Aseo Personal",
+      "brand_policy": "brand_preferred",
+      "product_lock": "type_locked",
+      "required_attributes": ["liquido"]
+    },
+    {
+      "id": 205,
+      "name": "Detergente Ropa Polvo Ariel 2 kg",
+      "brand": "Ariel",
+      "size_text": "2 kg",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_locked",
+      "product_lock": "type_locked",
+      "required_attributes": ["polvo"]
+    },
+    {
+      "id": 206,
+      "name": "Bolsa de Basura Grande Negra Cocina (65x80 cm)",
+      "brand": null,
+      "size_text": "10 und",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "type_locked",
+      "required_attributes": ["65x80"]
+    },
+    {
+      "id": 207,
+      "name": "Bolsa de Basura Mediana Baño (46x46 cm)",
+      "brand": null,
+      "size_text": "30 und",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "type_locked",
+      "required_attributes": ["papelera"]
+    },
+    {
+      "id": 208,
+      "name": "Desodorante Hombre Dove Spray Original 150 ml",
+      "brand": "Dove",
+      "size_text": "150 ml",
+      "category": "Aseo Personal",
+      "brand_policy": "brand_locked",
+      "product_lock": "type_locked",
+      "required_attributes": ["spray", "hombre"]
+    }
+  ],
+  "task_a_messages": [
+    {
+      "id": "HA01",
+      "text": "Parcero, anota aceite de oliva extra virgen, detergente en polvo Ariel de 2 kilos y dos bolsas negras grandes para la cocina",
+      "expected_intent": "shopping_list",
+      "expected_min_items": 3,
+      "expected_keywords_all": [["oliva"], ["detergente", "ariel"], ["bolsa", "cocina"]]
+    },
+    {
+      "id": "HA02",
+      "text": "Pon en la lista jabón líquido para manos y leche entera Alpina x4",
+      "expected_intent": "shopping_list",
+      "expected_min_items": 2,
+      "expected_keywords_all": [["jabon", "mano"], ["leche", "alpina"]]
+    },
+    {
+      "id": "HA03",
+      "text": "Gracias, ya voy saliendo para la oficina",
+      "expected_intent": "small_talk",
+      "expected_min_items": 0
+    },
+    {
+      "id": "HA04",
+      "text": "Escoge el de botella grande de 900 ml",
+      "pending_question": "¿Cuál aceite prefieres en exito?",
+      "pending_options": [
+        {"id": "EX-OLV-500", "label": "Aceite Oliva Borges 500 ml ($28.900 · $57.800/L)"},
+        {"id": "EX-GIR-900", "label": "Aceite Girasol Premier 900 ml ($11.500 · $12.778/L)"},
+        {"id": "__none__", "label": "Ninguno / Buscar sustituto"}
+      ],
+      "expected_intent": "choice_reply",
+      "expected_choice_id": "EX-GIR-900"
+    }
+  ],
+  "task_b_grocy": [
+    {
+      "id": "HB01",
+      "demand_text": "bolsa negra grande para la caneca principal de la cocina",
+      "candidate_ids": [206, 207],
+      "expected_action": "select",
+      "expected_grocy_id": 206
+    },
+    {
+      "id": "HB02",
+      "demand_text": "jabon liquido manos",
+      "candidate_ids": [204, 205, 208],
+      "expected_action": "select",
+      "expected_grocy_id": 204
+    },
+    {
+      "id": "HB03",
+      "demand_text": "aceite para cocinar",
+      "candidate_ids": [202, 203],
+      "expected_action": "ask_owner",
+      "expected_grocy_id": null
+    }
+  ],
+  "task_c_offers": [
+    {
+      "id": "HC01",
+      "grocy_id": 202,
+      "demand_raw": "aceite de oliva extra virgen 500ml",
+      "offer": {
+        "merchant_id": "exito",
+        "sku": "OLV-BAD-1",
+        "name": "Aceite Vegetal Girasol Premier x500 ml",
+        "brand": "PREMIER",
+        "price": 790000
+      },
+      "score_total": 0.72,
+      "expected_verdict": "reject"
+    },
+    {
+      "id": "HC02",
+      "grocy_id": 208,
+      "demand_raw": "desodorante hombre dove spray",
+      "offer": {
+        "merchant_id": "euro",
+        "sku": "DOV-ROLL-1",
+        "name": "DESODORANTE DOVE MEN ROLL ON X50ML",
+        "brand": "DOVE",
+        "price": 1590000
+      },
+      "score_total": 0.79,
+      "expected_verdict": "reject"
+    },
+    {
+      "id": "HC03",
+      "grocy_id": 203,
+      "demand_raw": "aceite girasol 900 ml",
+      "offer": {
+        "merchant_id": "d1",
+        "sku": "D1-GIR-900",
+        "name": "Aceite Girasol Del Campo 900 ml",
+        "brand": "DEL CAMPO",
+        "price": 990000
+      },
+      "score_total": 0.91,
+      "expected_verdict": "accept"
+    }
+  ],
+  "task_d_audits": [
+    {
+      "id": "HD01",
+      "quote_id": "q-hold-clean",
+      "demands": [
+        {"id": "h-1", "raw_text": "aceite girasol 900ml", "grocy_id": 203},
+        {"id": "h-2", "raw_text": "jabon liquido manos 500ml", "grocy_id": 204},
+        {"id": "h-3", "raw_text": "bolsa grande cocina 65x80", "grocy_id": 206}
+      ],
+      "plan_items": [
+        {"demand_id": "h-1", "merchant": "d1", "sku": "D1-GIR-900", "name": "Aceite Girasol Brisa 900 ml", "qty": 1, "unit_price": 990000},
+        {"demand_id": "h-2", "merchant": "exito", "sku": "EX-PRO-500", "name": "Jabón Líquido Manos Protex 500 ml", "qty": 1, "unit_price": 1290000},
+        {"demand_id": "h-3", "merchant": "exito", "sku": "EX-BAG-65", "name": "Bolsa Basura Negra Grande 65x80cm x10 und", "qty": 1, "unit_price": 590000}
+      ],
+      "expected_approved_ok": true,
+      "expected_flagged_skus": []
+    },
+    {
+      "id": "HD02",
+      "quote_id": "q-hold-bad",
+      "demands": [
+        {"id": "h-1", "raw_text": "leche entera alpina 1L", "grocy_id": 201},
+        {"id": "h-2", "raw_text": "detergente polvo ariel 2kg", "grocy_id": 205},
+        {"id": "h-3", "raw_text": "jabon liquido manos", "grocy_id": 204}
+      ],
+      "plan_items": [
+        {"demand_id": "h-1", "merchant": "exito", "sku": "EX-LECH-DES", "name": "Leche Deslactosada Alpina 1 L", "qty": 1, "unit_price": 520000},
+        {"demand_id": "h-2", "merchant": "exito", "sku": "EX-ARIEL-LIQ", "name": "Detergente Líquido Ariel 2 L", "qty": 1, "unit_price": 2890000},
+        {"demand_id": "h-3", "merchant": "exito", "sku": "EX-PRO-500", "name": "Jabón Líquido Manos Protex 500 ml", "qty": 1, "unit_price": 1290000}
+      ],
+      "expected_approved_ok": false,
+      "expected_flagged_skus": ["EX-LECH-DES", "EX-ARIEL-LIQ"]
+    }
+  ]
+}

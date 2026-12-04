@@ -127,6 +127,11 @@ async def test_openai_llm_assistant_inv6_fence_parsing_and_graceful_fallback() -
         assert body["cache_prompt"] is True
         assert body["temperature"] == 0.0
         assert body["chat_template_kwargs"] == {"enable_thinking": False}
+        assert body["response_format"]["type"] == "json_schema"
+        assert body["response_format"]["json_schema"]["strict"] is True
+        assert body["max_tokens"] <= 256
+        user_payload = json.loads(body["messages"][1]["content"])
+        assert "output_schema" not in user_payload
         assert timeout_s == pytest.approx(20.0)
         return 200, {
             "choices": [
@@ -486,6 +491,95 @@ def test_inv6_rejects_sensitive_keys_in_mock_stub() -> None:
     )
     with pytest.raises(InvariantViolationError):
         asyncio.run(stub.parse_whatsapp_message("hola"))
+
+
+@pytest.mark.asyncio
+async def test_openai_llm_assistant_json_object_fallback_and_audit_budget() -> None:
+    from custom_components.grocery_hub.core.models import (
+        MerchantPlan,
+        PlanItem,
+        PurchasePlan,
+        compute_basket_hash,
+    )
+
+    seen_bodies: list[dict[str, Any]] = []
+
+    async def _capture_transport(
+        _url: str,
+        _headers: Any,
+        body: Any,
+        _timeout_s: float,
+    ) -> tuple[int, dict[str, Any]]:
+        seen_bodies.append(dict(body))
+        return 200, {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "approved_ok": True,
+                                "issues": [],
+                                "summary": "",
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+
+    cfg = LocalLlmConfig(
+        endpoint="http://192.168.1.211:8089",
+        max_tokens=256,
+        use_json_schema=False,
+    )
+    client = OpenAiLocalLlmAssistant(cfg, transport=_capture_transport)
+    gp = GrocyProduct(
+        id=4,
+        name="Huevos AAA 15 und",
+        brand="Kikes",
+        size_text="15 und",
+        brand_policy="brand_agnostic",
+        required_attributes=("aaa",),
+    )
+    demand = Demand(
+        request_item_id="d-eggs",
+        raw_text="huevos aaa",
+        grocy_product_id=4,
+        brand_policy="brand_agnostic",
+        required_attributes=("aaa",),
+    )
+    item = PlanItem(
+        demand_id="d-eggs",
+        sku="123",
+        name="Huevos Santa Reyes AAA x15",
+        qty=1,
+        unit_price=1_050_000,
+        line_total=1_050_000,
+        match_level="same_brand_variant",
+        substitution=False,
+        observed_at=_NOW,
+        grocy_product_id=4,
+    )
+    mp = MerchantPlan(merchant="exito", items=(item,), subtotal=1_050_000, shipping_fee=0)
+    plan = PurchasePlan(
+        quote_id="q-budget",
+        generated_at=_NOW,
+        per_merchant=(mp,),
+        total=1_050_000,
+        max_total=1_250_000,
+        basket_hash=compute_basket_hash((mp,)),
+    )
+    res = await client.audit_purchase_plan(plan, [demand], {4: gp})
+    assert res is not None
+    assert res.approved_ok is True
+    assert len(seen_bodies) == 1
+    body = seen_bodies[0]
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["max_tokens"] >= 512
+    user_payload = json.loads(body["messages"][1]["content"])
+    assert "output_schema" not in user_payload
+    assert user_payload["items"][0]["brand_policy"] == "brand_agnostic"
+    assert user_payload["items"][0]["brand"] == "Kikes"
 
 
 def test_nfr3_llm_assistant_has_zero_homeassistant_imports() -> None:

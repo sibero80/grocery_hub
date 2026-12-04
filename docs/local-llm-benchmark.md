@@ -1,4 +1,4 @@
-# Local LLM Assistant Architecture & 4-Candidate Benchmark
+# Local LLM Assistant Architecture & Optimization Benchmark
 
 This branch (`feat/local-llm-assistant`, branched off `feat/whatsapp-group-channel`) integrates an optional, local-only OpenAI-compatible LLM assistant into Grocery Hub to absorb high-ambiguity Colombian Spanish conversation and add a pre-approval semantic safety gate, while keeping deterministic SKU/EAN matching, locks, invariants, and Home Assistant boundaries intact.
 
@@ -6,47 +6,64 @@ This branch (`feat/local-llm-assistant`, branched off `feat/whatsapp-group-chann
 
 All LLM client code lives in [custom_components/grocery_hub/core/llm_assistant.py](file:///root/groceryv2/grocery_hub/custom_components/grocery_hub/core/llm_assistant.py) using `post_json_oneshot` from `core/http_client.py` (INV-4 compliant, zero `homeassistant` imports per NFR-3):
 
-- **Shared Static Prefix + Determinism**: Uses a single compact static system prompt (`SYSTEM_PROMPT_GROCERY_ES`, `< 2000` chars / `< 500` tokens) with `temperature=0.0`, `seed=42`, `cache_prompt=True`, and `enable_thinking=False` to maximize KV prefix reuse on both Gemma 4 SWA and Qwen3.x DeltaNet architectures.
+- **Shared Static Prefix + Strict GBNF `json_schema` + Determinism**: Uses a single compact static system prompt (`SYSTEM_PROMPT_GROCERY_ES`, `1,874` chars / `< 535` tokens) paired with strict per-task JSON schemas (`use_json_schema=True` default, falling back to `json_object` if disabled), `temperature=0.0`, `top_p=1.0`, `seed=42`, `cache_prompt=True`, `enable_thinking=False`, and per-task token budgets (`<= 256` for Tasks A–C, `>= 512` for Task D full-plan audits).
 - **INV-6 Guard & Graceful Fallback**: Every response goes through `validate_llm_output()` (rejects credential/payment keys and enforces strict per-task schema). Any HTTP error, timeout, malformed JSON, or schema violation logs cleanly and returns `None`, falling back to deterministic behavior.
 - **4 Pluggable Flows**:
-  - **Task A — Conversational Spanish List & Choice Fallback** (`QuotePlanner.parse_shopping_list_with_llm`, `WhatsAppOwnerChannel._schedule_llm_choice_reply`): Triggers when free-form WhatsApp chat has unparsed natural language lines or ambiguous choice replies (also supports comma-fragmented natural sentences cleanly while keeping small talk harmless).
+  - **Task A — Conversational Spanish List & Choice Fallback** (`QuotePlanner.parse_shopping_list_with_llm`, `WhatsAppOwnerChannel._schedule_llm_choice_reply`): Triggers when free-form WhatsApp chat has unparsed natural language lines or ambiguous choice replies (handling comma-fragmented natural sentences cleanly while keeping small talk harmless).
   - **Task B — Ambiguous / Unlinked Grocy Linking** (`QuotePlanner._shortlist_grocy_candidates` + `disambiguate_grocy_product`): Disambiguates unmapped items against a compact shortlist of active Grocy catalog items (including `brand_policy`, `product_lock`, and size constraints) or asks the owner to clarify when genuinely ambiguous.
-  - **Task C — Bounded Internal Match Check** (`matcher.match_demand` Stage 3 / `brand_agnostic` / `ask_band` / Stage 4 `subs`): Stage 1 (`sku_map`) and Stage 2 (`ean`) remain 100% deterministic; bounded LLM semantic filtering catches false positives (wrong product form, scent/audience, packaging vs. bulk) and demotes risky auto-matches to owner confirmation without overriding locks.
-  - **Task D — Strict Final PurchasePlan Audit** (`QuotePlanner.audit_purchase_plan` with `strict_plan_audit=True` default): Audits the complete multi-store plan before owner approval, flagging subtle mismatches and surfacing `🤖 Auditoría LLM [...]` warnings directly in WhatsApp approval prompts.
+  - **Task C — Bounded Internal Match Check** (`matcher.match_demand` Stage 3 / `brand_agnostic` / `ask_band` / Stage 4 `subs`): Stage 1 (`sku_map`) and Stage 2 (`ean`) remain 100% deterministic; bounded LLM semantic filtering catches false positives (wrong product form, gender, packaging vs. bulk) and demotes risky auto-matches to owner confirmation without overriding locks.
+  - **Task D — Strict Final PurchasePlan Audit** (`QuotePlanner.audit_purchase_plan` with `strict_plan_audit=True` default): Audits the complete multi-store plan (explicitly including `brand` and `brand_policy`) before owner approval, flagging subtle mismatches and surfacing `🤖 Auditoría LLM [...]` warnings directly in WhatsApp approval prompts.
 - **Configuration**: Exposed via HA Options/Config Flow (`llm_enabled` default `False`, `llm_endpoint`, `llm_model`, `llm_timeout_s` default `20.0`, `llm_strict_plan_audit` default `True`).
 
-## 2. Live 24-Scenario Colombian Spanish Benchmark
+## 2. Round 1 Baseline: Live 24-Scenario Colombian Spanish Benchmark
 
 - **Fixture**: [tests/fixtures/llm_scenarios_es.json](file:///root/groceryv2/grocery_hub/tests/fixtures/llm_scenarios_es.json) (24 scenarios: 8 Task A, 6 Task B, 6 Task C, 4 Task D; zero PII).
-- **Harness**: [tools/bench_local_llm.py](file:///root/groceryv2/grocery_hub/tools/bench_local_llm.py), driving our real `OpenAiLocalLlmAssistant` (`timeout_s=60.0`, `max_tokens=384`, `temperature=0.0`, `strict_plan_audit=True`) sequentially against ephemeral `llama-server` instances on `.211` (Ryzen 7 5700U iGPU Vulkan in CT 100) and `.210` (Ryzen 7 5700U bare metal CPU `ik_llama.cpp`).
-- Both hosts were cleaned immediately after each run (`pgrep -a llama-server` verified empty on `.210` and `.211`; no permanent deployment applied).
+- **Harness**: [tools/bench_local_llm.py](file:///root/groceryv2/grocery_hub/tools/bench_local_llm.py), driving `OpenAiLocalLlmAssistant` (`response_format={"type":"json_object"}`, inline `output_schema`, `timeout_s=60.0`, `max_tokens=384`) against ephemeral `llama-server` instances on `.211` (Ryzen 7 5700U iGPU Vulkan in CT 100) and `.210` (Ryzen 7 5700U bare-metal CPU `ik_llama.cpp`).
 
-### Side-by-Side Results
-
-| Candidate | Host / Engine / Config | Accuracy | Valid JSON (INV-6) | Task A (8) | Task B (6) | Task C (6) | Task D (4) | Cold Startup | Cold Call | Warm Median | P95 Latency | KV Reuse | Peak RSS | VRAM Used | Est. 3-Call Quote Overhead |
+| Candidate | Host / Engine / Config | Accuracy | Valid JSON (INV-6) | Task A (8) | Task B (6) | Task C (6) | Task D (4) | Cold Startup | Cold Call | Warm Median | P95 Latency | KV Reuse | Peak RSS | VRAM Used | Est. 3-Call Overhead |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **Gemma-4-E4B-it-Q4_K_M** | `.211` Vulkan (`-ngl 99 -c 8192`) | **21/24 (87.5%)** | **100.0%** | 7/8 | 5/6 | **6/6** | **3/4** | 38.67 s | **27.95 s** | **10.92 s** | **29.51 s** | **71.5%** | **0.40 GB** | 3.26 GB | **~33 s** |
 | **Qwen3.6-35B-A3B-APEX-I-Mini** | `.211` Vulkan (`-ngl 24 -c 8192`) | **22/24 (91.7%)** | 95.8% | **8/8** | **6/6** | 5/6 | **3/4** | 117.77 s | 32.80 s | 21.91 s | 49.31 s | 70.1% | 1.02 GB | 7.79 GB | ~66 s |
-| **Qwen3.6-35B-A3B-APEX-MTP-I-Compact** | `.210` `ik_llama.cpp` (`-t 6 -tb 12 -rtr -ctx-ckpt-i 128 -ctx-ckpt-t 2`) | **22/24 (91.7%)** | 91.7% | 7/8 | **6/6** | **6/6** | **3/4** | 150.86 s | 41.19 s | 24.52 s | 32.86 s | 0.0%* | 16.51 GB | 0.20 GB | ~74 s |
+| **Qwen3.6-35B-A3B-APEX-MTP-I-Compact** | `.210` `ik_llama.cpp` (`-t 6 -tb 12 -rtr -ctx-ckpt-i 128 -ctx-ckpt-t 2`) | **22/24 (91.7%)** | 91.7% | 7/8 | **6/6** | **6/6** | **3/4** | 150.86 s | 41.19 s | 24.52 s | 32.86 s | 0.0%\* | 16.51 GB | 0.20 GB | ~74 s |
 | **Qwen3.5-4B-Q4_K_M** | `.211` Vulkan (`-ngl 99 -c 8192`) | 16/24 (66.7%) | 83.3% | 4/8 | 3/6 | **6/6** | **3/4** | 25.71 s | 35.07 s | 15.03 s | 32.67 s | 68.7% | 0.67 GB | 3.01 GB | ~45 s |
 
-\* `ik_llama.cpp` reported `cached_tokens = 0` in the OpenAI usage object during alternating per-task prompt schemas and logged context-checkpoint drops on schema switches.
+\* `ik_llama.cpp` reported `cached_tokens = 0` and logged context-checkpoint drops because our compact shared prefix fell below its first saved checkpoint position (~`641` tokens).
 
-### Failure Breakdown & Operational Notes
+## 3. Round 2 Optimization & 9-Permutation Matrix (36 Scenarios = 24 Base + 12 Held-Out)
 
-1. **Gemma-4-E4B-it-Q4_K_M (`.211` Vulkan `-ngl 99`)**:
-   - **100% INV-6 / JSON compliance (24/24)** and the **only model that passed `D02`** (the multi-issue strict plan audit, completing in `35.5s` while catching both flagged IDs `3498744` and `892526`).
-   - 3 misses were conservative rather than structural: `A01` tagged `cart_command` instead of `shopping_list` (still extracted all 3 items cleanly), `B02` chose `ask_owner` instead of Grocy ID `41`, and `D01` raised an overly cautious warning on a valid organic bin bag match.
-2. **Qwen3.6-35B-A3B-APEX-I-Mini (`.211` Vulkan `-ngl 24`)**:
-   - Highest overall reasoning profile across conversational parsing (`A`: 8/8) and Grocy linking (`B`: 6/6).
-   - 2 misses: `C02` false-accepted a wrong brand offer, and `D02` timed out at `60.7s` under the `60s` benchmark cap while streaming a verbose multi-issue audit.
-   - Uses `7.79 GB` VRAM out of `.211`'s ~7.8 GiB UMA pool, leaving near-zero GPU headroom for concurrent workloads.
-3. **Qwen3.6-35B-A3B-APEX-MTP-I-Compact (`.210` `ik_llama.cpp` CPU)**:
-   - Strong `6/6` on both Grocy linking (`B`) and semantic offer checking (`C`).
-   - 2 misses: `A01` failed INV-6 validation (`Item attributes must be a list` — emitted string instead of array), and `D02` truncated at `max_tokens=384` (`JSONDecodeError`, `57.1s`).
-   - Leaves `.211` VRAM untouched (`0.20 GB`), at the cost of `16.51 GB` host RAM on `.210` and `24.5s` warm median latency per call.
-4. **Qwen3.5-4B-Q4_K_M (`.211` Vulkan `-ngl 99`)**:
-   - Not recommended: emitted non-list `attributes` on `A01–A03`, mis-mapped numeric reply `2` on `A08`, struggled on Grocy disambiguation (`3/6`), truncated `D02`, and ran slower (`15.03s` warm median) than `Gemma-4-E4B` (`10.92s`).
+To squeeze maximum accuracy and speed for Grocery Hub's structured JSON workload without overfitting, we applied:
+1. Strict per-task GBNF `json_schema` decoding (`use_json_schema=True`).
+2. Compacted user payloads (`_compact_dict`, removed inline `output_schema`, explicitly added `brand` & `brand_policy` to `audit_purchase_plan`).
+3. Refined `SYSTEM_PROMPT_GROCERY_ES` (`1,874` chars, concise `reason <= 10 palabras`, `<= 256` output tokens for Tasks A–C, `>= 512` for Task D).
+4. Added an untouched **12-scenario held-out generalization fixture** ([tests/fixtures/llm_scenarios_es_holdout.json](file:///root/groceryv2/grocery_hub/tests/fixtures/llm_scenarios_es_holdout.json): unseen pantry/cleaning products, slang, and multi-error audits) and tested 9 hardware × engine × model × speculative permutations (`P1`–`P9`, `--timeout 90`):
+
+| Perm | Model & Host/Engine Config | Combined (36) | Base (24) | Holdout (12) | JSON Valid | Base Warm Med / P95 | Hold Warm Med / P95 | KV Reuse (Base / Hold) | Cold Startup | Peak RSS / VRAM | Est. 3-Call Overhead |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **P8** | **`Gemma-4-26B-A4B-it-UD-Q4_K_M`** (`.210` `ik`, `-t 6 -tb 12 -c 4096 -rtr`, **no spec**) | **36/36 (100.0%)** | **24/24 (100.0%)** | **12/12 (100.0%)** | **100.0%** | 13.00 s / 23.56 s | 13.39 s / 33.96 s | **78.9% / 75.4%** | 144.25 s | 16.64 GB / 0.19 GB | **~39 s** |
+| **P7** | `Gemma-4-26B-A4B-it-UD-Q4_K_M` (`.210` `ik`, `+ ngram-mod`) | 35/36 (97.2%) | 23/24 (95.8%) | **12/12 (100.0%)** | **100.0%** | 11.82 s / **21.35 s** | 13.41 s / 41.27 s | **78.9% / 75.4%** | 154.13 s | 16.69 GB / 0.19 GB | ~36–40 s |
+| **P5** | `Qwen3.6-35B-APEX-MTP-I-Compact` (`.210` `ik -ub 128 -ctx-ckpt-i 64 -rtr + ngram-mod + mtp`) | 34/36 (94.4%) | 22/24 (91.7%) | **12/12 (100.0%)** | **100.0%** | 28.91 s / 54.42 s | 35.39 s / 73.15 s | 0.0% / 0.0% | 159.54 s | 19.65 GB / 0.19 GB | ~87–106 s |
+| **P6** | `Qwen3.6-35B-APEX-I-Mini` (`.210` `ik -ub 128 -ctx-ckpt-i 64 -rtr + ngram-mod`) | 32/36 (88.9%) | 21/24 (87.5%) | 11/12 (91.7%) | **100.0%** | 24.86 s / 35.50 s | 25.04 s / 45.65 s | 0.0% / 0.0% | 133.77 s | 15.92 GB / 0.19 GB | ~75 s |
+| **P1** | **`Gemma-4-E4B-it-Q4_K_M`** (`.211` Vulkan `-ngl 99 -c 4096`, **no spec**) | 31/36 (86.1%) | 20/24 (83.3%) | 11/12 (91.7%) | **100.0%** | **6.93 s / 15.30 s** | **7.17 s / 21.24 s** | **79.3% / 75.8%** | 44.93 s | **0.33 GB / 3.21 GB** | **~21 s** |
+| **P2** | `Gemma-4-E4B-it-Q4_K_M` (`.211` Vulkan `-ngl 99 + ngram-cache + --poll 100`) | 31/36 (86.1%) | 20/24 (83.3%) | 11/12 (91.7%) | **100.0%** | 8.90 s / 15.11 s | 8.40 s / 21.69 s | **79.3% / 75.8%** | 10.88 s | 0.34 GB / 3.22 GB | ~26 s |
+| **P3** | `Gemma-4-E4B-it-Q4_K_M` (`.210` `ik` NVMe `+ ngram-mod`) | 31/36 (86.1%) | 20/24 (83.3%) | 11/12 (91.7%) | **100.0%** | 10.37 s / 22.80 s | 10.84 s / 36.75 s | **79.4% / 75.8%** | **5.25 s** | 4.56 GB / 0.19 GB | ~31 s |
+| **P9** | `Gemma-4-E4B-it-Q4_K_M` (`.210` `ik` NVMe, **no spec**) | 31/36 (86.1%) | 20/24 (83.3%) | 11/12 (91.7%) | **100.0%** | 10.64 s / 19.51 s | 11.18 s / 29.79 s | **79.4% / 75.8%** | **5.26 s** | 5.03 GB / 0.19 GB | ~32 s |
+| **P4** | `Qwen3-1.7B-Q4_K_M` (`.211` Vulkan `-ngl 99 + ngram-cache`) | 17/36 (47.2%) | 11/24 (45.8%) | 6/12 (50.0%) | **100.0%** | 5.21 s / 7.26 s | 4.47 s / 7.54 s | **79.1% / 75.5%** | 10.81 s | 0.19 GB / 1.51 GB | ~15 s |
+
+### Empirical Analysis: Which Tuning Levers Helped vs. Hurt
+
+1. **Strict GBNF `json_schema` + Compact Payloads + Concise `reason` (`+36.6%` speed & `100%` JSON)**:
+   - Every single model and engine permutation (`P1`–`P9`, **324/324 live prompts**) achieved **100.0% valid JSON & INV-6 compliance** (up from 83.3%–95.8% in Round 1).
+   - On `.211` `Gemma-4-E4B`, warm median dropped **36.6%** (`10.92 s → 6.93 s`), P95 nearly halved (`29.51 s → 15.30 s`), and KV prefix reuse rose (`71.5% → 79.3%`), cutting total 24-scenario wall time from `346.28 s → 215.16 s`.
+   - Tradeoff on 4B vs. 26B: squeezing `reason <= 10 palabras` dropped 4B `Gemma-4-E4B` from `21/24` → `20/24` (overly cautious on `B01`/`B03` and caught 1 of 2 bad SKUs on `D02`/`HD02`), whereas **`Gemma-4-26B-A4B`** (`P8`) had enough capacity to absorb short output budgets and hit **36/36 (100%)**.
+2. **Speculative Decoding (`ngram-cache` / `ngram-mod`) Mostly Hurt**:
+   - On `.211` Vulkan `Gemma-4-E4B`, `--spec-type ngram-cache --poll 100` (`P2`) **slowed warm median by +28.5%** (`6.93 s → 8.90 s`), achieving only `33%–49%` acceptance on short (`30–45` token) unique JSON objects.
+   - On `.210` `ik_llama.cpp`, `ngram-mod` achieved only `8.9%–13.7%` acceptance (`32/268` on `P7`, `34/248` on `P3`, `16/180` on `P6`). Removing speculation in **`P8`** lifted `Gemma-4-26B-A4B` from `35/36` → **`36/36` (100%)** and trimmed holdout P95 (`41.27 s → 33.96 s`). `Qwen3.6` native MTP accepted `68.6%` (`496/723`), yet still took `28.9 s` median due to prefill cost.
+3. **Pure Attention + SWA (`Gemma-4-26B-A4B`) vs. DeltaNet Hybrid (`Qwen3.6-35B`)**:
+   - On short static prefixes (`~505–535` tokens), `ik_llama.cpp` only saves DeltaNet context checkpoints once prompt evaluation crosses ~`641+` tokens; smaller prompts dropped checkpoints (`forcing full prompt re-processing due to lack of cache data`, `0.0%` KV reuse, `24.9–35.4 s` median on `P5`/`P6`).
+   - By contrast, **`Gemma-4-26B-A4B`** (`4B` active MoE parameters, pure attention + SWA) achieved **`78.9%` native KV cache reuse**, ran **`13.00 s` warm median**, used `16.64 GB` host RAM (0 GPU VRAM impact), and got **36/36 (100%)** across all tasks.
+4. **Hardware Placement Summary (`.210` NVMe CPU vs. `.211` Vulkan iGPU)**:
+   - For **`Gemma-4-E4B`**, `.211` Vulkan (`P1`) runs **35% faster** warm (`6.93 s` vs. `10.64 s` on `.210` CPU `P9`) and takes `0.33 GB` RAM + `3.21 GB` VRAM, whereas `.210` NVMe (`P9`) boots in **`5.26 s`** vs. `44.93 s` from HDD.
+   - **`Qwen3-1.7B`** (`P4`) is fast (`5.21 s`, `1.51 GB` VRAM) but `17/36 (47.2%)` accuracy is far too unreliable for Grocery Hub's Spanish semantic guardrails.
 
 ### Crucial `.211` LXC Vulkan Operational Finding (`llvmpipe` vs. `RADV RENOIR`)
 
@@ -54,10 +71,28 @@ In `.211` (unprivileged Proxmox LXC), `/dev/dri/renderD128` and `/dev/kfd` are o
 
 Any `.211` systemd unit or Docker container running `llama-server` with Vulkan **must** grant supplementary groups `kvm` (`993`) and `video` (`44`) (e.g. `SupplementaryGroups=kvm video` in systemd, `group_add: ["993", "44"]` in Docker Compose, or `sg kvm`), after which `Vulkan0: AMD Radeon Graphics (RADV RENOIR)` engages cleanly.
 
-## 3. Recommendation
+## 4. Recommended Deployment Profiles (Ready for Approval)
 
-- **Recommended Default (`.211` Vulkan): `Gemma-4-E4B-it-Q4_K_M`** (`-ngl 99`):
-  - **2x faster** per call than the 35B MoE stacks (`10.9s` warm median vs. `21.9–24.5s`), **100% INV-6 schema validity**, `71.5%` KV prefix reuse, and lightweight (`3.26 GB` VRAM / `0.40 GB` RSS), fitting comfortably alongside Frigate/Ollama on `.211` with recommended HA config `llm_timeout_s: 45` and `max_tokens >= 512`.
-- **Alternative High-Accuracy Option (`.210` CPU or `.211` `-ngl 24`): `Qwen3.6-35B-A3B-APEX`** if you prefer `6/6` on Task B Grocy linking and can tolerate `~22–25s` per call (`llm_timeout_s: 75–90`, `max_tokens: 512`) plus either `16.5 GB` host RAM on `.210` or `7.8 GB` VRAM on `.211`.
+1. **Overall Champion — Maximum Accuracy & 100% Reliability (`.210` `ik_llama.cpp` bare-metal CPU)**:
+   - **Stack (`P8`)**: `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` (`36/36 = 100.0%`, `13.00 s` warm median, `78.9%` KV reuse, `16.64 GB` host RAM, `0.19 GB` VRAM, leaves `.211` Docker/Frigate untouched).
+   - **HA Config**: `llm_timeout_s: 45` (safe up to `~35 s` multi-item `D_audit`), `max_tokens: 512`, `strict_plan_audit: true`.
+   - **Command**:
+     ```bash
+     /opt/localllm/engines/ik_llama.cpp/build/bin/llama-server \
+       -m /mnt/pve/dostb/localllm-models/unsloth__gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf \
+       --host 0.0.0.0 --port 18089 -t 6 -tb 12 -ngl 0 -c 4096 -np 1 \
+       --jinja --flash-attn on -ctk q8_0 -ctv q8_0 --reasoning-budget 0 -rtr
+     ```
+2. **Fast / Lightweight Alternative — Lowest Latency & VRAM-Resident (`.211` Vulkan)**:
+   - **Stack (`P1`)**: `gemma-4-E4B-it-Q4_K_M.gguf` (`6.93 s` warm median, `31/36 = 86.1%`, `100%` JSON, `3.21 GB` VRAM + `0.33 GB` RAM, `79.3%` KV reuse).
+   - **HA Config**: `llm_timeout_s: 30`, `strict_plan_audit: true`.
+   - **Command** *(run with `SupplementaryGroups=kvm video` / `sg kvm` and `GGML_VK_VISIBLE_DEVICES=0`)*:
+     ```bash
+     /opt/localllm/engines/llama.cpp-vulkan/build/bin/llama-server \
+       -m /mnt/2tb/localllm-models/unsloth__gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf \
+       --host 0.0.0.0 --port 18089 -t 6 -ngl 99 -c 4096 -np 1 \
+       --jinja --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 \
+       --reasoning-budget 0 --no-webui
+     ```
 
-*(No permanent daemon has been deployed on `.210` or `.211` yet; both hosts remain clean awaiting your choice of candidate.)*
+*(Both `.210` and `.211` remain completely clean with zero running `llama-server` processes awaiting your selection.)*

@@ -44,32 +44,121 @@ _JSON_FENCE_RE: Final[re.Pattern[str]] = re.compile(
 # and Qwen3.6 DeltaNet checkpoints preserve 100% KV-cache reuse (/mnt/2tbsmall/localllm/).
 SYSTEM_PROMPT_GROCERY_ES: Final[str] = (
     "Eres el verificador semántico de Grocery Hub en español colombiano (Medellín). "
-    "Responde SIEMPRE con UN único objeto JSON válido sin texto adicional ni Markdown.\n"
+    "Responde SIEMPRE con UN único objeto JSON compacto en una línea, con `reason` breve "
+    "(<=10 palabras; '' si es small_talk, accept o approved_ok=true).\n"
     "Reglas estrictas:\n"
     "1. Nunca inventes precios, contraseñas, tokens, cookies, tarjetas ni pagos.\n"
-    "2. En TAREA parse_message: clasifica intent en "
+    "2. parse_message: clasifica intent en "
     "'shopping_list'|'choice_reply'|'small_talk'|'cart_command'.\n"
-    "   - Charla casual, saludos o comentarios sin compra -> small_talk (items=[]).\n"
-    "   - Órdenes de carrito ('agrega al carrito', 'llena el carrito') -> cart_command.\n"
-    "   - Si hay pending_question y responde a una opción -> "
-    "choice_reply con choice_id exacto.\n"
-    "   - Si pide productos -> shopping_list con items=[{raw_text, qty, unit, attributes}].\n"
-    "3. En TAREA disambiguate_grocy: compara demand con candidates.\n"
-    "   - Si coincide claro (sinónimo, plural, jerga) -> "
+    "   - Si nombra productos concretos para pedir/agregar (incluso con verbos como 'agrega' o "
+    "'pon'), es 'shopping_list' con items=[{raw_text, qty, unit, attributes}].\n"
+    "   - Usa 'cart_command' solo para ordenar llenar/confirmar el carrito sin listar productos "
+    "nuevos.\n"
+    "   - Si hay pending_question y elige una opción -> 'choice_reply' con choice_id exacto.\n"
+    "   - Saludos, agradecimientos o charla sin compra -> 'small_talk' (items=[]).\n"
+    "3. disambiguate_grocy: compara demand contra candidates.\n"
+    "   - Si exactamente un candidato coincide por uso, cuarto, tamaño, formato o género -> "
     "action='select', grocy_product_id.\n"
-    "   - Si hay varios tamaños/usos/géneros y falta dato -> "
-    "action='ask_owner', suggested_question.\n"
-    "   - Si ninguno corresponde al producto -> action='none', grocy_product_id=null.\n"
-    "4. En TAREA check_offer: compara demand/producto objetivo contra offer del comercio.\n"
-    "   - Rechaza (verdict='reject') si cambia género (hombre vs mujer), formato "
-    "(roll-on vs crema/barra/aerosol, bloque vs esparcible), categoría/cabeza "
-    "(jugo vs leche, salsa vs fruta) o tamaño/unidad incompatible bajo candado.\n"
-    "   - Usa 'ask_owner' si hay duda genuina; 'accept' si es el producto correcto.\n"
-    "5. En TAREA audit_plan: revisa cada item elegido del plan final contra su demand y Grocy.\n"
-    "   - Reporta issues=[{demand_id, merchant_id, sku, severity, reason}] si algún artículo "
-    "no corresponde al pedido, mezcla atributos incompatibles o falta coherencia; "
-    "si todo está correcto -> approved_ok=true, issues=[]."
+    "   - Usa 'ask_owner' (con suggested_question) solo si varios candidatos siguen aplicando por "
+    "igual.\n"
+    "   - Si ninguno coincide -> action='none', grocy_product_id=null.\n"
+    "4. check_offer: compara demand/producto objetivo contra offer.\n"
+    "   - Si product_lock='type_locked' o required_attributes exige formato/talla/grado "
+    "y la oferta lo omite o usa otro incompatible (gramos/crema/spray/barra vs ml/roll-on, "
+    "esparcible vs bloque, AA vs AAA, género distinto, tamaño/capacidad distinta), "
+    "verdict='reject'.\n"
+    "   - Usa 'ask_owner' solo ante duda genuina; 'accept' si cumple todo.\n"
+    "5. audit_plan: audita cada línea elegida contra su pedido.\n"
+    "   - Si brand_policy='brand_agnostic', cualquier marca es válida.\n"
+    "   - Reporta issues solo por producto distinto, brand_locked violado o "
+    "atributo/formato/talla incompatibles; si todo coincide -> approved_ok=true, issues=[]."
 )
+
+_SCHEMA_PARSE_MESSAGE: Final[dict[str, Any]] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["intent", "choice_id", "items", "reason"],
+    "properties": {
+        "intent": {
+            "type": "string",
+            "enum": ["shopping_list", "choice_reply", "small_talk", "cart_command"],
+        },
+        "choice_id": {"type": ["string", "null"]},
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["raw_text", "qty", "unit", "attributes"],
+                "properties": {
+                    "raw_text": {"type": "string"},
+                    "qty": {"type": "number"},
+                    "unit": {"type": ["string", "null"]},
+                    "attributes": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+        },
+        "reason": {"type": "string"},
+    },
+}
+
+_SCHEMA_DISAMBIGUATE_GROCY: Final[dict[str, Any]] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["action", "grocy_product_id", "reason", "suggested_question"],
+    "properties": {
+        "action": {"type": "string", "enum": ["select", "ask_owner", "none"]},
+        "grocy_product_id": {"type": ["integer", "null"]},
+        "reason": {"type": "string"},
+        "suggested_question": {"type": ["string", "null"]},
+    },
+}
+
+_SCHEMA_CHECK_OFFER: Final[dict[str, Any]] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["verdict", "confidence", "reason"],
+    "properties": {
+        "verdict": {"type": "string", "enum": ["accept", "reject", "ask_owner"]},
+        "confidence": {"type": "number"},
+        "reason": {"type": "string"},
+    },
+}
+
+_SCHEMA_AUDIT_PLAN: Final[dict[str, Any]] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["approved_ok", "issues", "summary"],
+    "properties": {
+        "approved_ok": {"type": "boolean"},
+        "issues": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["demand_id", "merchant_id", "sku", "severity", "reason"],
+                "properties": {
+                    "demand_id": {"type": "string"},
+                    "merchant_id": {"type": "string"},
+                    "sku": {"type": "string"},
+                    "severity": {"type": "string", "enum": ["error", "warning"]},
+                    "reason": {"type": "string"},
+                },
+            },
+        },
+        "summary": {"type": "string"},
+    },
+}
+
+
+def _compact_dict(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Omit null, empty, and default-False fields to minimize uncached input tokens."""
+    out: dict[str, Any] = {}
+    for key, val in data.items():
+        if val is None or val == "" or val == [] or val == () or val is False:
+            continue
+        out[key] = val
+    return out
 
 # (url, headers, json_payload, timeout_s) -> (status_code, decoded_json)
 type LlmJsonTransport = Callable[
@@ -88,6 +177,7 @@ class LocalLlmConfig:
     max_tokens: int = 384
     temperature: float = 0.0
     strict_plan_audit: bool = True
+    use_json_schema: bool = True
 
     def __post_init__(self) -> None:
         cleaned = self.endpoint.strip().rstrip("/")
@@ -419,8 +509,23 @@ class OpenAiLocalLlmAssistant:
         task_name: str,
         user_payload: Mapping[str, Any],
         validator: Callable[[Mapping[str, Any]], T],
+        *,
+        schema: Mapping[str, Any],
+        max_tokens: int | None = None,
     ) -> T | None:
         url = self._config.chat_completions_url()
+        response_format: dict[str, Any] = (
+            {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": task_name,
+                    "strict": True,
+                    "schema": schema,
+                },
+            }
+            if self._config.use_json_schema
+            else {"type": "json_object"}
+        )
         body: dict[str, Any] = {
             "model": self._config.model,
             "messages": [
@@ -433,10 +538,10 @@ class OpenAiLocalLlmAssistant:
             "temperature": self._config.temperature,
             "top_p": 1.0,
             "seed": 42,
-            "max_tokens": self._config.max_tokens,
+            "max_tokens": max_tokens or self._config.max_tokens,
             "cache_prompt": True,
             "chat_template_kwargs": {"enable_thinking": False},
-            "response_format": {"type": "json_object"},
+            "response_format": response_format,
         }
         t0 = time.monotonic()
         try:
@@ -533,12 +638,6 @@ class OpenAiLocalLlmAssistant:
         payload: dict[str, Any] = {
             "task": "parse_message",
             "message": text.strip(),
-            "output_schema": {
-                "intent": "shopping_list|choice_reply|small_talk|cart_command",
-                "choice_id": "string|null",
-                "items": [{"raw_text": "string", "qty": "number", "unit": "string|null"}],
-                "reason": "string",
-            },
         }
         if pending_question is not None or pending_options:
             payload["pending_question"] = pending_question or ""
@@ -546,7 +645,13 @@ class OpenAiLocalLlmAssistant:
                 {"index": idx, "id": opt.id, "label": opt.label}
                 for idx, opt in enumerate(pending_options, start=1)
             ]
-        return await self._call_validated("parse_message", payload, _validate_message_parse)
+        return await self._call_validated(
+            "parse_message",
+            payload,
+            _validate_message_parse,
+            schema=_SCHEMA_PARSE_MESSAGE,
+            max_tokens=min(self._config.max_tokens, 256),
+        )
 
     async def disambiguate_grocy_product(
         self,
@@ -560,26 +665,28 @@ class OpenAiLocalLlmAssistant:
             "task": "disambiguate_grocy",
             "demand": demand_text.strip(),
             "candidates": [
-                {
-                    "id": gp.id,
-                    "name": gp.name,
-                    "brand": gp.brand,
-                    "size_text": gp.size_text,
-                    "category": gp.category,
-                    "brand_policy": gp.brand_policy,
-                    "product_lock": gp.product_lock,
-                    "required_attributes": list(gp.required_attributes),
-                }
+                _compact_dict(
+                    {
+                        "id": gp.id,
+                        "name": gp.name,
+                        "brand": gp.brand,
+                        "size_text": gp.size_text,
+                        "category": gp.category,
+                        "brand_policy": gp.brand_policy,
+                        "product_lock": gp.product_lock,
+                        "required_attributes": list(gp.required_attributes),
+                    }
+                )
                 for gp in candidates
             ],
-            "output_schema": {
-                "action": "select|ask_owner|none",
-                "grocy_product_id": "integer|null",
-                "reason": "string",
-                "suggested_question": "string|null",
-            },
         }
-        res = await self._call_validated("disambiguate_grocy", payload, _validate_grocy_link)
+        res = await self._call_validated(
+            "disambiguate_grocy",
+            payload,
+            _validate_grocy_link,
+            schema=_SCHEMA_DISAMBIGUATE_GROCY,
+            max_tokens=min(self._config.max_tokens, 256),
+        )
         if res is None:
             return None
         valid_ids = {gp.id for gp in candidates}
@@ -600,9 +707,8 @@ class OpenAiLocalLlmAssistant:
         score_total: float | None = None,
     ) -> LlmMatchCheckResult | None:
         """Sanity-check an unmapped merchant Offer against Demand and Grocy attributes."""
-        payload = {
-            "task": "check_offer",
-            "demand": {
+        demand_obj = _compact_dict(
+            {
                 "raw_text": demand.raw_text,
                 "qty": demand.qty,
                 "unit": demand.unit,
@@ -611,8 +717,10 @@ class OpenAiLocalLlmAssistant:
                 "product_lock": demand.product_lock,
                 "required_attributes": list(demand.required_attributes),
                 "preferred_pack_size": demand.preferred_pack_size,
-            },
-            "grocy_product": (
+            }
+        )
+        gp_obj = (
+            _compact_dict(
                 {
                     "id": grocy_product.id,
                     "name": grocy_product.name,
@@ -622,24 +730,35 @@ class OpenAiLocalLlmAssistant:
                     "product_lock": grocy_product.product_lock,
                     "required_attributes": list(grocy_product.required_attributes),
                 }
-                if grocy_product is not None
-                else None
-            ),
-            "offer": {
+            )
+            if grocy_product is not None
+            else None
+        )
+        offer_obj = _compact_dict(
+            {
                 "merchant_id": offer.merchant_id,
                 "sku": offer.sku,
                 "name": offer.name,
                 "brand": offer.brand,
                 "price_display": format_offer_price(offer),
                 "score_deterministic": score_total,
-            },
-            "output_schema": {
-                "verdict": "accept|reject|ask_owner",
-                "confidence": "number_0_to_1",
-                "reason": "string",
-            },
-        }
-        return await self._call_validated("check_offer", payload, _validate_match_check)
+            }
+        )
+        payload = _compact_dict(
+            {
+                "task": "check_offer",
+                "demand": demand_obj,
+                "grocy_product": gp_obj,
+                "offer": offer_obj,
+            }
+        )
+        return await self._call_validated(
+            "check_offer",
+            payload,
+            _validate_match_check,
+            schema=_SCHEMA_CHECK_OFFER,
+            max_tokens=min(self._config.max_tokens, 256),
+        )
 
     async def audit_purchase_plan(
         self,
@@ -658,20 +777,37 @@ class OpenAiLocalLlmAssistant:
                     if d is not None and d.grocy_product_id is not None
                     else None
                 )
+                brand_policy = (
+                    d.brand_policy
+                    if d is not None and d.brand_policy is not None
+                    else (gp.brand_policy if gp is not None else None)
+                )
                 audit_lines.append(
-                    {
-                        "demand_id": item.demand_id,
-                        "requested": d.raw_text if d is not None else item.demand_id,
-                        "grocy_product": gp.name if gp is not None else None,
-                        "brand_lock": d.brand_lock if d is not None else False,
-                        "product_lock": d.product_lock if d is not None else None,
-                        "required_attributes": list(d.required_attributes) if d is not None else [],
-                        "merchant_id": mp.merchant,
-                        "sku": item.sku,
-                        "chosen_name": item.name,
-                        "qty": item.qty,
-                        "line_total_cop": item.line_total // 100,
-                    }
+                    _compact_dict(
+                        {
+                            "demand_id": item.demand_id,
+                            "requested": d.raw_text if d is not None else item.demand_id,
+                            "grocy_product": gp.name if gp is not None else None,
+                            "brand": gp.brand if gp is not None else None,
+                            "brand_lock": d.brand_lock if d is not None else False,
+                            "brand_policy": brand_policy,
+                            "product_lock": (
+                                d.product_lock
+                                if d is not None and d.product_lock is not None
+                                else (gp.product_lock if gp is not None else None)
+                            ),
+                            "required_attributes": (
+                                list(d.required_attributes)
+                                if d is not None and d.required_attributes
+                                else (list(gp.required_attributes) if gp is not None else [])
+                            ),
+                            "merchant_id": mp.merchant,
+                            "sku": item.sku,
+                            "chosen_name": item.name,
+                            "qty": item.qty,
+                            "line_total_cop": item.line_total // 100,
+                        }
+                    )
                 )
         if not audit_lines:
             return LlmPlanAuditResult(approved_ok=True, summary="empty")
@@ -681,21 +817,14 @@ class OpenAiLocalLlmAssistant:
             "quote_id": plan.quote_id,
             "total_cop": plan.total // 100,
             "items": audit_lines,
-            "output_schema": {
-                "approved_ok": "boolean",
-                "issues": [
-                    {
-                        "demand_id": "string",
-                        "merchant_id": "string",
-                        "sku": "string",
-                        "severity": "error|warning",
-                        "reason": "string",
-                    }
-                ],
-                "summary": "string",
-            },
         }
-        return await self._call_validated("audit_plan", payload, _validate_plan_audit)
+        return await self._call_validated(
+            "audit_plan",
+            payload,
+            _validate_plan_audit,
+            schema=_SCHEMA_AUDIT_PLAN,
+            max_tokens=max(self._config.max_tokens, 512),
+        )
 
 
 async def _default_llm_transport(
