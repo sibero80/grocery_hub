@@ -227,6 +227,17 @@ _PHRASE_ATTRIBUTES: Final[tuple[tuple[str, str], ...]] = (
     ("ropa delicada", "ropa_delicada"),
     ("extra grande", "tam_extragrande"),
     ("a granel", "granel"),
+    ("roll on", "formato_rollon"),
+    ("roll-on", "formato_rollon"),
+    ("en crema", "formato_crema"),
+    ("en barra", "formato_barra"),
+    ("en gel", "formato_gel"),
+    ("en aerosol", "formato_aerosol"),
+    ("en spray", "formato_aerosol"),
+    ("para hombre", "genero_hombre"),
+    ("for men", "genero_hombre"),
+    ("para mujer", "genero_mujer"),
+    ("for women", "genero_mujer"),
 )
 
 # Single-word Spanish grocery attributes -> canonical attribute tag.
@@ -342,6 +353,30 @@ _WORD_ATTRIBUTES: Final[dict[str, str]] = {
     "mediana": "tam_mediano",
     "grande": "tam_grande",
     "extragrande": "tam_extragrande",
+    "hombre": "genero_hombre",
+    "hombres": "genero_hombre",
+    "men": "genero_hombre",
+    "masculino": "genero_hombre",
+    "caballero": "genero_hombre",
+    "mujer": "genero_mujer",
+    "mujeres": "genero_mujer",
+    "women": "genero_mujer",
+    "woman": "genero_mujer",
+    "femenino": "genero_mujer",
+    "femenina": "genero_mujer",
+    "dama": "genero_mujer",
+    "lady": "genero_mujer",
+    "roll": "formato_rollon",
+    "rollon": "formato_rollon",
+    "crema": "formato_crema",
+    "cream": "formato_crema",
+    "barra": "formato_barra",
+    "stick": "formato_barra",
+    "aerosol": "formato_aerosol",
+    "aero": "formato_aerosol",
+    "spray": "formato_aerosol",
+    "gel": "formato_gel",
+    "esparcible": "formato_esparcible",
 }
 
 _PACKAGING_WORDS: Final[dict[str, str]] = {
@@ -397,6 +432,8 @@ _TOKEN_TYPO_MAP: Final[dict[str, str]] = {
     "basuras": "basura",
     "tpak": "tetrapak",
     "slight": "light",
+    "deo": "desodorante",
+    "desod": "desodorante",
 }
 
 

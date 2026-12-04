@@ -179,7 +179,9 @@ async def test_whatsapp_buttons_as_polls_and_button_pressed_event() -> None:
 async def test_whatsapp_poll_for_4_to_12_options_and_spanish_text_reply() -> None:
     services = FakeServiceCaller()
     bus = FakeEventBus()
-    channel = WhatsAppOwnerChannel(services, bus, owner_target="573001112233")
+    channel = WhatsAppOwnerChannel(
+        services, bus, owner_target="573001112233", buttons_as_polls=True
+    )
 
     options = [
         Option(id="sku_1", label="Leche Alquería 1L"),
@@ -217,7 +219,9 @@ async def test_whatsapp_poll_for_4_to_12_options_and_spanish_text_reply() -> Non
 async def test_whatsapp_send_message_fallback_and_idempotency_and_timeout() -> None:
     services = FakeServiceCaller(fail_services={"whatsapp.send_buttons", "whatsapp.send_poll"})
     bus = FakeEventBus()
-    channel = WhatsAppOwnerChannel(services, bus, owner_target="573001112233")
+    channel = WhatsAppOwnerChannel(
+        services, bus, owner_target="573001112233", buttons_as_polls=True
+    )
 
     options = [
         Option(id="approve", label="Aprobar"),
@@ -325,7 +329,9 @@ async def test_ha_notify_channel_and_fallback_and_inv3_redaction(
 async def test_whatsapp_colon_option_ids_and_poll_vote_correlation() -> None:
     services = FakeServiceCaller()
     bus = FakeEventBus()
-    channel = WhatsAppOwnerChannel(services, bus, owner_target="573001112233")
+    channel = WhatsAppOwnerChannel(
+        services, bus, owner_target="573001112233", buttons_as_polls=True
+    )
 
     options = [
         Option(id="euro:1", label="Leche Euro 1L"),
@@ -817,5 +823,45 @@ async def test_group_owner_only_accepts_resolved_owner_lid_and_redacts_it() -> N
     )
     await driver
     assert ans.value == "approve"
+    channel.close()
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_default_uses_numbered_plain_text_not_polls_or_buttons() -> None:
+    services = FakeServiceCaller()
+    bus = FakeEventBus()
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target="573001112233",
+        send_schema="faserf",
+    )
+
+    options = [
+        Option(id="opt_1", label="Opción 1 ($1.000)"),
+        Option(id="opt_2", label="Opción 2 ($2.000)"),
+        Option(id="opt_3", label="Opción 3 ($3.000)"),
+        Option(id="opt_4", label="Opción 4 ($4.000)"),
+    ]
+    task = asyncio.create_task(
+        channel.ask_choice("match:plain", "Confirmar producto:", options, 10, None)
+    )
+    await asyncio.sleep(0)
+
+    assert len(services.calls) == 1
+    domain, service, data = services.calls[0]
+    assert (domain, service) == ("whatsapp", "send_message")
+    assert "send_poll" not in [s for _, s, _ in services.calls]
+    assert "send_buttons" not in [s for _, s, _ in services.calls]
+    assert "1. Opción 1" in data["message"]
+    assert "Responde con el número (1, 2, ...)." in data["message"]
+
+    bus.fire(
+        WHATSAPP_MESSAGE_RECEIVED_EVENT,
+        {"type": "message", "sender_number": "573001112233", "text": "2"},
+    )
+    ans = await task
+    assert ans.value == "opt_2"
+    assert ans.timed_out is False
     channel.close()
 

@@ -1002,3 +1002,159 @@ async def test_grocy_search_query_scores_canonical_pet_organic_bags() -> None:
     assert [m.offer.sku for m in res.matches] == ["EU-PET-50"]
     assert res.matches[0].auto is True
 
+
+@pytest.mark.asyncio
+async def test_ask_band_sorts_lowest_unit_price_first() -> None:
+    prod = GrocyProduct(
+        id=501,
+        name="Detergente Líquido MarcaX Concentrado 1000 ml",
+        brand="MarcaX",
+        variant="Concentrado",
+        size_text="1000 ml",
+        brand_policy="brand_preferred",
+    )
+    demand = Demand(request_item_id="d-unit", raw_text="detergente marcax", grocy_product_id=501)
+    # Candidate A: 900ml at $9.000 ($10.000/L)
+    # Candidate B: 1200ml at $9.600 ($8.000/L) -> cheapest per unit!
+    # Candidate C: 800ml at $8.800 ($11.000/L)
+    offers = [
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-900",
+            name="Detergente MarcaX Liquido 900ml",
+            brand="MarcaX",
+            price=900_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-1200",
+            name="Detergente MarcaX Liquido 1200ml",
+            brand="MarcaX",
+            price=960_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-800",
+            name="Detergente MarcaX Liquido 800ml",
+            brand="MarcaX",
+            price=880_000,
+        ),
+    ]
+    dialog = MockDialogChannel(scripted_answers={"sku_map:501:exito": "EX-1200"})
+    await match_demand(
+        demand,
+        offers,
+        grocy_product=prod,
+        dialog=dialog,
+        config=MatcherConfig(auto_accept=0.95, ask_owner=0.50),
+    )
+    sku_qs = [q for q in dialog.asked_questions if q["question_id"] == "sku_map:501:exito"]
+    assert len(sku_qs) == 1
+    option_ids = [opt["id"] for opt in sku_qs[0]["options"] if opt["id"] != "__none__"]
+    assert option_ids == ["EX-1200", "EX-900", "EX-800"]
+
+
+@pytest.mark.asyncio
+async def test_female_rollon_deodorant_rejects_male_and_cream_and_product_locks() -> None:
+    deo_female = GrocyProduct(
+        id=126,
+        name="Desodorante Mujer Rexona Clinical Classic Roll-On 50 ml",
+        brand="Rexona",
+        size_text="50 ml",
+        brand_policy="brand_locked",
+        product_lock="type_locked",
+        required_attributes=("roll-on",),
+        search_query="desodorante rexona clinical",
+    )
+    demand = Demand(
+        request_item_id="d-deo",
+        raw_text="desodorante mujer",
+        grocy_product_id=126,
+        brand_lock=True,
+        brand_policy="brand_locked",
+        product_lock="type_locked",
+        required_attributes=("roll-on",),
+        preferred_pack_size="50 ml",
+    )
+    offers = [
+        _make_offer(
+            merchant_id="euro",
+            sku="3140",
+            name="DEO ROLL REXONA CLINICAL CLASSIC *50ML",
+            brand="REXONA",
+            price=1_890_000,
+        ),
+        _make_offer(
+            merchant_id="euro",
+            sku="287",
+            name="DEO CLINICAL AERO REXONA CLASSIC *91G",
+            brand="REXONA",
+            price=1_750_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="3498743",
+            name="Desodorante REXONA clinical hombre (60 gr)",
+            brand="REXONA",
+            price=2_390_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="3498744",
+            name="Desodorante REXONA clinical mujer (60 gr)",
+            brand="REXONA",
+            price=2_390_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="3038191",
+            name="Desodorante REXONA clinical barra (46 gr)",
+            brand="REXONA",
+            price=2_250_000,
+        ),
+        _make_offer(
+            merchant_id="vaquita",
+            sku="VQ-CREAM",
+            name="En Crema Rexona Clinical Women Classic x 48gr",
+            brand="Rexona",
+            price=2_100_000,
+        ),
+    ]
+    res = await match_demand(demand, offers, grocy_product=deo_female)
+    assert [m.offer.sku for m in res.matches] == ["3140"]
+    assert res.matches[0].offer.merchant_id == "euro"
+
+    # sku_locked never auto-accepts unmapped SKU; asks owner once and respects format/gender
+    sku_locked_prod = GrocyProduct(
+        id=900,
+        name="Desodorante Mujer Rexona Clinical Classic Roll-On 50 ml",
+        brand="Rexona",
+        size_text="50 ml",
+        brand_policy="brand_locked",
+        product_lock="sku_locked",
+        required_attributes=("roll-on",),
+    )
+    sku_locked_demand = Demand(
+        request_item_id="d-sku-lock",
+        raw_text="desodorante mujer",
+        grocy_product_id=900,
+        brand_lock=True,
+        brand_policy="brand_locked",
+        product_lock="sku_locked",
+        required_attributes=("roll-on",),
+        preferred_pack_size="50 ml",
+    )
+    store = InMemorySkuMapStore()
+    dialog = MockDialogChannel(scripted_answers={"sku_map:900:euro": "3140"})
+    res_lock = await match_demand(
+        sku_locked_demand,
+        offers,
+        grocy_product=sku_locked_prod,
+        sku_map_store=store,
+        dialog=dialog,
+    )
+    assert [q["question_id"] for q in dialog.asked_questions] == ["sku_map:900:euro"]
+    assert [m.offer.sku for m in res_lock.matches] == ["3140"]
+    assert store.get_active_mapping(900, "euro") is not None
+
+

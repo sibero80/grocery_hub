@@ -1956,6 +1956,31 @@ class VtexAdapter:
         self._order_form_id = updated_form["orderFormId"]
         return self._order_form_to_snapshot(updated_form)
 
+    @property
+    def last_order_form_id(self) -> str | None:
+        """Return the most recently observed VTEX orderFormId, if any."""
+        return self._order_form_id
+
+    def build_cart_handoff_url(self, items: Sequence[QtySku | CartItem]) -> str:
+        """Format a storefront cart-add URL so the owner opens items in browser (INV-1 safe)."""
+        base = (self._config.public_base_url or self._config.base_url).rstrip("/")
+        if not items:
+            return f"{base}/checkout/#/cart"
+        pairs: list[tuple[str, str]] = []
+        for item in items:
+            pairs.append(("sku", str(item.sku)))
+            pairs.append(("qty", str(item.qty)))
+            pairs.append(("seller", str(item.seller or self._config.default_seller)))
+            pairs.append(("sc", str(self._config.sales_channel)))
+        return f"{base}/checkout/cart/add?{urlencode(pairs)}"
+
+    def build_order_form_url(self) -> str | None:
+        """Format direct VTEX checkout URL for the active server-side orderFormId, if known."""
+        if not self._order_form_id:
+            return None
+        base = (self._config.public_base_url or self._config.base_url).rstrip("/")
+        return f"{base}/checkout/?orderFormId={quote(self._order_form_id, safe='')}#/cart"
+
     async def add_to_cart_with_approval(
         self,
         items: list[QtySku],

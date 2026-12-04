@@ -11,7 +11,17 @@ from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, runtime_checkable
 
-from .models import BrandPolicy, Demand, Match, MatchLevel, Offer, Option, Order, OrderLine
+from .models import (
+    BrandPolicy,
+    Demand,
+    Match,
+    MatchLevel,
+    Offer,
+    Option,
+    Order,
+    OrderLine,
+    ProductLock,
+)
 from .units import (
     PackSpec,
     ProductTokens,
@@ -56,6 +66,18 @@ _INCOMPATIBLE_ATTR_PAIRS: Final[tuple[tuple[str, str], ...]] = (
     ("uso_mascota", "uso_residencia"),
     ("uso_mascota", "uso_industrial"),
     ("uso_industrial", "uso_apartamento"),
+    ("genero_hombre", "genero_mujer"),
+    ("formato_rollon", "formato_crema"),
+    ("formato_rollon", "formato_barra"),
+    ("formato_rollon", "formato_aerosol"),
+    ("formato_rollon", "formato_gel"),
+    ("formato_crema", "formato_barra"),
+    ("formato_crema", "formato_aerosol"),
+    ("formato_crema", "formato_gel"),
+    ("formato_barra", "formato_aerosol"),
+    ("formato_barra", "formato_gel"),
+    ("formato_barra", "formato_esparcible"),
+    ("formato_aerosol", "formato_gel"),
 )
 
 _BRAND_AGNOSTIC_CATEGORIES: Final[frozenset[str]] = frozenset({"aseo casa"})
@@ -103,6 +125,7 @@ class GrocyProduct:
     is_generic_parent: bool = False
     brand_policy: BrandPolicy | None = None
     group_brand_policy: BrandPolicy | None = None
+    product_lock: ProductLock | None = None
     required_attributes: tuple[str, ...] = ()
     search_query: str | None = None
 
@@ -167,6 +190,7 @@ class GrocyProduct:
             is_generic_parent=is_generic_parent,
             brand_policy=parse_brand_policy(userfields.get("brand_policy")),
             group_brand_policy=group_brand_policy,
+            product_lock=parse_product_lock(userfields.get("product_lock")),
             required_attributes=parse_required_attributes(userfields.get("required_attributes")),
             search_query=(
                 str(userfields["search_query"]).strip()
@@ -188,6 +212,32 @@ def parse_brand_policy(value: Any) -> BrandPolicy | None:  # noqa: ANN401
     if norm == "brand_locked":
         return "brand_locked"
     return None
+
+
+def parse_product_lock(value: Any) -> ProductLock | None:  # noqa: ANN401
+    """Normalize a Grocy userfield string into a ProductLock literal, or None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    norm = normalize_text(value).replace("-", "_").replace(" ", "_")
+    if norm == "none":
+        return "none"
+    if norm in ("type_locked", "type"):
+        return "type_locked"
+    if norm in ("sku_locked", "sku"):
+        return "sku_locked"
+    return None
+
+
+def resolve_product_lock(
+    grocy_product: GrocyProduct | None,
+    demand: Demand | None = None,
+) -> ProductLock:
+    """Resolve effective product/SKU lock policy across Demand and GrocyProduct."""
+    if demand is not None and demand.product_lock is not None:
+        return demand.product_lock
+    if grocy_product is not None and grocy_product.product_lock is not None:
+        return grocy_product.product_lock
+    return "none"
 
 
 def parse_required_attributes(value: Any) -> tuple[str, ...]:  # noqa: ANN401
@@ -789,6 +839,15 @@ def _select_diverse_size_candidates(
             used_skus.add(offer.sku)
             if len(selected) >= max_count:
                 break
+    selected.sort(
+        key=lambda item: (
+            0 if item[0].unit_price_norm is not None else 1,
+            item[0].unit_price_norm if item[0].unit_price_norm is not None else item[0].price,
+            item[0].price,
+            -item[1].total,
+            item[0].sku,
+        )
+    )
     return selected
 
 
@@ -865,6 +924,14 @@ def score_offer_match(
         target_text = " ".join(parts)
 
     target_toks = tokenize_product(target_text, brand=tok_target_brand)
+    extra_attrs = extract_attributes(demand.raw_text)
+    if grocy_product is not None:
+        extra_attrs = extra_attrs | extract_attributes(grocy_product.name)
+    if extra_attrs:
+        target_toks = replace(
+            target_toks,
+            attributes=target_toks.attributes | extra_attrs,
+        )
     offer_brand_for_tok = offer.brand or tok_target_brand
     offer_toks = tokenize_product(offer.name, brand=offer_brand_for_tok)
 
@@ -925,6 +992,22 @@ def score_offer_match(
         weighted = min(weighted, min(0.45, max(0.0, cfg.ask_owner - 0.10)))
     elif incompatible_attrs:
         weighted = min(weighted, min(0.55, max(0.0, cfg.ask_owner - 0.05)))
+
+    product_lock = resolve_product_lock(grocy_product, demand)
+    if product_lock in ("type_locked", "sku_locked"):
+        target_formats = {a for a in target_toks.attributes if a.startswith("formato_")}
+        if target_formats and not (target_formats <= offer_toks.attributes):
+            req_attrs_matched = False
+            incompatible_attrs = True
+            weighted = min(weighted, min(0.45, max(0.0, cfg.ask_owner - 0.10)))
+        if (
+            target_pack is not None
+            and offer_pack is not None
+            and target_pack.norm_unit != offer_pack.norm_unit
+        ):
+            req_attrs_matched = False
+            incompatible_attrs = True
+            weighted = min(weighted, min(0.45, max(0.0, cfg.ask_owner - 0.10)))
 
     # Product head-noun mismatch guard (e.g., "leche" vs "alimento para perro con leche")
     t_head = _extract_product_head_noun(target_toks)
@@ -1035,6 +1118,11 @@ def _is_substitution_eligible(
     )
     target_brand = grocy_product.brand if grocy_product is not None else None
     target_toks = tokenize_product(target_text, brand=target_brand)
+    extra_attrs = extract_attributes(demand.raw_text)
+    if grocy_product is not None:
+        extra_attrs = extra_attrs | extract_attributes(grocy_product.name)
+    if extra_attrs:
+        target_toks = replace(target_toks, attributes=target_toks.attributes | extra_attrs)
     offer_toks = tokenize_product(offer.name, brand=offer.brand or target_brand)
 
     if _has_incompatible_attributes(target_toks.attributes, offer_toks.attributes):
@@ -1083,10 +1171,11 @@ async def match_demand(
     ts = now or datetime.now(tz=UTC)
     grocy_id = grocy_product.id if grocy_product is not None else demand.grocy_product_id
     policy = resolve_brand_policy(grocy_product, demand)
+    product_lock = resolve_product_lock(grocy_product, demand)
     effective_brand_lock = demand.brand_lock or (policy == "brand_locked")
     allow_subs = (
         False
-        if effective_brand_lock
+        if effective_brand_lock or product_lock == "sku_locked"
         else demand.allow_substitutes
         and (grocy_product.allow_substitutes if grocy_product is not None else True)
     )
@@ -1291,7 +1380,7 @@ async def match_demand(
                             propagated_req_attrs.append(USO_SEARCH_WORDS.get(attr, attr))
                     continue
 
-        if policy == "brand_agnostic" and not size_rejected:
+        if policy == "brand_agnostic" and product_lock != "sku_locked" and not size_rejected:
             scored.sort(
                 key=lambda item: (
                     0 if item[1].in_band else 1,
@@ -1337,11 +1426,12 @@ async def match_demand(
 
         auto_hits = (
             []
-            if size_rejected
+            if size_rejected or product_lock == "sku_locked"
             else [
                 (offer, bd)
                 for offer, bd in scored
                 if bd.total >= cfg.auto_accept
+                and not bd.incompatible_attrs
                 and (bd.level != "substitute" or (allow_subs and not effective_brand_lock))
             ]
         )
@@ -1364,8 +1454,23 @@ async def match_demand(
             else [
                 (offer, bd)
                 for offer, bd in scored
-                if cfg.ask_owner <= bd.total < cfg.auto_accept and bd.brand_matched
+                if not bd.incompatible_attrs
+                and bd.brand_matched
+                and (
+                    bd.total >= cfg.ask_owner
+                    if product_lock == "sku_locked"
+                    else cfg.ask_owner <= bd.total < cfg.auto_accept
+                )
             ]
+        )
+        ask_band.sort(
+            key=lambda item: (
+                0 if item[0].unit_price_norm is not None else 1,
+                item[0].unit_price_norm if item[0].unit_price_norm is not None else item[0].price,
+                item[0].price,
+                -item[1].total,
+                item[0].sku,
+            )
         )
         owner_rejected = size_rejected
         ask_unconfirmed_top: tuple[Offer, MatchScoreBreakdown] | None = None
@@ -1452,6 +1557,8 @@ async def match_demand(
         if allow_subs and not effective_brand_lock:
             subs: list[tuple[Offer, MatchScoreBreakdown]] = []
             for offer, bd in scored:
+                if bd.incompatible_attrs:
+                    continue
                 if owner_rejected and offer.sku in (rejected_skus | {o.sku for o, _ in ask_band}):
                     continue
                 if _is_substitution_eligible(effective_demand, grocy_product, offer, bd, cfg):
@@ -1725,9 +1832,11 @@ __all__ = [
     "bootstrap_from_orders",
     "match_demand",
     "parse_brand_policy",
+    "parse_product_lock",
     "parse_required_attributes",
     "propose_grocy_product",
     "resolve_brand_policy",
+    "resolve_product_lock",
     "score_offer_match",
     "token_set_similarity",
 ]

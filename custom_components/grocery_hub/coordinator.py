@@ -112,6 +112,7 @@ from .core.matcher import (
     MatcherConfig,
     bootstrap_from_orders,
     parse_brand_policy,
+    parse_product_lock,
     parse_required_attributes,
 )
 from .core.models import (
@@ -335,6 +336,9 @@ def _to_matcher_grocy_product(
     brand_policy = parse_brand_policy(uf.get("brand_policy")) or parse_brand_policy(
         parent_uf.get("brand_policy")
     )
+    product_lock = parse_product_lock(uf.get("product_lock")) or parse_product_lock(
+        parent_uf.get("product_lock")
+    )
     group_brand_policy = (
         parse_brand_policy(group.userfields.get("brand_policy")) if group is not None else None
     )
@@ -361,6 +365,7 @@ def _to_matcher_grocy_product(
         is_generic_parent=bool(parent_ids and item.id in parent_ids),
         brand_policy=brand_policy,
         group_brand_policy=group_brand_policy,
+        product_lock=product_lock,
         required_attributes=req_attrs,
         search_query=search_query,
     )
@@ -1202,11 +1207,52 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     )
                 elif approved:
                     total_fmt = format_cop(plan_dict["total"])
+                    merchant_ids = [
+                        str(mp.get("merchant_id", ""))
+                        for mp in plan_dict.get("per_merchant", ())
+                        if isinstance(mp, Mapping) and mp.get("merchant_id")
+                    ]
+                    merchant_names = [
+                        MERCHANT_DISPLAY_NAMES.get(mid, mid) for mid in merchant_ids
+                    ]
+                    target_note = (
+                        f" en {', '.join(merchant_names)}" if merchant_names else ""
+                    )
                     await self.dialog.notify(
                         f"✅ Plan {plan_dict['quote_id']} aprobado ({total_fmt}). "
-                        "Listo para agregar al carrito con grocery_hub.populate_carts.",
+                        f"Agregando artículos al carrito{target_note}...",
                         level="info",
                     )
+                    try:
+                        pop_res = await self.async_populate_carts(quote_id=plan_dict["quote_id"])
+                    except Exception as exc:
+                        detail = self._scrub(str(exc) or type(exc).__name__)
+                        _LOGGER.warning(
+                            "Cart population after WhatsApp approval failed: %s",
+                            detail,
+                        )
+                        await self.dialog.notify(
+                            f"⚠️ Plan {plan_dict['quote_id']} aprobado, pero falló al "
+                            f"llenar el carrito ({type(exc).__name__}): {detail}",
+                            level="warning",
+                        )
+                    else:
+                        carts = pop_res.get("carts") or {}
+                        cart_urls = pop_res.get("cart_urls") or {}
+                        lines = [f"🛒 Carrito actualizado (plan {plan_dict['quote_id']}):"]
+                        for mid, snap_dict in carts.items():
+                            m_name = MERCHANT_DISPLAY_NAMES.get(mid, mid)
+                            items_n = len(snap_dict.get("items", ()))
+                            sub_fmt = format_cop(int(snap_dict.get("subtotal", 0)))
+                            lines.append(f"• {m_name}: {items_n} artículo(s) ({sub_fmt})")
+                            url = cart_urls.get(mid)
+                            if url:
+                                lines.append(f"  🔗 Abrir carrito: {url}")
+                        if cart_urls:
+                            lines.append(
+                                "Toca el enlace para cargar los productos en tu navegador o app."
+                            )
+                        await self.dialog.notify("\n".join(lines), level="info")
                 elif approval:
                     await self.dialog.notify(
                         f"Plan {plan_dict['quote_id']} no aprobado. Ningún carrito fue modificado.",
@@ -1755,6 +1801,15 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         )
         return approval.to_dict()
 
+    def _build_merchant_cart_url(self, merchant_id: str, snap: CartSnapshot) -> str:
+        """Return a clickable storefront cart handoff URL for a populated merchant cart."""
+        adapter = self.adapters.get(merchant_id)
+        builder = getattr(adapter, "build_cart_handoff_url", None) if adapter is not None else None
+        if callable(builder):
+            return str(builder(snap.items))
+        base = _MERCHANT_BASE_URLS.get(merchant_id, "").rstrip("/")
+        return f"{base}/checkout/cart/" if base else ""
+
     async def async_populate_carts(
         self,
         *,
@@ -1852,9 +1907,15 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 "merchants": sorted(snapshots.keys()),
             },
         )
+        cart_urls = {
+            mid: url
+            for mid, snap in snapshots.items()
+            if (url := self._build_merchant_cart_url(mid, snap))
+        }
         return {
             "quote_id": quote_id,
             "carts": {mid: snap.to_dict() for mid, snap in snapshots.items()},
+            "cart_urls": cart_urls,
         }
 
     async def async_restore_cart(

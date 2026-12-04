@@ -144,6 +144,29 @@ _CONVERSATIONAL_PREFIXES: Final[tuple[str, ...]] = (
     "algo para",
     "algo de",
     "cualquier cosa",
+    "agrega al carrito",
+    "agregar al carrito",
+    "agregalo al carrito",
+    "llena el carrito",
+    "llenar el carrito",
+    "llenar carrito",
+    "pon en el carrito",
+    "poner en el carrito",
+)
+_CONVERSATIONAL_EXACT: Final[frozenset[str]] = frozenset(
+    {
+        "si",
+        "no",
+        "ok",
+        "okay",
+        "listo",
+        "dale",
+        "perfecto",
+        "confirmar",
+        "aprobar",
+        "cancelar",
+        "gracias",
+    }
 )
 _MAX_DETERMINISTIC_WORDS: Final[int] = 10
 
@@ -353,6 +376,8 @@ def _looks_unparseable_segment(segment: str) -> bool:
     if not any(ch.isalpha() for ch in stripped):
         return True
     lowered = stripped.casefold()
+    if normalize_text(stripped) in _CONVERSATIONAL_EXACT:
+        return True
     for prefix in _CONVERSATIONAL_PREFIXES:
         if lowered == prefix or lowered.startswith(f"{prefix} "):
             return True
@@ -381,6 +406,7 @@ def _build_linked_demand(demand: Demand, gp: GrocyProduct) -> Demand:
         allow_substitutes=demand.allow_substitutes and gp.allow_substitutes,
         brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
         brand_policy=eff_policy,
+        product_lock=demand.product_lock or gp.product_lock,
         required_attributes=eff_req,
         preferred_pack_size=eff_pack,
     )

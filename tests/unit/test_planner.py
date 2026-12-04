@@ -1333,3 +1333,12 @@ def test_unique_head_noun_containment_links_cleanly_without_false_positives() ->
         125,
         126,
     ]
+
+
+def test_parse_shopping_list_ignores_cart_commands_and_short_replies() -> None:
+    demands, unparsed = parse_shopping_list("Agrega al carrito\nLlenar el carrito\nOk\n2 huevos")
+    assert len(demands) == 1
+    assert demands[0].raw_text == "huevos"
+    assert demands[0].qty == 2.0
+    assert unparsed == ["Agrega al carrito", "Llenar el carrito", "Ok"]
+

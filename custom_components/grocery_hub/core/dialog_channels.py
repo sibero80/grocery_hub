@@ -556,7 +556,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         owner_target: str | RedactedSecret,
         *,
         account: str | RedactedSecret | None = None,
-        buttons_as_polls: bool = True,
+        buttons_as_polls: bool = False,
         accept_self_messages: bool = False,
         authorized_owner_numbers: Sequence[str | RedactedSecret] = (),
         authorized_owner_lids: Sequence[str | RedactedSecret] = (),
@@ -1192,9 +1192,9 @@ class WhatsAppOwnerChannel(UserDialogChannel):
     ) -> None:
         prompt = _format_choice_prompt(text, options)
 
-        if self._send_schema == "addon_v1":
+        if self._send_schema == "addon_v1" or not self._buttons_as_polls:
             await self._send_plain_message(
-                f"{prompt}\n\nResponde con el número o palabra clave.",
+                f"{prompt}\n\nResponde con el número (1, 2, ...).",
                 pending=pending,
             )
             return

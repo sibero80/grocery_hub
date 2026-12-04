@@ -2137,7 +2137,14 @@ async def test_config_and_options_flow_whatsapp_group_discovery_and_ingest(
     assert len(ingest_evs) == 1
     assert ingest_evs[0]["approved"] is True
     assert ingest_evs[0]["total"] == 1_340_000
-    assert (await adapter.read_cart()).items == ()  # INV-2: ingest NEVER mutates carts
+    assert [it.sku for it in (await adapter.read_cart()).items] == ["HUE-1"]
+    assert any(ev[0] == const_mod.EVENT_CART_POPULATED for ev in hass.bus.events)
+    sent_bodies = [
+        str(call[2]["body"].get("text", ""))
+        for call in hass.services.calls
+        if call[:2] == ("whatsapp", "send_message") and isinstance(call[2].get("body"), dict)
+    ]
+    assert any("Carrito actualizado" in body and "/checkout/cart/" in body for body in sent_bodies)
 
     # Diagnostics redacts owner numbers and JIDs
     diag = await diag_mod.async_get_config_entry_diagnostics(hass, ingest_entry)
@@ -2416,13 +2423,17 @@ async def test_coordinator_propagates_group_policy_parent_inheritance_and_unit_p
                         "name": "Huevos Avinal AAA x12",
                         "parent_product_id": 4,
                         "product_group_id": 6,
-                        "userfields": {"brand": "Avinal"},
+                        "userfields": {"brand": "Avinal", "product_lock": "type_locked"},
                     },
                     {
                         "id": 62,
                         "name": "Detergente Liquido",
                         "product_group_id": 12,
-                        "userfields": {"brand": "Varela", "size_text": "900 ml"},
+                        "userfields": {
+                            "brand": "Varela",
+                            "size_text": "900 ml",
+                            "product_lock": "sku_locked",
+                        },
                     },
                 ]
             elif url.endswith("/api/objects/product_barcodes"):
@@ -2455,10 +2466,12 @@ async def test_coordinator_propagates_group_policy_parent_inheritance_and_unit_p
     assert resolve_brand_policy(matcher_prods[24]) == "brand_agnostic"
     assert matcher_prods[24].required_attributes == ("aaa",)
     assert matcher_prods[24].size_text == "15 und"
+    assert matcher_prods[24].product_lock == "type_locked"
     # Product group 12 (Aseo Casa) propagates group_brand_policy
     assert matcher_prods[62].category == "Aseo Casa"
     assert matcher_prods[62].group_brand_policy == "brand_agnostic"
     assert resolve_brand_policy(matcher_prods[62]) == "brand_agnostic"
+    assert matcher_prods[62].product_lock == "sku_locked"
     await coord.async_shutdown()
 
 
@@ -2551,3 +2564,43 @@ async def test_coordinator_resolves_group_owner_lids_into_whatsapp_channel(
 
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:
     assert verify_no_homeassistant_imports() == []
+
+
+def test_vtex_build_cart_handoff_url_uses_public_base_url() -> None:
+    from custom_components.grocery_hub.core.adapters.base import HttpSessionFactory
+    from custom_components.grocery_hub.core.adapters.exito import ExitoAdapter
+
+    class _NoopFactory(HttpSessionFactory):
+        async def acquire(self, session_key: str = "default") -> Any:
+            raise AssertionError("No HTTP call allowed")
+
+        async def close_all(self) -> None:
+            return None
+
+    adapter = ExitoAdapter(_NoopFactory())
+    url = adapter.build_cart_handoff_url(
+        [
+            CartItem(
+                sku="1232624",
+                name="Huevos AAA",
+                qty=1,
+                unit_price=1_000_000,
+                line_total=1_000_000,
+                seller="1",
+            ),
+            CartItem(
+                sku="3140",
+                name="Deo Roll",
+                qty=2,
+                unit_price=1_890_000,
+                line_total=3_780_000,
+                seller="1",
+            ),
+        ]
+    )
+    assert url.startswith("https://www.exito.com/checkout/cart/add?")
+    assert "sku=1232624" in url
+    assert "sku=3140" in url
+    assert "qty=2" in url
+    assert "sc=1" in url
+

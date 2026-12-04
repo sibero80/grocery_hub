@@ -376,3 +376,19 @@ def test_dimension_usage_extraction_and_offer_price_formatting() -> None:
         observed_at=datetime.now(tz=UTC),
     )
     assert format_offer_price(butter) == "$19.550 · $7.820/100g"
+
+
+def test_gender_and_format_attribute_extraction() -> None:
+    assert "genero_mujer" in extract_attributes("Desodorante REXONA clinical mujer (60 gr)")
+    assert "genero_hombre" in extract_attributes("Desodorante REXONA clinical hombre (60 gr)")
+    assert "genero_mujer" in extract_attributes("En Crema Rexona Clinical Women Classic 48g")
+    assert "genero_hombre" in extract_attributes("Nivea Men Black & White 50 ml")
+
+    assert "formato_rollon" in extract_attributes("Desodorante Mujer Rexona Clinical Roll-On 50 ml")
+    assert "formato_rollon" in extract_attributes("DEO ROLL REXONA CLINICAL CLASSIC *50ML")
+    assert "formato_crema" in extract_attributes("En Crema Rexona Clinical Classic x 48gr")
+    assert "formato_barra" in extract_attributes("Desodorante Rexona clinical barra (46 gr)")
+    assert "formato_aerosol" in extract_attributes("DEO CLINICAL AERO *91G")
+    assert "formato_esparcible" in extract_attributes("Mantequilla COLANTA con sal esparcible 125g")
+    # Toilet paper "rollo" must NOT be confused with "roll" / roll-on format
+    assert "formato_rollon" not in extract_attributes("Papel Higiénico Familia 4 Rollos")

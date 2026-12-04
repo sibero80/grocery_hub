@@ -26,6 +26,7 @@ type MatchLevel = Literal[
 ]
 type CartPolicy = Literal["leave", "include", "replace"]
 type BrandPolicy = Literal["brand_agnostic", "brand_preferred", "brand_locked"]
+type ProductLock = Literal["none", "type_locked", "sku_locked"]
 type UnfulfilledReason = Literal[
     "not_found",
     "undeliverable",
@@ -48,6 +49,7 @@ _VALID_CART_POLICIES: frozenset[str] = frozenset({"leave", "include", "replace"}
 _VALID_BRAND_POLICIES: frozenset[str] = frozenset(
     {"brand_agnostic", "brand_preferred", "brand_locked"}
 )
+_VALID_PRODUCT_LOCKS: frozenset[str] = frozenset({"none", "type_locked", "sku_locked"})
 _VALID_UNFULFILLED_REASONS: frozenset[str] = frozenset(
     {"not_found", "undeliverable", "below_min_order", "needs_confirmation"}
 )
@@ -355,6 +357,7 @@ class Demand:
     allow_substitutes: bool = True
     brand_lock: bool = False
     brand_policy: BrandPolicy | None = None
+    product_lock: ProductLock | None = None
     required_attributes: tuple[str, ...] = ()
     preferred_pack_size: str | None = None
 
@@ -365,6 +368,8 @@ class Demand:
             raise ValueError(f"Demand.qty must be > 0, got {self.qty}")
         if self.brand_policy is not None and self.brand_policy not in _VALID_BRAND_POLICIES:
             raise ValueError(f"Invalid Demand.brand_policy: {self.brand_policy!r}")
+        if self.product_lock is not None and self.product_lock not in _VALID_PRODUCT_LOCKS:
+            raise ValueError(f"Invalid Demand.product_lock: {self.product_lock!r}")
         object.__setattr__(self, "required_attributes", _freeze_tuple(self.required_attributes))
 
     def to_dict(self) -> dict[str, Any]:
@@ -380,6 +385,8 @@ class Demand:
         }
         if self.brand_policy is not None:
             out["brand_policy"] = self.brand_policy
+        if self.product_lock is not None:
+            out["product_lock"] = self.product_lock
         if self.required_attributes:
             out["required_attributes"] = list(self.required_attributes)
         if self.preferred_pack_size is not None:
@@ -405,6 +412,7 @@ class Demand:
             allow_substitutes=bool(data.get("allow_substitutes", True)),
             brand_lock=bool(data.get("brand_lock", False)),
             brand_policy=data.get("brand_policy"),
+            product_lock=data.get("product_lock"),
             required_attributes=req_tuple,
             preferred_pack_size=str(raw_pref_pack) if raw_pref_pack is not None else None,
         )
