@@ -2280,7 +2280,9 @@ async def test_whatsapp_callback_markers_auto_account_progress_and_thread_safety
         await asyncio.sleep(0.02)
 
     wa_calls = [call[2] for call in hass.services.calls if call[:2] == ("whatsapp", "send_message")]
-    bodies = [str(c.get("body", "")) for c in wa_calls]
+    assert wa_calls
+    assert all(isinstance(c.get("body"), dict) for c in wa_calls)
+    bodies = [str(c["body"].get("text", "")) for c in wa_calls]
     assert all(c.get("clientId") == "573125206457@s.whatsapp.net" for c in wa_calls)
     assert any("Recibí 1 artículo(s)" in b for b in bodies)
     assert any("Buscando en Tiendas D1 (1/2)" in b for b in bodies)
@@ -2307,9 +2309,9 @@ async def test_whatsapp_callback_markers_auto_account_progress_and_thread_safety
             break
         await asyncio.sleep(0.02)
     approved_bodies = [
-        str(call[2].get("body", ""))
+        str(call[2]["body"].get("text", ""))
         for call in hass.services.calls
-        if call[:2] == ("whatsapp", "send_message")
+        if call[:2] == ("whatsapp", "send_message") and isinstance(call[2].get("body"), dict)
     ]
     assert any("aprobado" in body for body in approved_bodies)
     await coord.async_shutdown()

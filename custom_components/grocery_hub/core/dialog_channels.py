@@ -704,7 +704,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         return {
             "clientId": client_id,
             "to": self._target_jid,
-            "body": body,
+            "body": {"text": body},
         }
 
     def _capture_client_id(self, data: Mapping[str, Any]) -> None:

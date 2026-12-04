@@ -576,7 +576,7 @@ async def test_whatsapp_addon_v1_send_schema_payload() -> None:
     assert payload == {
         "clientId": "573125206457@s.whatsapp.net",
         "to": "120363999888@g.us",
-        "body": "[INFO] Cotizando lista",
+        "body": {"text": "[INFO] Cotizando lista"},
     }
     channel.close()
 
@@ -613,6 +613,7 @@ async def test_whatsapp_captures_client_id_for_addon_v1_and_redaction() -> None:
     assert len(ingested) == 1
     assert services.calls[-1][2]["clientId"] == "573125206457@s.whatsapp.net"
     assert services.calls[-1][2]["to"] == "120363999000@g.us"
+    assert services.calls[-1][2]["body"] == {"text": "[INFO] Buscando..."}
     assert "573125206457@s.whatsapp.net" not in channel._redact(
         "client 573125206457@s.whatsapp.net"
     )
@@ -693,9 +694,10 @@ async def test_whatsapp_lid_unauth_reply_sends_one_time_warning() -> None:
 
     assert ans.value == "approve"
     lid_warnings = [
-        call[2]["body"]
+        call[2]["body"]["text"]
         for call in services.calls
-        if "@lid" in str(call[2].get("body", ""))
+        if isinstance(call[2].get("body"), dict)
+        and "@lid" in str(call[2]["body"].get("text", ""))
     ]
     assert len(lid_warnings) == 1
     assert "999888777" not in lid_warnings[0]
