@@ -11,7 +11,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, runtime_checkable
 
 from .dialog import DialogLevel, UserDialogChannel
 from .models import Answer, Option
@@ -21,6 +21,9 @@ from .whatsapp_groups import (
     is_group_jid,
     normalize_whatsapp_jid,
 )
+
+if TYPE_CHECKING:
+    from .llm_assistant import LocalLlmAssistant
 
 _LOGGER = logging.getLogger(__name__)
 if not any(isinstance(f, RedactingLogFilter) for f in _LOGGER.filters):
@@ -259,6 +262,7 @@ class _PendingWhatsAppQuestion:
     options: tuple[Option, ...]
     future: asyncio.Future[Answer]
     sent_message_ids: set[str]
+    prompt: str = ""
 
 
 class HaNotifyChannel(UserDialogChannel):
@@ -564,6 +568,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         send_schema: WhatsAppSendSchema = "faserf",
         on_incoming_message: Callable[[IncomingWhatsAppMessage], Awaitable[None] | None]
         | None = None,
+        llm_assistant: LocalLlmAssistant | None = None,
         now_wall: Callable[[], datetime] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
@@ -605,6 +610,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         self._approval_mode: WhatsAppApprovalMode = approval_mode
         self._send_schema: WhatsAppSendSchema = send_schema
         self._on_incoming_message = on_incoming_message
+        self._llm_assistant = llm_assistant
         self._buttons_as_polls = buttons_as_polls
         self._accept_self_messages = accept_self_messages
         self._now_wall = now_wall or _utc_now
@@ -1111,6 +1117,14 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                             ),
                         )
                         return
+                if self._llm_assistant is not None:
+                    self._schedule_llm_choice_reply(
+                        target_pending,
+                        candidates[0],
+                        data,
+                        msg_id,
+                    )
+                    return
             else:
                 _resolve_future_threadsafe(
                     target_pending.future,
@@ -1126,6 +1140,51 @@ class WhatsAppOwnerChannel(UserDialogChannel):
 
         if not data.get("vote"):
             self._dispatch_incoming_message(data, candidates[0], msg_id)
+
+    def _schedule_llm_choice_reply(
+        self,
+        pending: _PendingWhatsAppQuestion,
+        raw_text: str,
+        data: Mapping[str, Any],
+        msg_id: str | None,
+    ) -> None:
+        if self._llm_assistant is None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        async def _try_resolve() -> None:
+            if self._llm_assistant is None or pending.future.done():
+                return
+            res = await self._llm_assistant.parse_whatsapp_message(
+                raw_text,
+                pending_question=pending.prompt,
+                pending_options=pending.options,
+            )
+            if res is None or pending.future.done():
+                return
+            if res.intent == "choice_reply" and res.choice_id is not None:
+                valid_ids = {opt.id for opt in pending.options}
+                if res.choice_id in valid_ids:
+                    _resolve_future_threadsafe(
+                        pending.future,
+                        Answer(
+                            question_id=pending.question_id,
+                            value=res.choice_id,
+                            timed_out=False,
+                            answered_at=self._now_wall(),
+                            channel="whatsapp",
+                        ),
+                    )
+                    return
+            if res.intent == "shopping_list":
+                self._dispatch_incoming_message(data, raw_text, msg_id)
+
+        task: asyncio.Task[None] = loop.create_task(_try_resolve())
+        self._ingest_tasks.add(task)
+        task.add_done_callback(self._ingest_tasks.discard)
 
     def _record_sent_ids(
         self,
@@ -1276,6 +1335,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             options=tuple(options),
             future=fut,
             sent_message_ids=set(),
+            prompt=text,
         )
         self._pending[question_id] = pending
         self._pending_order.append(question_id)

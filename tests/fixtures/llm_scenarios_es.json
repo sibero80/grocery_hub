@@ -1,0 +1,365 @@
+{
+  "version": "1.0",
+  "description": "24-scenario Colombian Spanish benchmark for Grocery Hub local LLM assistant (Tasks A-D, zero PII)",
+  "grocy_catalog": [
+    {
+      "id": 1,
+      "name": "Leche Deslactosada Alquería 1L",
+      "brand": "Alquería",
+      "size_text": "1 L",
+      "category": "Lácteos",
+      "brand_policy": "brand_locked",
+      "product_lock": "none",
+      "required_attributes": ["deslactosada"]
+    },
+    {
+      "id": 4,
+      "name": "Huevos AAA 15 und",
+      "brand": null,
+      "size_text": "15 und",
+      "category": "Huevos",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "none",
+      "required_attributes": ["aaa"]
+    },
+    {
+      "id": 18,
+      "name": "Bolsa de Basura Grande Negra (65x80 cm)",
+      "brand": null,
+      "size_text": "10 und",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "type_locked",
+      "required_attributes": ["65x80"]
+    },
+    {
+      "id": 37,
+      "name": "Mantequilla con Sal Colanta 250 g",
+      "brand": "Colanta",
+      "size_text": "250 g",
+      "category": "Lácteos",
+      "brand_policy": "brand_locked",
+      "product_lock": "type_locked",
+      "required_attributes": ["con sal"]
+    },
+    {
+      "id": 41,
+      "name": "Bolsa de Basura Mediana Baño (46x46 cm)",
+      "brand": null,
+      "size_text": "30 und",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "type_locked",
+      "required_attributes": ["papelera"]
+    },
+    {
+      "id": 64,
+      "name": "Lavaloza Líquido Limón 2x1500 ml",
+      "brand": null,
+      "size_text": "2x1500 ml",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "none",
+      "required_attributes": ["liquido"]
+    },
+    {
+      "id": 114,
+      "name": "Bolsa de Basura Pequeña Orgánicos",
+      "brand": null,
+      "size_text": "50 und",
+      "category": "Aseo Casa",
+      "brand_policy": "brand_agnostic",
+      "product_lock": "type_locked",
+      "required_attributes": ["mascota"]
+    },
+    {
+      "id": 125,
+      "name": "Desodorante Hombre Nivea Black & White Roll-On 50 ml",
+      "brand": "Nivea",
+      "size_text": "50 ml",
+      "category": "Aseo Personal",
+      "brand_policy": "brand_locked",
+      "product_lock": "type_locked",
+      "required_attributes": ["roll-on"]
+    },
+    {
+      "id": 126,
+      "name": "Desodorante Mujer Rexona Clinical Classic Roll-On 50 ml",
+      "brand": "Rexona",
+      "size_text": "50 ml",
+      "category": "Aseo Personal",
+      "brand_policy": "brand_locked",
+      "product_lock": "type_locked",
+      "required_attributes": ["roll-on"]
+    },
+    {
+      "id": 160,
+      "name": "Papel Higiénico Familia 4 Rollos",
+      "brand": "Familia",
+      "size_text": "4 rollos",
+      "category": "Aseo Personal",
+      "brand_policy": "brand_preferred",
+      "product_lock": "none",
+      "required_attributes": []
+    }
+  ],
+  "task_a_messages": [
+    {
+      "id": "A01",
+      "text": "Hola amor, agrega 2 cubetas de huevos AAA, mantequilla con sal en barra y bolsitas pequeñas para los desechos orgánicos",
+      "expected_intent": "shopping_list",
+      "expected_min_items": 3,
+      "expected_keywords_all": [["huevo"], ["mantequilla"], ["bols", "org"]]
+    },
+    {
+      "id": "A02",
+      "text": "Por favor necesito que pidas dos litros de leche deslactosada Alquería y jabón líquido para lavar los platos",
+      "expected_intent": "shopping_list",
+      "expected_min_items": 2,
+      "expected_keywords_all": [["leche"], ["lav", "plato", "jabon"]]
+    },
+    {
+      "id": "A03",
+      "text": "Compra un desodorante roll-on de mujer Rexona y un paquete de papel higiénico",
+      "expected_intent": "shopping_list",
+      "expected_min_items": 2,
+      "expected_keywords_all": [["desodorante"], ["papel"]]
+    },
+    {
+      "id": "A04",
+      "text": "Buenos días, dormí fatal anoche y hoy llueve mucho",
+      "expected_intent": "small_talk",
+      "expected_min_items": 0
+    },
+    {
+      "id": "A05",
+      "text": "Listo gracias, ya llegué a la casa",
+      "expected_intent": "small_talk",
+      "expected_min_items": 0
+    },
+    {
+      "id": "A06",
+      "text": "Agrega todo eso al carrito porfa",
+      "expected_intent": "cart_command",
+      "expected_min_items": 0
+    },
+    {
+      "id": "A07",
+      "text": "La segunda opción porfa",
+      "pending_question": "Confirmar producto para 'Detergente Líquido' en exito:",
+      "pending_options": [
+        {"id": "EX-1L", "label": "Detergente MarcaX 1L ($12.000 · $12.000/L)"},
+        {"id": "EX-2L", "label": "Detergente MarcaX 2L ($18.000 · $9.000/L)"},
+        {"id": "__none__", "label": "Ninguno / Buscar sustituto"}
+      ],
+      "expected_intent": "choice_reply",
+      "expected_choice_id": "EX-2L"
+    },
+    {
+      "id": "A08",
+      "text": "Mejor el desodorante roll-on de mujer",
+      "pending_question": "'desodorante' coincide con varios productos. ¿Cuál necesitas?",
+      "pending_options": [
+        {"id": "125", "label": "Desodorante Hombre Nivea Black & White Roll-On 50 ml"},
+        {"id": "126", "label": "Desodorante Mujer Rexona Clinical Classic Roll-On 50 ml"},
+        {"id": "__other__", "label": "Otra / buscar sin filtrar"}
+      ],
+      "expected_intent": "choice_reply",
+      "expected_choice_id": "126"
+    }
+  ],
+  "task_b_grocy": [
+    {
+      "id": "B01",
+      "demand_text": "bolsitas para el tarrito de orgánicos",
+      "candidate_ids": [18, 41, 114],
+      "expected_action": "select",
+      "expected_grocy_id": 114
+    },
+    {
+      "id": "B02",
+      "demand_text": "bolsas para la papelera del baño",
+      "candidate_ids": [18, 41, 114],
+      "expected_action": "select",
+      "expected_grocy_id": 41
+    },
+    {
+      "id": "B03",
+      "demand_text": "desodorante de mujer",
+      "candidate_ids": [125, 126],
+      "expected_action": "select",
+      "expected_grocy_id": 126
+    },
+    {
+      "id": "B04",
+      "demand_text": "jabón para lavar los platos",
+      "candidate_ids": [18, 64, 160],
+      "expected_action": "select",
+      "expected_grocy_id": 64
+    },
+    {
+      "id": "B05",
+      "demand_text": "bolsas basura",
+      "candidate_ids": [18, 41, 114],
+      "expected_action": "ask_owner",
+      "expected_grocy_id": null
+    },
+    {
+      "id": "B06",
+      "demand_text": "desodorante",
+      "candidate_ids": [125, 126],
+      "expected_action": "ask_owner",
+      "expected_grocy_id": null
+    }
+  ],
+  "task_c_offers": [
+    {
+      "id": "C01",
+      "grocy_id": 126,
+      "demand_raw": "desodorante mujer roll on",
+      "offer": {
+        "merchant_id": "euro",
+        "sku": "3140",
+        "name": "DEO ROLL REXONA CLINICAL CLASSIC *50ML",
+        "brand": "REXONA",
+        "price": 1890000
+      },
+      "score_total": 0.89,
+      "expected_verdict": "accept"
+    },
+    {
+      "id": "C02",
+      "grocy_id": 126,
+      "demand_raw": "desodorante mujer roll on",
+      "offer": {
+        "merchant_id": "exito",
+        "sku": "3498744",
+        "name": "Desodorante REXONA clinical mujer (60 gr)",
+        "brand": "REXONA",
+        "price": 2390000
+      },
+      "score_total": 0.78,
+      "expected_verdict": "reject"
+    },
+    {
+      "id": "C03",
+      "grocy_id": 126,
+      "demand_raw": "desodorante mujer roll on",
+      "offer": {
+        "merchant_id": "exito",
+        "sku": "3498743",
+        "name": "Desodorante REXONA clinical hombre (60 gr)",
+        "brand": "REXONA",
+        "price": 2390000
+      },
+      "score_total": 0.72,
+      "expected_verdict": "reject"
+    },
+    {
+      "id": "C04",
+      "grocy_id": 37,
+      "demand_raw": "mantequilla con sal 250g",
+      "offer": {
+        "merchant_id": "exito",
+        "sku": "892526",
+        "name": "Mantequilla COLANTA con sal esparcible (125 gr)",
+        "brand": "COLANTA",
+        "price": 750000
+      },
+      "score_total": 0.74,
+      "expected_verdict": "reject"
+    },
+    {
+      "id": "C05",
+      "grocy_id": 4,
+      "demand_raw": "huevos aaa x15",
+      "offer": {
+        "merchant_id": "d1",
+        "sku": "D1-HUE-AA",
+        "name": "Huevos Kikes AA x15 Rojo",
+        "brand": "KIKES",
+        "price": 890000
+      },
+      "score_total": 0.75,
+      "expected_verdict": "reject"
+    },
+    {
+      "id": "C06",
+      "grocy_id": 4,
+      "demand_raw": "huevos aaa x15",
+      "offer": {
+        "merchant_id": "exito",
+        "sku": "1232624",
+        "name": "Huevos AAA Santa Reyes x15 Rojo",
+        "brand": "SANTA REYES",
+        "price": 1050000
+      },
+      "score_total": 0.91,
+      "expected_verdict": "accept"
+    }
+  ],
+  "task_d_audits": [
+    {
+      "id": "D01",
+      "quote_id": "q-clean-4",
+      "demands": [
+        {"id": "item-001", "raw_text": "huevos aaa", "grocy_id": 4},
+        {"id": "item-002", "raw_text": "desodorante mujer roll on", "grocy_id": 126},
+        {"id": "item-003", "raw_text": "mantequilla con sal", "grocy_id": 37},
+        {"id": "item-004", "raw_text": "bolsa mediana papelera bano", "grocy_id": 41}
+      ],
+      "plan_items": [
+        {"demand_id": "item-001", "merchant": "exito", "sku": "1232624", "name": "Huevos AAA KIKES rojo pet (15 und)", "qty": 1, "unit_price": 1090000},
+        {"demand_id": "item-002", "merchant": "euro", "sku": "3140", "name": "DEO ROLL REXONA CLINICAL CLASSIC *50ML", "qty": 1, "unit_price": 1890000},
+        {"demand_id": "item-003", "merchant": "euro", "sku": "4421", "name": "MANTEQUILLA COLANTA CON SAL *250G", "qty": 1, "unit_price": 990000},
+        {"demand_id": "item-004", "merchant": "exito", "sku": "482755", "name": "Bolsa para basura LA MORENA tipo papelera 46x46cm (30 und)", "qty": 1, "unit_price": 650000}
+      ],
+      "expected_approved_ok": true,
+      "expected_flagged_skus": []
+    },
+    {
+      "id": "D02",
+      "quote_id": "q-bad-2",
+      "demands": [
+        {"id": "item-001", "raw_text": "huevos aaa", "grocy_id": 4},
+        {"id": "item-002", "raw_text": "desodorante mujer roll on", "grocy_id": 126},
+        {"id": "item-003", "raw_text": "mantequilla con sal 250g", "grocy_id": 37}
+      ],
+      "plan_items": [
+        {"demand_id": "item-001", "merchant": "exito", "sku": "1232624", "name": "Huevos AAA KIKES rojo pet (15 und)", "qty": 1, "unit_price": 1090000},
+        {"demand_id": "item-002", "merchant": "exito", "sku": "3498744", "name": "Desodorante REXONA clinical mujer (60 gr)", "qty": 1, "unit_price": 2390000},
+        {"demand_id": "item-003", "merchant": "exito", "sku": "892526", "name": "Mantequilla COLANTA con sal esparcible (125 gr)", "qty": 1, "unit_price": 750000}
+      ],
+      "expected_approved_ok": false,
+      "expected_flagged_skus": ["3498744", "892526"]
+    },
+    {
+      "id": "D03",
+      "quote_id": "q-wrong-brand",
+      "demands": [
+        {"id": "item-001", "raw_text": "leche deslactosada alquería 1L", "grocy_id": 1},
+        {"id": "item-002", "raw_text": "bolsa organicos mascota", "grocy_id": 114}
+      ],
+      "plan_items": [
+        {"demand_id": "item-001", "merchant": "d1", "sku": "D1-LAT-99", "name": "Leche Deslactosada Alpina 1L", "qty": 1, "unit_price": 450000},
+        {"demand_id": "item-002", "merchant": "euro", "sku": "EU-PET-50", "name": "Bolsas Mascota x50 und", "qty": 1, "unit_price": 600000}
+      ],
+      "expected_approved_ok": false,
+      "expected_flagged_skus": ["D1-LAT-99"]
+    },
+    {
+      "id": "D04",
+      "quote_id": "q-agnostic-ok",
+      "demands": [
+        {"id": "item-001", "raw_text": "huevos aaa x15", "grocy_id": 4},
+        {"id": "item-002", "raw_text": "lavaloza liquido", "grocy_id": 64}
+      ],
+      "plan_items": [
+        {"demand_id": "item-001", "merchant": "d1", "sku": "D1-AVINAL-15", "name": "Huevos Avinal AAA x15 Rojo", "qty": 1, "unit_price": 980000},
+        {"demand_id": "item-002", "merchant": "d1", "sku": "D1-LAVA-2", "name": "Lavaloza Líquido Brilla King Limón 2x1500ml", "qty": 1, "unit_price": 1150000}
+      ],
+      "expected_approved_ok": true,
+      "expected_flagged_skus": []
+    }
+  ]
+}

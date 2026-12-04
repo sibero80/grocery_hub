@@ -80,7 +80,12 @@
           "rate_limit_interval_euro": "Euro Supermercados min interval (seconds)",
           "daily_cap_euro": "Euro Supermercados daily request cap",
           "rate_limit_interval_vaquita": "La Vaquita min interval (seconds)",
-          "daily_cap_vaquita": "La Vaquita daily request cap"
+          "daily_cap_vaquita": "La Vaquita daily request cap",
+          "llm_enabled": "Enable local LLM fallback & checker",
+          "llm_endpoint": "Local LLM endpoint URL",
+          "llm_model": "Local LLM model name",
+          "llm_timeout_s": "Local LLM timeout (seconds)",
+          "llm_strict_plan_audit": "Audit every item in final purchase plan"
         }
       }
     },
@@ -93,6 +98,7 @@
       "invalid_thresholds": "Ask-owner threshold must be strictly lower than auto-accept threshold.",
       "invalid_rate_limit": "Rate-limit intervals must be >= 0.5 s and daily caps >= 1.",
       "invalid_mobile_service": "Mobile notify service must be in domain.service format.",
+      "invalid_llm_endpoint": "Local LLM endpoint must be a valid http:// or https:// URL when enabled.",
       "cannot_connect": "Could not reach Grocy at that URL. Check the URL, network, and SSL setting.",
       "invalid_auth": "Grocy rejected the API key. Create one in Grocy under Manage API keys."
     },
@@ -139,7 +145,12 @@
           "rate_limit_interval_euro": "Euro Supermercados min interval (seconds)",
           "daily_cap_euro": "Euro Supermercados daily request cap",
           "rate_limit_interval_vaquita": "La Vaquita min interval (seconds)",
-          "daily_cap_vaquita": "La Vaquita daily request cap"
+          "daily_cap_vaquita": "La Vaquita daily request cap",
+          "llm_enabled": "Enable local LLM fallback & checker",
+          "llm_endpoint": "Local LLM endpoint URL",
+          "llm_model": "Local LLM model name",
+          "llm_timeout_s": "Local LLM timeout (seconds)",
+          "llm_strict_plan_audit": "Audit every item in final purchase plan"
         },
         "data_description": {
           "secrets_dir": "Directory containing merchant login/session files.",
@@ -177,6 +188,7 @@
       "invalid_thresholds": "Ask-owner threshold must be strictly lower than auto-accept threshold.",
       "invalid_rate_limit": "Rate-limit intervals must be >= 0.5 s and daily caps >= 1.",
       "invalid_mobile_service": "Mobile notify service must be in domain.service format.",
+      "invalid_llm_endpoint": "Local LLM endpoint must be a valid http:// or https:// URL when enabled.",
       "cannot_connect": "Could not reach Grocy at that URL. Check the URL, network, and SSL setting.",
       "invalid_auth": "Grocy rejected the API key. Create one in Grocy under Manage API keys."
     }

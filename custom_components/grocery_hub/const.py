@@ -88,6 +88,13 @@ CONF_WHATSAPP_BUTTONS_AS_POLLS: Final[str] = "whatsapp_buttons_as_polls"
 CONF_FALLBACK_CHANNEL: Final[str] = "fallback_channel"
 CONF_MOBILE_NOTIFY_SERVICE: Final[str] = "mobile_notify_service"
 
+# Local LLM settings (ambiguous conversation / Grocy linking / strict plan audit)
+CONF_LLM_ENABLED: Final[str] = "llm_enabled"
+CONF_LLM_ENDPOINT: Final[str] = "llm_endpoint"
+CONF_LLM_MODEL: Final[str] = "llm_model"
+CONF_LLM_TIMEOUT_S: Final[str] = "llm_timeout_s"
+CONF_LLM_STRICT_PLAN_AUDIT: Final[str] = "llm_strict_plan_audit"
+
 FALLBACK_CHANNELS: Final[tuple[str, ...]] = ("ha_notify", "mobile_app")
 WHATSAPP_APPROVAL_MODES: Final[tuple[str, ...]] = ("owner_only", "any_group_member")
 
@@ -111,6 +118,11 @@ DEFAULT_WHATSAPP_BUTTONS_AS_POLLS: Final[bool] = False
 DEFAULT_WHATSAPP_INGEST_ENABLED: Final[bool] = True
 DEFAULT_WHATSAPP_APPROVAL_MODE: Final[str] = "owner_only"
 DEFAULT_FALLBACK_CHANNEL: Final[str] = "ha_notify"
+DEFAULT_LLM_ENABLED: Final[bool] = False
+DEFAULT_LLM_ENDPOINT: Final[str] = ""
+DEFAULT_LLM_MODEL: Final[str] = "default"
+DEFAULT_LLM_TIMEOUT_S: Final[float] = 20.0
+DEFAULT_LLM_STRICT_PLAN_AUDIT: Final[bool] = True
 
 DEFAULT_UPDATE_INTERVAL: Final[timedelta] = timedelta(minutes=15)
 

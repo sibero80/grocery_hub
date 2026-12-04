@@ -80,7 +80,12 @@
           "rate_limit_interval_euro": "Euro Supermercados intervalo mínimo (segundos)",
           "daily_cap_euro": "Euro Supermercados límite diario de solicitudes",
           "rate_limit_interval_vaquita": "La Vaquita intervalo mínimo (segundos)",
-          "daily_cap_vaquita": "La Vaquita límite diario de solicitudes"
+          "daily_cap_vaquita": "La Vaquita límite diario de solicitudes",
+          "llm_enabled": "Habilitar LLM local para respaldo y auditoría",
+          "llm_endpoint": "URL del servidor LLM local",
+          "llm_model": "Nombre del modelo LLM local",
+          "llm_timeout_s": "Tiempo límite LLM local (segundos)",
+          "llm_strict_plan_audit": "Auditar todos los artículos del plan final"
         }
       }
     },
@@ -93,6 +98,7 @@
       "invalid_thresholds": "El umbral para preguntar debe ser menor que el umbral automático.",
       "invalid_rate_limit": "Los intervalos deben ser >= 0.5 s y los límites diarios >= 1.",
       "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio.",
+      "invalid_llm_endpoint": "La URL del LLM local debe iniciar con http:// o https:// cuando está habilitado.",
       "cannot_connect": "No se pudo conectar con Grocy en esa URL. Revisa la URL, la red y la opción SSL.",
       "invalid_auth": "Grocy rechazó la API key. Crea una en Grocy en Administrar API keys."
     },
@@ -139,7 +145,12 @@
           "rate_limit_interval_euro": "Euro Supermercados intervalo mínimo (segundos)",
           "daily_cap_euro": "Euro Supermercados límite diario de solicitudes",
           "rate_limit_interval_vaquita": "La Vaquita intervalo mínimo (segundos)",
-          "daily_cap_vaquita": "La Vaquita límite diario de solicitudes"
+          "daily_cap_vaquita": "La Vaquita límite diario de solicitudes",
+          "llm_enabled": "Habilitar LLM local para respaldo y auditoría",
+          "llm_endpoint": "URL del servidor LLM local",
+          "llm_model": "Nombre del modelo LLM local",
+          "llm_timeout_s": "Tiempo límite LLM local (segundos)",
+          "llm_strict_plan_audit": "Auditar todos los artículos del plan final"
         },
         "data_description": {
           "secrets_dir": "Directorio con archivos de sesión/login de comercios.",
@@ -177,6 +188,7 @@
       "invalid_thresholds": "El umbral para preguntar debe ser menor que el umbral automático.",
       "invalid_rate_limit": "Los intervalos deben ser >= 0.5 s y los límites diarios >= 1.",
       "invalid_mobile_service": "El servicio móvil debe tener el formato dominio.servicio.",
+      "invalid_llm_endpoint": "La URL del LLM local debe iniciar con http:// o https:// cuando está habilitado.",
       "cannot_connect": "No se pudo conectar con Grocy en esa URL. Revisa la URL, la red y la opción SSL.",
       "invalid_auth": "Grocy rechazó la API key. Crea una en Grocy en Administrar API keys."
     }

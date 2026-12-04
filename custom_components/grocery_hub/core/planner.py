@@ -7,7 +7,7 @@ import contextlib
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final
 
@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from .dialog import UserDialogChannel
+    from .llm_assistant import LocalLlmAssistant
     from .store import GroceryStore
 
 type ProgressCallback = Callable[[str, Mapping[str, Any]], Awaitable[None] | None]
@@ -187,6 +188,7 @@ class PlannerConfig:
     matcher_config: MatcherConfig = field(default_factory=MatcherConfig)
     optimizer_config: OptimizerConfig = field(default_factory=OptimizerConfig)
     default_shipping_models: Mapping[str, MerchantShippingModel] = field(default_factory=dict)
+    strict_plan_audit: bool = True
 
     def __post_init__(self) -> None:
         if self.max_candidates_per_pair <= 0:
@@ -607,6 +609,96 @@ def parse_shopping_list(
         demands.append(linked)
 
     return demands, unparsed
+
+
+_NL_FALLBACK_HINT_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:mandame|mándame|traeme|tráeme|trae|comprame|cómprame|compra|"
+    r"pideme|pídeme|pide|agrega|agregame|agrégame|necesito|quiero|"
+    r"se acabo|se acabó|nos falta|me falta|dormi|dormí|amaneci|amanecí|"
+    r"llueve|llegue|llegué)\b",
+    re.IGNORECASE,
+)
+
+
+def _needs_llm_message_fallback(
+    raw_text: str,
+    demands: Sequence[Demand],
+    unparsed: Sequence[str],
+) -> bool:
+    if unparsed:
+        return True
+    if _NL_FALLBACK_HINT_RE.search(raw_text) is not None:
+        return True
+    return any(
+        d.grocy_product_id is None and len(d.raw_text.split()) >= 5
+        for d in demands
+    )
+
+
+async def parse_shopping_list_with_llm(
+    text: str,
+    *,
+    grocy_products: Sequence[GrocyProduct] = (),
+    llm_assistant: LocalLlmAssistant | None = None,
+) -> tuple[list[Demand], list[str]]:
+    """Parse list deterministically first, then fall back to local LLM for conversational text."""
+    demands, unparsed = parse_shopping_list(text, grocy_products=grocy_products)
+    if llm_assistant is None or not text.strip():
+        return demands, unparsed
+    if not _needs_llm_message_fallback(text, demands, unparsed):
+        return demands, unparsed
+
+    llm_res = await llm_assistant.parse_whatsapp_message(text)
+    if llm_res is None:
+        return demands, unparsed
+    if llm_res.intent in ("small_talk", "cart_command"):
+        return [], [text.strip()]
+    if llm_res.intent != "shopping_list" or not llm_res.items:
+        return demands, unparsed
+
+    llm_demands: list[Demand] = []
+    for idx, item in enumerate(llm_res.items, start=1):
+        demand_text = " ".join(
+            part for part in (item.raw_text, *item.attributes) if part
+        ).strip()
+        if not demand_text:
+            continue
+        demand = Demand(
+            request_item_id=f"item-{idx:03d}",
+            raw_text=demand_text,
+            qty=item.qty,
+            unit=item.unit,
+        )
+        linked, _ = _link_grocy_product(demand, grocy_products)
+        llm_demands.append(linked)
+
+    if not llm_demands:
+        return demands, unparsed
+    return llm_demands, []
+
+
+def _shortlist_grocy_candidates(
+    demand: Demand,
+    grocy_products: Sequence[GrocyProduct],
+    *,
+    max_items: int = 12,
+) -> list[GrocyProduct]:
+    """Select compact candidate Grocy products for LLM catalog disambiguation."""
+    ambiguous = find_ambiguous_grocy_candidates(demand, grocy_products, max_candidates=max_items)
+    if ambiguous:
+        return ambiguous
+    if not grocy_products:
+        return []
+    present_ids = {gp.id for gp in grocy_products}
+    scored: list[tuple[float, int, GrocyProduct]] = []
+    for gp in grocy_products:
+        if gp.parent_product_id is not None and gp.parent_product_id in present_ids:
+            continue
+        gp_text = f"{gp.name} {gp.category or ''} {gp.variant or ''} {gp.search_query or ''}"
+        sim = token_set_similarity(demand.raw_text, gp_text, use_rapidfuzz=False)
+        scored.append((sim, -gp.id, gp))
+    scored.sort(key=lambda item: (-item[0], -item[1]))
+    return [gp for _, _, gp in scored[:max_items]]
 
 
 def _singularize_es(tok: str) -> str:
@@ -1208,11 +1300,18 @@ async def request_plan_approval(
     unfulfilled_note = (
         f"\nNo disponibles: {len(plan.unfulfilled)}" if plan.unfulfilled else ""
     )
+    audit_warnings = [w for w in plan.warnings if w.startswith("🤖")]
+    warnings_note = (
+        "\n" + "\n".join(audit_warnings[:4])
+        if audit_warnings
+        else ""
+    )
     summary = (
         f"Plan {plan.quote_id} | Total {format_cop(plan.total)} "
         f"(máx {format_cop(plan.max_total)}) | Hash {plan.basket_hash[:12]}\n"
         + "\n".join(merchant_lines)
         + unfulfilled_note
+        + warnings_note
     )
 
     question_id = f"plan_approval:{plan.quote_id}:{plan.basket_hash[:12]}"
@@ -1553,6 +1652,7 @@ class QuotePlanner:
         dialog: UserDialogChannel,
         config: PlannerConfig | None = None,
         clock: Callable[[], datetime] | None = None,
+        llm_assistant: LocalLlmAssistant | None = None,
     ) -> None:
         self.adapters = dict(adapters)
         self.store = store
@@ -1560,6 +1660,7 @@ class QuotePlanner:
         self.dialog = dialog
         self.config = config or PlannerConfig()
         self._clock = clock or _default_now
+        self.llm_assistant: LocalLlmAssistant | None = llm_assistant
 
     async def _search_merchant_candidates(
         self,
@@ -1777,9 +1878,10 @@ class QuotePlanner:
         failed_merchants: set[str] = set()
 
         if isinstance(request_text_or_demands, str):
-            raw_demands, unparsed_lines = parse_shopping_list(
+            raw_demands, unparsed_lines = await parse_shopping_list_with_llm(
                 request_text_or_demands,
                 grocy_products=grocy_products,
+                llm_assistant=self.llm_assistant,
             )
             request_payload: Any = {
                 "raw_text": request_text_or_demands,
@@ -1827,23 +1929,56 @@ class QuotePlanner:
         proposed_grocy: list[ProposedGrocyProduct] = []
         pending_qids: list[str] = []
 
-        # Disambiguate generic demands against Grocy multi-size catalog before searching
+        # Disambiguate generic/unlinked demands against Grocy catalog (LLM + owner prompt)
         disambiguated_demands: list[Demand] = []
         for demand in raw_demands:
             ambiguous = find_ambiguous_grocy_candidates(demand, grocy_products)
-            if len(ambiguous) < 2:
+            prompt_candidates = list(ambiguous)
+            prompt_question = (
+                f"'{demand.raw_text}' coincide con varios tamaños/tipos en tu catálogo. "
+                "¿Cuál necesitas?"
+            )
+            if self.llm_assistant is not None and demand.grocy_product_id is None:
+                shortlist = _shortlist_grocy_candidates(demand, grocy_products)
+                if shortlist:
+                    llm_link = await self.llm_assistant.disambiguate_grocy_product(
+                        demand.raw_text,
+                        shortlist,
+                    )
+                    if llm_link is not None:
+                        if (
+                            llm_link.action == "select"
+                            and llm_link.grocy_product_id is not None
+                        ):
+                            chosen_llm = next(
+                                (gp for gp in shortlist if gp.id == llm_link.grocy_product_id),
+                                None,
+                            )
+                            if chosen_llm is not None:
+                                disambiguated_demands.append(
+                                    _link_chosen_grocy_product(demand, chosen_llm)
+                                )
+                                continue
+                        elif llm_link.action == "none":
+                            disambiguated_demands.append(demand)
+                            continue
+                        elif llm_link.action == "ask_owner":
+                            prompt_candidates = prompt_candidates or shortlist[:6]
+                            if llm_link.suggested_question:
+                                prompt_question = llm_link.suggested_question
+
+            if len(prompt_candidates) < 2:
                 disambiguated_demands.append(demand)
                 continue
             disambig_qid = f"grocy_disambig:{resolved_quote_id}:{demand.request_item_id}"
             options = [
                 DialogOption(id=str(gp.id), label=gp.name)
-                for gp in ambiguous
+                for gp in prompt_candidates
             ]
             options.append(DialogOption(id="__other__", label="Otra / buscar sin filtrar"))
             ans = await self.dialog.ask_choice(
                 disambig_qid,
-                f"'{demand.raw_text}' coincide con varios tamaños/tipos en tu catálogo. "
-                "¿Cuál necesitas?",
+                prompt_question,
                 options,
                 self.config.matcher_config.ask_timeout_s,
                 None,
@@ -1855,7 +1990,7 @@ class QuotePlanner:
             if ans.value == "__other__":
                 disambiguated_demands.append(demand)
                 continue
-            chosen_gp = next((gp for gp in ambiguous if str(gp.id) == ans.value), None)
+            chosen_gp = next((gp for gp in prompt_candidates if str(gp.id) == ans.value), None)
             if chosen_gp is not None:
                 disambiguated_demands.append(_link_chosen_grocy_product(demand, chosen_gp))
             else:
@@ -1974,6 +2109,7 @@ class QuotePlanner:
                 dialog=self.dialog,
                 config=self.config.matcher_config,
                 now=now_ts,
+                llm_assistant=self.llm_assistant,
             )
             all_matches.extend(match_res.matches)
             if match_res.proposed_grocy_product is not None:
@@ -2198,6 +2334,37 @@ class QuotePlanner:
                 p.basket_hash,
             ),
         )
+
+        # Strict final internal plan audit via local LLM prior to approval
+        if (
+            self.llm_assistant is not None
+            and self.config.strict_plan_audit
+            and best_plan.per_merchant
+        ):
+            audit_res = await self.llm_assistant.audit_purchase_plan(
+                best_plan,
+                raw_demands,
+                grocy_by_id,
+            )
+            if audit_res is not None:
+                if not audit_res.approved_ok and audit_res.issues:
+                    audit_warnings = [
+                        f"🤖 Auditoría LLM [{issue.merchant_id}/{issue.sku}]: {issue.reason}"
+                        for issue in audit_res.issues
+                    ]
+                    best_plan = replace(
+                        best_plan,
+                        warnings=(*best_plan.warnings, *audit_warnings),
+                    )
+                await self.store.async_record_audit(
+                    "planner",
+                    "llm_plan_audit",
+                    (
+                        f"quote_id={best_plan.quote_id} approved_ok={audit_res.approved_ok} "
+                        f"issues={len(audit_res.issues)}"
+                    ),
+                    ts=now_ts,
+                )
 
         # Compute deliverable runner-up Offer per demand for unit-price transparency
         winning_key_by_demand: dict[str, tuple[str, str]] = {

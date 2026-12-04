@@ -36,6 +36,7 @@ from .units import (
 
 if TYPE_CHECKING:
     from .dialog import UserDialogChannel
+    from .llm_assistant import LocalLlmAssistant
 
 type ConfirmedBy = Literal["auto", "owner", "order_history"]
 
@@ -1155,6 +1156,45 @@ def _ensure_unit_price(offer: Offer) -> Offer:
     return normalize_offer(offer)
 
 
+async def _llm_filter_candidates(
+    candidates: Sequence[tuple[Offer, MatchScoreBreakdown]],
+    *,
+    demand: Demand,
+    grocy_product: GrocyProduct | None,
+    llm_assistant: LocalLlmAssistant | None,
+    max_checks: int,
+    allow_auto: bool,
+) -> tuple[list[tuple[Offer, MatchScoreBreakdown]], list[tuple[Offer, MatchScoreBreakdown]]]:
+    """Run bounded local LLM semantic checks on unmapped candidate offers.
+
+    Returns ``(kept_auto_or_valid, demoted_to_ask)``. Never lets the LLM override
+    deterministic brand/type/SKU locks; rejects clear mismatches cleanly.
+    """
+    if llm_assistant is None or not candidates:
+        return list(candidates), []
+    kept: list[tuple[Offer, MatchScoreBreakdown]] = []
+    demoted: list[tuple[Offer, MatchScoreBreakdown]] = []
+    for idx, (offer, bd) in enumerate(candidates):
+        if idx >= max_checks:
+            kept.append((offer, bd))
+            continue
+        verdict_res = await llm_assistant.check_offer_match(
+            demand,
+            offer,
+            grocy_product=grocy_product,
+            score_total=bd.total,
+        )
+        if verdict_res is None or verdict_res.verdict == "accept":
+            kept.append((offer, bd))
+        elif verdict_res.verdict == "ask_owner":
+            if allow_auto:
+                demoted.append((offer, bd))
+            else:
+                kept.append((offer, bd))
+        # verdict == "reject" drops the candidate completely
+    return kept, demoted
+
+
 async def match_demand(
     demand: Demand,
     offers: Sequence[Offer],
@@ -1165,6 +1205,7 @@ async def match_demand(
     dialog: UserDialogChannel | None = None,
     config: MatcherConfig | None = None,
     now: datetime | None = None,
+    llm_assistant: LocalLlmAssistant | None = None,
 ) -> DemandMatchResult:
     """Execute the 4-stage deterministic matching pipeline per merchant (§7, AC-8)."""
     cfg = config or MatcherConfig()
@@ -1403,6 +1444,16 @@ async def match_demand(
                 if bd.in_band and bd.level == "same_brand_variant"
             ]
             agnostic_hits = in_band_hits or valid_agnostic
+            agnostic_demoted: list[tuple[Offer, MatchScoreBreakdown]] = []
+            if agnostic_hits and llm_assistant is not None:
+                agnostic_hits, agnostic_demoted = await _llm_filter_candidates(
+                    agnostic_hits,
+                    demand=effective_demand,
+                    grocy_product=grocy_product,
+                    llm_assistant=llm_assistant,
+                    max_checks=max(3, cfg.max_candidates_to_ask),
+                    allow_auto=True,
+                )
             if agnostic_hits:
                 for offer, bd in agnostic_hits:
                     matches.append(
@@ -1415,6 +1466,8 @@ async def match_demand(
                         )
                     )
                 continue
+        else:
+            agnostic_demoted = []
 
         scored.sort(
             key=lambda item: (
@@ -1435,6 +1488,17 @@ async def match_demand(
                 and (bd.level != "substitute" or (allow_subs and not effective_brand_lock))
             ]
         )
+        llm_demoted_auto: list[tuple[Offer, MatchScoreBreakdown]] = list(agnostic_demoted)
+        if auto_hits and llm_assistant is not None:
+            auto_hits, extra_demoted = await _llm_filter_candidates(
+                auto_hits,
+                demand=effective_demand,
+                grocy_product=grocy_product,
+                llm_assistant=llm_assistant,
+                max_checks=max(3, cfg.max_candidates_to_ask),
+                allow_auto=True,
+            )
+            llm_demoted_auto.extend(extra_demoted)
         if auto_hits:
             for offer, bd in auto_hits:
                 matches.append(
@@ -1463,6 +1527,11 @@ async def match_demand(
                 )
             ]
         )
+        seen_ask_skus = {o.sku for o, _ in ask_band}
+        for dem_offer, dem_bd in llm_demoted_auto:
+            if dem_offer.sku not in seen_ask_skus:
+                ask_band.append((dem_offer, dem_bd))
+                seen_ask_skus.add(dem_offer.sku)
         ask_band.sort(
             key=lambda item: (
                 0 if item[0].unit_price_norm is not None else 1,
@@ -1472,6 +1541,19 @@ async def match_demand(
                 item[0].sku,
             )
         )
+        if ask_band and llm_assistant is not None:
+            demoted_skus = {o.sku for o, _ in llm_demoted_auto}
+            to_check = [(o, bd) for o, bd in ask_band if o.sku not in demoted_skus]
+            kept_unchecked, _ = await _llm_filter_candidates(
+                to_check,
+                demand=effective_demand,
+                grocy_product=grocy_product,
+                llm_assistant=llm_assistant,
+                max_checks=max(3, cfg.max_candidates_to_ask),
+                allow_auto=False,
+            )
+            kept_skus = {o.sku for o, _ in kept_unchecked} | demoted_skus
+            ask_band = [(o, bd) for o, bd in ask_band if o.sku in kept_skus]
         owner_rejected = size_rejected
         ask_unconfirmed_top: tuple[Offer, MatchScoreBreakdown] | None = None
         if ask_band:
@@ -1577,6 +1659,15 @@ async def match_demand(
                     item[0].sku,
                 )
             )
+            if subs and llm_assistant is not None:
+                subs, _ = await _llm_filter_candidates(
+                    subs,
+                    demand=effective_demand,
+                    grocy_product=grocy_product,
+                    llm_assistant=llm_assistant,
+                    max_checks=max(3, cfg.max_candidates_to_ask),
+                    allow_auto=False,
+                )
             for offer, bd in subs:
                 matches.append(
                     Match(

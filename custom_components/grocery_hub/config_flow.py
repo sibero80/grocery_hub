@@ -28,6 +28,11 @@ from .const import (
     CONF_GROCY_URL,
     CONF_GROCY_VERIFY_SSL,
     CONF_LATITUDE,
+    CONF_LLM_ENABLED,
+    CONF_LLM_ENDPOINT,
+    CONF_LLM_MODEL,
+    CONF_LLM_STRICT_PLAN_AUDIT,
+    CONF_LLM_TIMEOUT_S,
     CONF_LONGITUDE,
     CONF_MATCHER_ASK_OWNER,
     CONF_MATCHER_AUTO_ACCEPT,
@@ -55,6 +60,11 @@ from .const import (
     DEFAULT_FALLBACK_CHANNEL,
     DEFAULT_GROCY_URL,
     DEFAULT_GROCY_VERIFY_SSL,
+    DEFAULT_LLM_ENABLED,
+    DEFAULT_LLM_ENDPOINT,
+    DEFAULT_LLM_MODEL,
+    DEFAULT_LLM_STRICT_PLAN_AUDIT,
+    DEFAULT_LLM_TIMEOUT_S,
     DEFAULT_MATCHER_ASK_OWNER,
     DEFAULT_MATCHER_AUTO_ACCEPT,
     DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
@@ -108,6 +118,11 @@ def default_config_values() -> dict[str, Any]:
         CONF_MATCHER_AUTO_ACCEPT: DEFAULT_MATCHER_AUTO_ACCEPT,
         CONF_MATCHER_ASK_OWNER: DEFAULT_MATCHER_ASK_OWNER,
         CONF_MATCHER_BOOTSTRAP_THRESHOLD: DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
+        CONF_LLM_ENABLED: DEFAULT_LLM_ENABLED,
+        CONF_LLM_ENDPOINT: DEFAULT_LLM_ENDPOINT,
+        CONF_LLM_MODEL: DEFAULT_LLM_MODEL,
+        CONF_LLM_TIMEOUT_S: DEFAULT_LLM_TIMEOUT_S,
+        CONF_LLM_STRICT_PLAN_AUDIT: DEFAULT_LLM_STRICT_PLAN_AUDIT,
     }
     for merchant_id in SUPPORTED_MERCHANTS:
         defaults[RATE_LIMIT_INTERVAL_KEYS[merchant_id]] = DEFAULT_RATE_LIMIT_INTERVAL_S
@@ -431,6 +446,38 @@ def _settings_schema_dict(defaults: Mapping[str, Any]) -> dict[Any, Any]:
                 default=int(defaults.get(cap_key, DEFAULT_DAILY_CAP)),
             )
         ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=50000))
+    fields[
+        vol.Optional(
+            CONF_LLM_ENABLED,
+            default=bool(defaults.get(CONF_LLM_ENABLED, DEFAULT_LLM_ENABLED)),
+        )
+    ] = bool
+    fields[
+        vol.Optional(
+            CONF_LLM_ENDPOINT,
+            default=str(defaults.get(CONF_LLM_ENDPOINT, DEFAULT_LLM_ENDPOINT)),
+        )
+    ] = str
+    fields[
+        vol.Optional(
+            CONF_LLM_MODEL,
+            default=str(defaults.get(CONF_LLM_MODEL, DEFAULT_LLM_MODEL)),
+        )
+    ] = str
+    fields[
+        vol.Optional(
+            CONF_LLM_TIMEOUT_S,
+            default=float(defaults.get(CONF_LLM_TIMEOUT_S, DEFAULT_LLM_TIMEOUT_S)),
+        )
+    ] = vol.All(vol.Coerce(float), vol.Range(min=2.0, max=120.0))
+    fields[
+        vol.Optional(
+            CONF_LLM_STRICT_PLAN_AUDIT,
+            default=bool(
+                defaults.get(CONF_LLM_STRICT_PLAN_AUDIT, DEFAULT_LLM_STRICT_PLAN_AUDIT)
+            ),
+        )
+    ] = bool
     return fields
 
 
@@ -520,6 +567,13 @@ def validate_settings_input(user_input: Mapping[str, Any]) -> dict[str, str]:
         if interval < 0.5 or cap < 1:
             errors["base"] = "invalid_rate_limit"
             break
+
+    llm_enabled = bool(user_input.get(CONF_LLM_ENABLED, DEFAULT_LLM_ENABLED))
+    llm_endpoint = str(user_input.get(CONF_LLM_ENDPOINT, "")).strip()
+    if (llm_enabled and not llm_endpoint) or (
+        llm_endpoint and not llm_endpoint.startswith(("http://", "https://"))
+    ):
+        errors[CONF_LLM_ENDPOINT] = "invalid_llm_endpoint"
 
     return errors
 

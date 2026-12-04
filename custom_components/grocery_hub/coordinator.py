@@ -33,6 +33,11 @@ from .const import (
     CONF_GROCY_URL,
     CONF_GROCY_VERIFY_SSL,
     CONF_LATITUDE,
+    CONF_LLM_ENABLED,
+    CONF_LLM_ENDPOINT,
+    CONF_LLM_MODEL,
+    CONF_LLM_STRICT_PLAN_AUDIT,
+    CONF_LLM_TIMEOUT_S,
     CONF_LONGITUDE,
     CONF_MATCHER_ASK_OWNER,
     CONF_MATCHER_AUTO_ACCEPT,
@@ -56,6 +61,10 @@ from .const import (
     DEFAULT_FALLBACK_CHANNEL,
     DEFAULT_GROCY_URL,
     DEFAULT_GROCY_VERIFY_SSL,
+    DEFAULT_LLM_ENABLED,
+    DEFAULT_LLM_MODEL,
+    DEFAULT_LLM_STRICT_PLAN_AUDIT,
+    DEFAULT_LLM_TIMEOUT_S,
     DEFAULT_MATCHER_ASK_OWNER,
     DEFAULT_MATCHER_AUTO_ACCEPT,
     DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD,
@@ -106,6 +115,11 @@ from .core.grocy_client import GrocyClient, GrocyProductGroup
 from .core.grocy_client import GrocyProduct as ClientGrocyProduct
 from .core.http_client import ManagedHttpSessionFactory
 from .core.invariants import LoginAttemptGuard
+from .core.llm_assistant import (
+    LocalLlmAssistant,
+    LocalLlmConfig,
+    OpenAiLocalLlmAssistant,
+)
 from .core.matcher import (
     BootstrapResult,
     GrocyProduct,
@@ -135,7 +149,12 @@ from .core.models import (
 )
 from .core.money import Money, ensure_money, format_cop
 from .core.optimizer import OptimizerConfig
-from .core.planner import PlannerConfig, QuotePlanner, QuoteResult, parse_shopping_list
+from .core.planner import (
+    PlannerConfig,
+    QuotePlanner,
+    QuoteResult,
+    parse_shopping_list_with_llm,
+)
 from .core.ratelimit import (
     BOGOTA_TZ,
     MerchantBudgetStatus,
@@ -408,6 +427,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         adapters: Mapping[str, MerchantAdapter] | None = None,
         grocy_client: GrocyClient | None = None,
         dialog_channel: UserDialogChannel | None = None,
+        llm_assistant: LocalLlmAssistant | None = None,
         now_wall: Callable[[], datetime] | None = None,
     ) -> None:
         super().__init__(
@@ -493,6 +513,9 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     ),
                 )
 
+        self.llm_assistant: LocalLlmAssistant | None = (
+            llm_assistant if llm_assistant is not None else self._build_llm_assistant()
+        )
         self._whatsapp_channel: WhatsAppOwnerChannel | None = None
         self._ingest_tasks: set[asyncio.Task[Any]] = set()
         self._ingest_lock = asyncio.Lock()
@@ -521,6 +544,9 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         optimizer_cfg = OptimizerConfig(
             max_merchants=int(self._config.get(CONF_MAX_MERCHANTS, DEFAULT_MAX_MERCHANTS)),
         )
+        strict_audit = bool(
+            self._config.get(CONF_LLM_STRICT_PLAN_AUDIT, DEFAULT_LLM_STRICT_PLAN_AUDIT)
+        )
         self.planner = QuotePlanner(
             adapters=self.adapters,
             store=self.store,
@@ -529,8 +555,10 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             config=PlannerConfig(
                 matcher_config=matcher_cfg,
                 optimizer_config=optimizer_cfg,
+                strict_plan_audit=strict_audit,
             ),
             clock=self._now_wall,
+            llm_assistant=self.llm_assistant,
         )
 
         self._canary_state: dict[str, dict[str, Any]] = {
@@ -659,6 +687,22 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 )
         return built
 
+    def _build_llm_assistant(self) -> LocalLlmAssistant | None:
+        if not bool(self._config.get(CONF_LLM_ENABLED, DEFAULT_LLM_ENABLED)):
+            return None
+        endpoint = str(self._config.get(CONF_LLM_ENDPOINT, "")).strip()
+        if not endpoint:
+            return None
+        cfg = LocalLlmConfig(
+            endpoint=endpoint,
+            model=str(self._config.get(CONF_LLM_MODEL, DEFAULT_LLM_MODEL)),
+            timeout_s=float(self._config.get(CONF_LLM_TIMEOUT_S, DEFAULT_LLM_TIMEOUT_S)),
+            strict_plan_audit=bool(
+                self._config.get(CONF_LLM_STRICT_PLAN_AUDIT, DEFAULT_LLM_STRICT_PLAN_AUDIT)
+            ),
+        )
+        return OpenAiLocalLlmAssistant(cfg, logger=_LOGGER)
+
     def _build_dialog_channel(self) -> UserDialogChannel:
         fallback_mode = str(
             self._config.get(CONF_FALLBACK_CHANNEL, DEFAULT_FALLBACK_CHANNEL)
@@ -701,6 +745,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             authorized_owner_numbers=owner_numbers,
             approval_mode=approval_mode,
             on_incoming_message=self._on_whatsapp_incoming if ingest_enabled else None,
+            llm_assistant=self.llm_assistant,
             now_wall=self._now_wall,
             logger=_LOGGER,
         )
@@ -1100,9 +1145,10 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 await self.async_initialize()
                 await self._async_refresh_grocy_catalog()
                 matcher_products = self._build_matcher_products()
-                demands, unparsed = parse_shopping_list(
+                demands, unparsed = await parse_shopping_list_with_llm(
                     msg.text,
                     grocy_products=matcher_products,
+                    llm_assistant=self.llm_assistant,
                 )
                 if not demands:
                     return
@@ -1159,7 +1205,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                                 )
 
                 quote_out = await self.async_quote_list(
-                    items_text_or_demands=msg.text,
+                    items_text_or_demands=demands,
                     use_grocy_shopping_list=False,
                     request_approval=True,
                     on_progress=_report_progress,
@@ -1175,7 +1221,10 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     {
                         "is_group": msg.is_group,
                         "item_count": len(demands),
-                        "unparsed_count": len(quote_out.get("unparsed_lines", ())),
+                        "unparsed_count": max(
+                            len(unparsed),
+                            len(quote_out.get("unparsed_lines", ())),
+                        ),
                         "quote_id": plan_dict["quote_id"],
                         "total": plan_dict["total"],
                         "approved": approved,
@@ -1637,7 +1686,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
     async def async_quote_list(
         self,
         *,
-        items_text_or_demands: str | None = None,
+        items_text_or_demands: str | Sequence[Demand] | None = None,
         use_grocy_shopping_list: bool = True,
         request_approval: bool = False,
         on_progress: ProgressCallback | None = None,
@@ -1648,7 +1697,11 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         await self._async_refresh_grocy_catalog()
         matcher_products = self._build_matcher_products()
 
-        quote_input: str | list[Demand] = (items_text_or_demands or "").strip()
+        quote_input: str | list[Demand]
+        if items_text_or_demands is None or isinstance(items_text_or_demands, str):
+            quote_input = (items_text_or_demands or "").strip()
+        else:
+            quote_input = list(items_text_or_demands)
         if not quote_input and use_grocy_shopping_list and self.grocy_client is not None:
             sl_items = await self.grocy_client.get_shopping_list(use_cache=False)
             grocy_demands: list[Demand] = []
