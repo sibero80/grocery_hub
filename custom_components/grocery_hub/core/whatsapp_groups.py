@@ -150,6 +150,38 @@ def parse_whatsapp_groups_payload(
     return sorted(by_jid.values(), key=lambda g: (g.name.casefold(), g.jid))
 
 
+def parse_group_owner_lids(payload: Any) -> list[str]:  # noqa: ANN401
+    """Extract normalized group owner/superadmin JIDs/LIDs from `/groups/info` JSON."""
+    if not isinstance(payload, Mapping):
+        return []
+    candidates: list[str] = []
+    for key in ("owner", "ownerPn"):
+        raw = payload.get(key)
+        if isinstance(raw, str) and raw.strip():
+            candidates.append(normalize_whatsapp_jid(raw))
+
+    participants = payload.get("participants")
+    if isinstance(participants, Sequence) and not isinstance(participants, str | bytes):
+        for part in participants:
+            if not isinstance(part, Mapping):
+                continue
+            admin = str(part.get("admin") or "").strip().lower()
+            if admin == "superadmin":
+                for p_key in ("id", "phoneNumber", "lid", "jid"):
+                    raw_p = part.get(p_key)
+                    if isinstance(raw_p, str) and raw_p.strip():
+                        candidates.append(normalize_whatsapp_jid(raw_p))
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for cand in candidates:
+        digits = extract_phone_digits(cand)
+        if digits and digits not in seen:
+            seen.add(digits)
+            deduped.append(cand)
+    return deduped
+
+
 def _urllib_get_json(
     url: str,
     headers: dict[str, str],
@@ -257,6 +289,61 @@ class WhatsAppGroupDiscoveryClient:
                     return []
         return []
 
+    async def fetch_group_owner_lids(
+        self,
+        base_url: str,
+        group_jid: str,
+        *,
+        api_key: str | RedactedSecret | None = None,
+        session_id: str = "default",
+        timeout_s: float = 8.0,
+    ) -> list[str]:
+        """Fetch owner/superadmin JIDs/LIDs for `group_jid` via FaserF `/groups/info`."""
+        clean_url = base_url.strip().rstrip("/")
+        norm_jid = normalize_whatsapp_jid(group_jid)
+        if not clean_url.startswith(("http://", "https://")) or not is_group_jid(norm_jid):
+            return []
+
+        secret_obj: RedactedSecret | None
+        if isinstance(api_key, RedactedSecret):
+            secret_obj = api_key
+        elif isinstance(api_key, str) and api_key.strip():
+            secret_obj = RedactedSecret(api_key.strip())
+        else:
+            secret_obj = None
+
+        extra_secrets: tuple[RedactedSecret, ...] = (secret_obj,) if secret_obj else ()
+        headers: dict[str, str] = {"Accept": "application/json"}
+        if secret_obj is not None:
+            headers["X-Auth-Token"] = secret_obj.reveal()
+
+        params = {
+            "jid": norm_jid,
+            "session_id": session_id.strip() or "default",
+        }
+        url = f"{clean_url}/groups/info"
+        try:
+            status, raw_text = await self._http_get(
+                url,
+                headers=headers,
+                params=params,
+                timeout_s=timeout_s,
+            )
+            if status >= 400:
+                self._logger.warning(
+                    "WhatsApp /groups/info returned HTTP %d",
+                    status,
+                )
+                return []
+            payload = json.loads(raw_text) if raw_text.strip() else {}
+            return parse_group_owner_lids(payload)
+        except (OSError, TimeoutError, ValueError) as exc:
+            self._logger.warning(
+                "WhatsApp /groups/info failed: %s",
+                redact_text(str(exc) or type(exc).__name__, extra_secrets=extra_secrets),
+            )
+            return []
+
 
 __all__ = [
     "GROUP_JID_SUFFIX",
@@ -267,6 +354,7 @@ __all__ = [
     "extract_phone_digits",
     "is_group_jid",
     "normalize_whatsapp_jid",
+    "parse_group_owner_lids",
     "parse_owner_numbers",
     "parse_whatsapp_groups_payload",
 ]

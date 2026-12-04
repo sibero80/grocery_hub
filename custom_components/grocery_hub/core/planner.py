@@ -26,12 +26,14 @@ from .invariants import (
     validate_cart_mutation_gate,
 )
 from .matcher import (
+    USO_SEARCH_WORDS,
     ConfirmedBy,
     GrocyProduct,
     MatcherConfig,
     ProposedGrocyProduct,
     SkuMapping,
     SkuMapStore,
+    _has_incompatible_attributes,
     match_demand,
     resolve_brand_policy,
     token_set_similarity,
@@ -44,7 +46,6 @@ from .models import (
     Demand,
     Match,
     MerchantPlan,
-    NormUnit,
     Offer,
     PlanApproval,
     PlanItem,
@@ -67,6 +68,8 @@ from .optimizer import (
 )
 from .units import (
     extract_attributes,
+    extract_dimensions,
+    format_unit_price,
     normalize_offer,
     normalize_text,
     parse_pack_optional,
@@ -398,21 +401,27 @@ def _link_grocy_product(
     demand_attrs = extract_attributes(demand.raw_text)
     demand_core = demand_tokens.core_tokens or demand_tokens.tokens
     best_gp: GrocyProduct | None = None
-    best_rank: tuple[float, int, int, int, int] = (-1.0, 0, 0, 0, 0)
+    best_rank: tuple[float, int, int, int, int, int] = (-1.0, 0, 0, 0, 0, 0)
 
     for gp in sorted(grocy_products, key=lambda p: p.id):
         gp_text = " ".join(
-            part for part in (gp.name, gp.brand or "", gp.variant or "", gp.size_text or "") if part
+            part
+            for part in (
+                gp.name,
+                gp.brand or "",
+                gp.variant or "",
+                gp.size_text if gp.size_text and not parse_pack_optional(gp.name) else "",
+            )
+            if part
         )
         gp_tokens = tokenize_product(gp_text)
         gp_attrs = extract_attributes(gp_text)
-        # Do not auto-link across conflicting dietary or grade attributes
+        # Do not auto-link across conflicting dietary, dimension, usage, or grade attributes
         if (
             ("deslactosada" in demand_attrs) != ("deslactosada" in gp_attrs)
             or ("sin_azucar" in demand_attrs) != ("sin_azucar" in gp_attrs)
             or ("condensada" in demand_attrs) != ("condensada" in gp_attrs)
-            or ("aaa" in demand_attrs and "aa" in gp_attrs and "aaa" not in gp_attrs)
-            or ("aa" in demand_attrs and "aaa" in gp_attrs and "aa" not in gp_attrs)
+            or _has_incompatible_attributes(demand_attrs, gp_attrs)
         ):
             continue
         full_score = token_set_similarity(
@@ -429,6 +438,7 @@ def _link_grocy_product(
         policy = resolve_brand_policy(gp)
         cand_rank = (
             score,
+            len(demand_attrs & gp_attrs),
             1 if gp.is_generic_parent else 0,
             1 if policy == "brand_agnostic" else 0,
             1 if gp.watch_price else 0,
@@ -550,10 +560,134 @@ def parse_shopping_list(
             qty=qty,
             unit=unit,
         )
-        linked_demand, _ = _link_grocy_product(demand, grocy_products)
-        demands.append(linked_demand)
+        linked, _ = _link_grocy_product(demand, grocy_products)
+        demands.append(linked)
 
     return demands, unparsed
+
+
+def _singularize_es(tok: str) -> str:
+    if len(tok) >= 5 and tok.endswith("s") and not tok.endswith(("ss", "us", "is")):
+        return tok[:-1]
+    return tok
+
+
+def find_ambiguous_grocy_candidates(
+    demand: Demand,
+    grocy_products: Sequence[GrocyProduct],
+    *,
+    max_candidates: int = 6,
+) -> list[GrocyProduct]:
+    """Return Grocy products when a generic demand matches multiple sizes/types."""
+    if demand.grocy_product_id is not None or not grocy_products:
+        return []
+
+    demand_attrs = extract_attributes(demand.raw_text)
+    if any(a.startswith(("dim:", "uso_", "tam_")) for a in demand_attrs):
+        return []
+
+    d_tokens = tokenize_product(demand.raw_text)
+    d_all_sing = {_singularize_es(t) for t in d_tokens.tokens}
+    d_core_sing = {
+        _singularize_es(t)
+        for t in (d_tokens.core_tokens or d_tokens.tokens)
+        if _singularize_es(t) not in {"bolsa", "rollo", "paquete"}
+    }
+    if not d_core_sing:
+        return []
+
+    present_ids = {gp.id for gp in grocy_products}
+    is_trash_bag_query = "basura" in d_all_sing
+
+    candidates: list[GrocyProduct] = []
+    for gp in sorted(grocy_products, key=lambda p: (p.name.casefold(), p.id)):
+        if gp.parent_product_id is not None and gp.parent_product_id in present_ids:
+            continue
+        gp_full_text = " ".join(
+            part for part in (gp.name, gp.brand or "", gp.variant or "", gp.size_text or "") if part
+        )
+        gp_attrs = extract_attributes(gp_full_text)
+        if _has_incompatible_attributes(demand_attrs, gp_attrs):
+            continue
+        if demand_attrs and not (demand_attrs <= gp_attrs):
+            continue
+
+        gp_tokens = tokenize_product(gp_full_text)
+        gp_name_tokens = tokenize_product(gp.name, brand=gp.brand)
+        gp_all_sing = {_singularize_es(t) for t in gp_tokens.tokens} | set(gp_tokens.packaging)
+        gp_name_sing = {_singularize_es(t) for t in gp_name_tokens.tokens} | set(
+            gp_name_tokens.packaging
+        )
+
+        if is_trash_bag_query:
+            has_bag = "bolsa" in gp_all_sing or "bolsa" in gp_tokens.packaging
+            matched = "basura" in gp_all_sing or (
+                has_bag and bool(gp_all_sing & {"papelera", "mascota"})
+            )
+        else:
+            matched = d_core_sing <= gp_name_sing
+        if matched:
+            candidates.append(gp)
+
+    if len(candidates) < 2:
+        return []
+
+    # Confirm candidates meaningfully differ in dimension, usage, pack size, or attributes.
+    distinct_sigs: set[tuple[tuple[str, ...], tuple[str, ...], str | None, str | None]] = set()
+    for gp in candidates:
+        gp_text = f"{gp.name} {gp.variant or ''} {gp.size_text or ''}"
+        attrs = extract_attributes(gp_text)
+        dims = tuple(sorted(a for a in attrs if a.startswith("dim:")))
+        other_attrs = tuple(sorted(a for a in attrs if not a.startswith("dim:")))
+        pack = parse_pack_optional(gp.size_text or gp.name)
+        pack_sig = f"{pack.norm_unit}:{pack.base_amount:g}" if pack is not None else None
+        distinct_sigs.add((dims, other_attrs, pack_sig, gp.brand.lower() if gp.brand else None))
+
+    if len(distinct_sigs) < 2:
+        return []
+    return candidates[:max_candidates]
+
+
+def _link_chosen_grocy_product(demand: Demand, chosen_gp: GrocyProduct) -> Demand:
+    eff_policy = resolve_brand_policy(chosen_gp, demand)
+    gp_full = f"{chosen_gp.name} {chosen_gp.size_text or ''}"
+    dims = extract_dimensions(gp_full)
+    attrs = extract_attributes(gp_full)
+    req_list: list[str] = list(chosen_gp.required_attributes)
+    for d in sorted(dims):
+        dim_short = d.removeprefix("dim:")
+        if dim_short not in req_list:
+            req_list.append(dim_short)
+    for attr in sorted(attrs):
+        if attr.startswith("uso_"):
+            word = USO_SEARCH_WORDS.get(attr, attr)
+            if word not in req_list:
+                req_list.append(word)
+
+    search_raw = chosen_gp.name
+    if eff_policy == "brand_agnostic" and chosen_gp.brand:
+        pattern = rf"\b{re.escape(chosen_gp.brand.strip())}\b"
+        stripped = re.sub(pattern, "", search_raw, flags=re.IGNORECASE)
+        stripped = re.sub(r"\s+", " ", stripped).strip()
+        if stripped:
+            search_raw = stripped
+
+    enriched_base = Demand(
+        request_item_id=demand.request_item_id,
+        raw_text=search_raw,
+        qty=demand.qty,
+        grocy_product_id=chosen_gp.id,
+        unit=demand.unit,
+        allow_substitutes=demand.allow_substitutes and chosen_gp.allow_substitutes,
+        brand_lock=demand.brand_lock or (eff_policy == "brand_locked"),
+        brand_policy=eff_policy,
+        required_attributes=tuple(dict.fromkeys(req_list)),
+        preferred_pack_size=(
+            chosen_gp.size_text if parse_pack_optional(search_raw) is None else None
+        ),
+    )
+    linked, _ = _link_grocy_product(enriched_base, [chosen_gp])
+    return linked
 
 
 async def resolve_cart_policies(
@@ -970,22 +1104,6 @@ async def refresh_plan_if_stale(
     return repriced, True
 
 
-_UNIT_SUFFIX_LABELS: Final[dict[str, str]] = {
-    "unit": "/u",
-    "100g": "/100g",
-    "L": "/L",
-    "m": "/m",
-}
-
-
-def _format_unit_price(unit_price_norm: Money | None, norm_unit: NormUnit | None) -> str:
-    """Format normalized unit price like '$727/u' or '$1.200/100g'."""
-    if unit_price_norm is None or norm_unit is None:
-        return ""
-    suffix = _UNIT_SUFFIX_LABELS.get(norm_unit, f"/{norm_unit}")
-    return f"{format_cop(unit_price_norm)}{suffix}"
-
-
 async def request_plan_approval(
     plan: PurchasePlan,
     dialog: UserDialogChannel,
@@ -1025,7 +1143,7 @@ async def request_plan_approval(
         )
         item_lines: list[str] = []
         for item in mp.items[:8]:
-            unit_str = _format_unit_price(item.unit_price_norm, item.norm_unit)
+            unit_str = format_unit_price(item.unit_price_norm, item.norm_unit)
             price_part = (
                 f"{format_cop(item.line_total)} · {unit_str}"
                 if unit_str
@@ -1034,7 +1152,7 @@ async def request_plan_approval(
             item_lines.append(f"  • {item.qty}x {item.name} ({price_part})")
             if runner_ups is not None and item.demand_id in runner_ups:
                 alt = runner_ups[item.demand_id]
-                alt_unit = _format_unit_price(alt.unit_price_norm, alt.norm_unit)
+                alt_unit = format_unit_price(alt.unit_price_norm, alt.norm_unit)
                 alt_price = (
                     f"{format_cop(alt.price)} · {alt_unit}"
                     if alt_unit
@@ -1666,6 +1784,41 @@ class QuotePlanner:
         proposed_grocy: list[ProposedGrocyProduct] = []
         pending_qids: list[str] = []
 
+        # Disambiguate generic demands against Grocy multi-size catalog before searching
+        disambiguated_demands: list[Demand] = []
+        for demand in raw_demands:
+            ambiguous = find_ambiguous_grocy_candidates(demand, grocy_products)
+            if len(ambiguous) < 2:
+                disambiguated_demands.append(demand)
+                continue
+            disambig_qid = f"grocy_disambig:{resolved_quote_id}:{demand.request_item_id}"
+            options = [
+                DialogOption(id=str(gp.id), label=gp.name)
+                for gp in ambiguous
+            ]
+            options.append(DialogOption(id="__other__", label="Otra / buscar sin filtrar"))
+            ans = await self.dialog.ask_choice(
+                disambig_qid,
+                f"'{demand.raw_text}' coincide con varios tamaños/tipos en tu catálogo. "
+                "¿Cuál necesitas?",
+                options,
+                self.config.matcher_config.ask_timeout_s,
+                None,
+            )
+            if ans.timed_out or ans.value is None:
+                pending_qids.append(disambig_qid)
+                disambiguated_demands.append(demand)
+                continue
+            if ans.value == "__other__":
+                disambiguated_demands.append(demand)
+                continue
+            chosen_gp = next((gp for gp in ambiguous if str(gp.id) == ans.value), None)
+            if chosen_gp is not None:
+                disambiguated_demands.append(_link_chosen_grocy_product(demand, chosen_gp))
+            else:
+                disambiguated_demands.append(demand)
+        raw_demands = disambiguated_demands
+
         # Collect candidate offers first (merchant-outer) so progress notifications are concise
         offers_per_demand: dict[str, list[Offer]] = {
             d.request_item_id: [] for d in raw_demands
@@ -2035,7 +2188,10 @@ class QuotePlanner:
                 alt_candidates.sort(
                     key=lambda m: (m.offer.price, m.offer.merchant_id, m.offer.sku)
                 )
-            runner_up_by_demand[d_id] = alt_candidates[0].offer
+            alt_offer = alt_candidates[0].offer
+            if alt_offer.unit_price_norm is None or alt_offer.norm_unit is None:
+                alt_offer = normalize_offer(alt_offer)
+            runner_up_by_demand[d_id] = alt_offer
 
         # Step 8: Persist quote and audit log
         await self.store.async_save_quote(

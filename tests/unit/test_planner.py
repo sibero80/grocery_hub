@@ -34,6 +34,7 @@ from custom_components.grocery_hub.core.planner import (
     PlannerConfig,
     QuotePlanner,
     StaleQuoteError,
+    find_ambiguous_grocy_candidates,
     find_stale_items,
     parse_shopping_list,
     populate_carts,
@@ -1046,4 +1047,124 @@ async def test_planner_links_brand_agnostic_eggs_and_formats_runner_up() -> None
     prompt = str(dialog.asked_questions[-1]["text"])
     assert "/u)" in prompt
     assert "↳ alt: Huevos Kikes AAA x15" in prompt
+    store.close()
+
+
+@pytest.mark.asyncio
+async def test_planner_disambiguates_grocy_multi_size_bags_before_searching() -> None:
+    store = GroceryStore(":memory:")
+    catalog = [
+        GrocyProduct(id=14, name="Filete de Pechuga en Bolsa"),
+        GrocyProduct(
+            id=18,
+            name="Bolsa de Basura 65x80 cm",
+            size_text="65x80 cm",
+            category="Aseo Casa",
+        ),
+        GrocyProduct(
+            id=41,
+            name="Bolsa Papelera Blanco Aroma 46x46 cm x30 und",
+            size_text="30 und",
+            category="Aseo Casa",
+        ),
+        GrocyProduct(
+            id=114,
+            name="Bolsas Mascota x50 und",
+            size_text="50 und",
+            category="Aseo Casa",
+        ),
+        GrocyProduct(
+            id=112,
+            name="Bolsa de Hielo Iglú 3 kg",
+            brand="Iglú",
+            size_text="3000 g",
+        ),
+        GrocyProduct(
+            id=37,
+            name="Mantequilla con Sal Colanta 250 g",
+            brand="Colanta",
+            variant="Con Sal",
+            size_text="250 g",
+        ),
+        GrocyProduct(
+            id=142,
+            name="Mantequilla Sin Sal Alpina 250 g",
+            brand="Alpina",
+            variant="Sin Sal",
+            size_text="250 g",
+        ),
+    ]
+    d_bag, _ = parse_shopping_list("bolsas basuras", grocy_products=catalog)
+    bag_cands = find_ambiguous_grocy_candidates(d_bag[0], catalog)
+    assert [c.id for c in bag_cands] == [18, 41, 114]
+
+    d_butter, _ = parse_shopping_list("mantequilla", grocy_products=catalog)
+    butter_cands = find_ambiguous_grocy_candidates(d_butter[0], catalog)
+    assert [c.id for c in butter_cands] == [37, 142]
+
+    euro = MockMerchantAdapter(
+        id="euro",
+        offers=[
+            Offer(
+                merchant_id="euro",
+                sku="EU-PAPELERA",
+                name="Bolsa Papelera Lavanda 46x46 cm x30 und",
+                price=580_000,
+                observed_at=_NOW,
+            ),
+            Offer(
+                merchant_id="euro",
+                sku="EU-65X80",
+                name="Bolsa de Basura Rollo 65x80 cm x10 und",
+                price=356_000,
+                observed_at=_NOW,
+            ),
+        ],
+        shipping_fee=0,
+        min_order=0,
+    )
+    exito = MockMerchantAdapter(
+        id="exito",
+        offers=[
+            Offer(
+                merchant_id="exito",
+                sku="EX-51X76",
+                name="Bolsa para basura apartamento 51x76 cm x10 und",
+                price=205_000,
+                observed_at=_NOW,
+            ),
+            Offer(
+                merchant_id="exito",
+                sku="EX-65X80",
+                name="Bolsa Basura Grande 65x80 cm x10 und",
+                price=320_000,
+                observed_at=_NOW,
+            ),
+        ],
+        shipping_fee=0,
+        min_order=0,
+    )
+    dialog = MockDialogChannel(
+        scripted_answers={"grocy_disambig:q-bag-disambig:item-001": "18"}
+    )
+    planner = QuotePlanner(
+        adapters={"euro": euro, "exito": exito},
+        store=store,
+        cache=ResponseCache(now_wall=lambda: _NOW),
+        dialog=dialog,
+        clock=lambda: _NOW,
+    )
+    res = await planner.quote_list(
+        "bolsas basuras",
+        address=_ADDR,
+        grocy_products=catalog,
+        quote_id="q-bag-disambig",
+    )
+    assert res.demands[0].grocy_product_id == 18
+    assert "65x80" in res.demands[0].required_attributes
+    assert res.proposed_grocy_products == ()
+    assert res.plan.per_merchant[0].merchant == "exito"
+    assert res.plan.per_merchant[0].items[0].sku == "EX-65X80"
+    assert res.runner_up_by_demand["item-001"].sku == "EU-65X80"
+    assert res.runner_up_by_demand["item-001"].unit_price_norm == 35_600
     store.close()

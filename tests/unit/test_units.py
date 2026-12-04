@@ -12,6 +12,9 @@ from custom_components.grocery_hub.core.models import Offer
 from custom_components.grocery_hub.core.units import (
     PackSpec,
     extract_attributes,
+    extract_dimensions,
+    format_offer_price,
+    format_unit_price,
     is_total_pack_measure,
     normalize_offer,
     normalize_unit_price,
@@ -345,3 +348,31 @@ def test_egg_grade_and_attribute_extraction() -> None:
     assert "tipo_a" in extract_attributes("Huevos tipo A x12")
     assert "jumbo" in extract_attributes("Huevos Jumbo Kikes x12")
     assert "tipo_a" not in extract_attributes("Aceite a granel 1L")
+
+
+def test_dimension_usage_extraction_and_offer_price_formatting() -> None:
+    assert extract_dimensions("Bolsa de Basura 65x80 cm") == frozenset({"dim:65x80"})
+    assert extract_dimensions("BOLSA BASURA ROLLO 65X80 x 10U") == frozenset({"dim:65x80"})
+    assert extract_dimensions("Bolsa para basura apartamento 51x76 cm") == frozenset({"dim:51x76"})
+    # Must NOT treat count x mass/volume as physical dimensions
+    assert extract_dimensions("Panelita Copelia Dulce con Leche 12x20 g") == frozenset()
+    assert extract_dimensions("Leche Colanta 6x1000 ml") == frozenset()
+
+    papelera_attrs = extract_attributes("BOLSA BASURA PAPELERA LAVANDA *30UND")
+    assert "uso_papelera" in papelera_attrs
+    assert "uso_mascota" in extract_attributes("Bolsas Mascota x50 und")
+    assert "con_sal" in extract_attributes("Mantequilla con Sal Colanta 250 g")
+    assert "sin_sal" in extract_attributes("Mantequilla Sin Sal Alpina 250 g")
+
+    assert format_unit_price(782_000, "100g") == "$7.820/100g"
+    assert format_unit_price(35_600, "unit") == "$356/u"
+    assert format_unit_price(None, "unit") == ""
+
+    butter = Offer(
+        merchant_id="exito",
+        sku="B1",
+        name="Mantequilla ALPINA sin sal (250 gr)",
+        price=1_955_000,
+        observed_at=datetime.now(tz=UTC),
+    )
+    assert format_offer_price(butter) == "$19.550 · $7.820/100g"

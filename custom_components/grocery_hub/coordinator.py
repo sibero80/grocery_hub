@@ -154,6 +154,7 @@ from .core.whatsapp_groups import parse_owner_numbers
 from .whatsapp_bridge import (
     async_detect_whatsapp_send_schema,
     async_discover_whatsapp_accounts,
+    async_resolve_group_owner_lids,
 )
 
 if TYPE_CHECKING:
@@ -1027,6 +1028,21 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                         for filt in _LOGGER.filters:
                             if isinstance(filt, RedactingLogFilter):
                                 filt.update_secrets(self.redaction_secrets())
+            if self._whatsapp_channel.is_group_target:
+                wa_target = str(self._config.get(CONF_WHATSAPP_TARGET, "")).strip()
+                wa_account = str(self._config.get(CONF_WHATSAPP_ACCOUNT, "")).strip() or None
+                owner_lids = await async_resolve_group_owner_lids(
+                    self.hass,
+                    wa_target,
+                    account_number=wa_account,
+                )
+                if owner_lids:
+                    self._whatsapp_channel.set_authorized_owner_lids(
+                        [RedactedSecret(lid) for lid in owner_lids]
+                    )
+                    for filt in _LOGGER.filters:
+                        if isinstance(filt, RedactingLogFilter):
+                            filt.update_secrets(self.redaction_secrets())
             if bool(
                 self._config.get(CONF_WHATSAPP_INGEST_ENABLED, DEFAULT_WHATSAPP_INGEST_ENABLED)
             ):

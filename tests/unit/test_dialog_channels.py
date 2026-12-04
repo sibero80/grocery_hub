@@ -28,6 +28,7 @@ from custom_components.grocery_hub.core.dialog_channels import (
 )
 from custom_components.grocery_hub.core.models import Option
 from custom_components.grocery_hub.core.secrets import RedactedSecret
+from custom_components.grocery_hub.core.whatsapp_groups import parse_group_owner_lids
 
 pytestmark = pytest.mark.unit
 
@@ -738,6 +739,77 @@ async def test_resolve_future_threadsafe_from_worker_thread() -> None:
     driver = asyncio.create_task(_trigger())
     ans = await channel.ask_choice(
         "plan_approval:q-thread:abc",
+        "¿Aprobar?",
+        [Option(id="approve", label="Aprobar"), Option(id="reject", label="Rechazar")],
+        timeout_s=5,
+        default="reject",
+    )
+    await driver
+    assert ans.value == "approve"
+    channel.close()
+
+
+def test_parse_group_owner_lids_extracts_superadmin_and_owner_only() -> None:
+    payload = {
+        "id": "120363999000@g.us",
+        "owner": "111222333444@lid",
+        "participants": [
+            {"id": "555666777888@lid", "username": "bot", "admin": None},
+            {"id": "111222333444@lid", "username": "owner", "admin": "superadmin"},
+            {"id": "999000111222@lid", "username": "member", "admin": None},
+        ],
+    }
+    assert parse_group_owner_lids(payload) == ["111222333444@lid"]
+
+
+@pytest.mark.asyncio
+async def test_group_owner_only_accepts_resolved_owner_lid_and_redacts_it() -> None:
+    services = FakeServiceCaller()
+    bus = FakeEventBus()
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target="120363999000@g.us",
+        authorized_owner_numbers=["573001112233"],
+        approval_mode="owner_only",
+        send_schema="addon_v1",
+    )
+    channel.set_authorized_owner_lids([RedactedSecret("111222333444@lid")])
+    assert any(s.reveal() == "111222333444@lid" for s in channel.redaction_secrets())
+
+    async def _reply_sequence() -> None:
+        await asyncio.sleep(0.02)
+        # Non-owner @lid is still rejected
+        bus.fire(
+            NEW_WHATSAPP_MESSAGE_EVENT,
+            {
+                "key": {
+                    "remoteJid": "120363999000@g.us",
+                    "fromMe": False,
+                    "id": "WA-NON-OWNER-LID",
+                    "participant": "999000111222@lid",
+                },
+                "message": {"conversation": "1"},
+            },
+        )
+        await asyncio.sleep(0.02)
+        # Resolved owner/superadmin @lid IS accepted in owner_only mode
+        bus.fire(
+            NEW_WHATSAPP_MESSAGE_EVENT,
+            {
+                "key": {
+                    "remoteJid": "120363999000@g.us",
+                    "fromMe": False,
+                    "id": "WA-OWNER-LID",
+                    "participant": "111222333444@lid",
+                },
+                "message": {"conversation": "1"},
+            },
+        )
+
+    driver = asyncio.create_task(_reply_sequence())
+    ans = await channel.ask_choice(
+        "plan_approval:q-lid-ok:abc",
         "¿Aprobar?",
         [Option(id="approve", label="Aprobar"), Option(id="reject", label="Rechazar")],
         timeout_s=5,

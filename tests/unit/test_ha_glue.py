@@ -2462,5 +2462,92 @@ async def test_coordinator_propagates_group_policy_parent_inheritance_and_unit_p
     await coord.async_shutdown()
 
 
+@pytest.mark.asyncio
+async def test_coordinator_resolves_group_owner_lids_into_whatsapp_channel(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    from custom_components.grocery_hub import const as const_mod
+    from custom_components.grocery_hub import coordinator as coord_mod
+    from custom_components.grocery_hub import whatsapp_bridge as bridge_mod
+    from custom_components.grocery_hub.core.whatsapp_groups import WhatsAppGroupDiscoveryClient
+
+    hass = ha_env["HomeAssistant"](tmp_path)
+
+    class _FakeWaConfigEntry:
+        domain = "whatsapp"
+        entry_id = "wa-1"
+        title = "573009998877"
+        data: Mapping[str, Any] = {
+            "url": "http://localhost:8066",
+            "api_key": "wa-secret-token",
+            "session_id": "default",
+        }
+        options: Mapping[str, Any] = {}
+        runtime_data = None
+
+    class _FakeGroupInfoClient(WhatsAppGroupDiscoveryClient):
+        async def fetch_group_owner_lids(
+            self,
+            base_url: str,
+            group_jid: str,
+            *,
+            api_key: str | RedactedSecret | None = None,
+            session_id: str = "default",
+            timeout_s: float = 8.0,
+        ) -> list[str]:
+            del api_key, timeout_s
+            assert base_url == "http://localhost:8066"
+            assert group_jid == "120363999000@g.us"
+            assert session_id == "default"
+            return ["111222333444@lid"]
+
+    hass.config_entries._entries.append(_FakeWaConfigEntry())
+    resolved = await bridge_mod.async_resolve_group_owner_lids(
+        hass,
+        "120363999000@g.us",
+        client=_FakeGroupInfoClient(),
+    )
+    assert resolved == ["111222333444@lid"]
+
+    orig_resolver = coord_mod.async_resolve_group_owner_lids
+
+    async def _patched_resolve(
+        h: Any,
+        group_jid: str,
+        *,
+        account_number: str | None = None,
+    ) -> list[str]:
+        del h, account_number
+        return ["111222333444@lid"] if group_jid == "120363999000@g.us" else []
+
+    coord_mod.async_resolve_group_owner_lids = _patched_resolve  # type: ignore[assignment]
+    try:
+        entry = ha_env["ConfigEntry"](
+            data={
+                const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+                const_mod.CONF_WHATSAPP_TARGET: "120363999000@g.us",
+                const_mod.CONF_WHATSAPP_OWNER_NUMBERS: "573001112233",
+                const_mod.CONF_WHATSAPP_APPROVAL_MODE: "owner_only",
+            }
+        )
+        coord = coord_mod.GroceryHubCoordinator(
+            hass,
+            entry,
+            adapters={"exito": _ControllableAdapter(id="exito")},
+            now_wall=lambda: _NOW,
+        )
+        await coord.async_initialize()
+        assert coord._whatsapp_channel is not None
+        assert "111222333444" in coord._whatsapp_channel._owner_lid_digits_set
+        assert any(
+            s.reveal() == "111222333444@lid"
+            for s in coord.redaction_secrets()
+        )
+        await coord.async_shutdown()
+    finally:
+        coord_mod.async_resolve_group_owner_lids = orig_resolver
+
+
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:
     assert verify_no_homeassistant_imports() == []

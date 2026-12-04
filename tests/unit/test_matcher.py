@@ -876,3 +876,94 @@ async def test_brand_locked_product_strictly_rejects_competitor_brands() -> None
     res = await match_demand(d_locked, offers, grocy_product=locked_butter)
     assert [m.offer.sku for m in res.matches] == ["COL-250"]
 
+
+@pytest.mark.asyncio
+async def test_ask_band_options_display_unit_price_without_debug_score() -> None:
+    prod = GrocyProduct(
+        id=142,
+        name="Mantequilla Sin Sal Alpina 250 g",
+        brand="Alpina",
+        variant="Sin Sal",
+        size_text="250 g",
+    )
+    demand = Demand(request_item_id="d-ask-unit", raw_text="mantequilla", grocy_product_id=142)
+    offer = _make_offer(
+        merchant_id="exito",
+        sku="EX-MANT-250",
+        name="Mantequilla ALPINA (250 gr)",
+        brand="Alpina",
+        price=1_955_000,
+    )
+    wrong_salt = _make_offer(
+        merchant_id="exito",
+        sku="EX-MANT-SAL",
+        name="Mantequilla ALPINA con sal (250 gr)",
+        brand="Alpina",
+        price=1_850_000,
+    )
+    dialog = MockDialogChannel(scripted_answers={"sku_map:142:exito": "EX-MANT-250"})
+    res = await match_demand(demand, [offer, wrong_salt], grocy_product=prod, dialog=dialog)
+    assert [m.offer.sku for m in res.matches] == ["EX-MANT-250"]
+    opts = dialog.asked_questions[0]["options"]
+    assert "$19.550 · $7.820/100g" in opts[0]["label"]
+    assert "score=" not in str(opts[0])
+    assert all(o["id"] != "EX-MANT-SAL" for o in opts)
+
+
+@pytest.mark.asyncio
+async def test_size_variance_disambiguates_and_propagates_across_merchants() -> None:
+    demand = Demand(
+        request_item_id="d-bags",
+        raw_text="bolsas basuras",
+        brand_policy="brand_agnostic",
+    )
+    offers = [
+        _make_offer(
+            merchant_id="d1",
+            sku="D1-PAPELERA",
+            name="BOLSA BASURA PAPELERA LAVANDA *30UND",
+            brand=None,
+            price=580_000,
+        ),
+        _make_offer(
+            merchant_id="d1",
+            sku="D1-65X80",
+            name="BOLSA BASURA ROLLO 65X80 x 10U",
+            brand=None,
+            price=356_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-51X76",
+            name="Bolsa para basura apartamento 51x76 cm x10 und",
+            brand=None,
+            price=205_000,
+        ),
+        _make_offer(
+            merchant_id="exito",
+            sku="EX-65X80",
+            name="Bolsa Basura Cocina 65x80 cm x10 und",
+            brand=None,
+            price=340_000,
+        ),
+    ]
+    dialog = MockDialogChannel(
+        scripted_answers={
+            "size_disambig:d-bags:d1": "D1-65X80",
+            "propose_grocy:d-bags": "skip",
+        }
+    )
+    res = await match_demand(demand, offers, dialog=dialog)
+    assert [m.offer.sku for m in res.matches] == ["D1-65X80", "EX-65X80"]
+    size_q = next(
+        q for q in dialog.asked_questions if q["question_id"] == "size_disambig:d-bags:d1"
+    )
+    labels = [o["label"] for o in size_q["options"]]
+    assert any("PAPELERA" in lbl and "/u)" in lbl for lbl in labels)
+    assert any("65X80" in lbl and "$356/u)" in lbl for lbl in labels)
+    # Must only ask once on d1, then filter EX-51X76 out automatically on exito
+    size_qs = [
+        q for q in dialog.asked_questions if q["question_id"].startswith("size_disambig:")
+    ]
+    assert len(size_qs) == 1
+

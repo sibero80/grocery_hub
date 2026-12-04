@@ -559,6 +559,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         buttons_as_polls: bool = True,
         accept_self_messages: bool = False,
         authorized_owner_numbers: Sequence[str | RedactedSecret] = (),
+        authorized_owner_lids: Sequence[str | RedactedSecret] = (),
         approval_mode: WhatsAppApprovalMode = "owner_only",
         send_schema: WhatsAppSendSchema = "faserf",
         on_incoming_message: Callable[[IncomingWhatsAppMessage], Awaitable[None] | None]
@@ -597,6 +598,10 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         else:
             self._owner_digits_set = frozenset()
 
+        self._authorized_owner_lids: tuple[RedactedSecret, ...] = ()
+        self._owner_lid_digits_set: frozenset[str] = frozenset()
+        self.set_authorized_owner_lids(authorized_owner_lids)
+
         self._approval_mode: WhatsAppApprovalMode = approval_mode
         self._send_schema: WhatsAppSendSchema = send_schema
         self._on_incoming_message = on_incoming_message
@@ -634,6 +639,20 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             clean = account.strip()
             self._account = RedactedSecret(clean) if clean else None
 
+    def set_authorized_owner_lids(
+        self, owner_lids: Sequence[str | RedactedSecret]
+    ) -> None:
+        """Update resolved group owner/superadmin `@lid` identifiers safely."""
+        lids = tuple(
+            lid if isinstance(lid, RedactedSecret) else RedactedSecret(lid)
+            for lid in owner_lids
+            if (lid.reveal() if isinstance(lid, RedactedSecret) else lid).strip()
+        )
+        self._authorized_owner_lids = lids
+        self._owner_lid_digits_set = frozenset(
+            extract_phone_digits(lid.reveal()) for lid in lids
+        )
+
     def start_listening(self) -> None:
         """Attach event listeners immediately (used for passive WhatsApp ingest)."""
         self._ensure_listeners()
@@ -655,6 +674,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         if self._detected_client_id is not None:
             secrets_list.append(self._detected_client_id)
         secrets_list.extend(self._authorized_owners)
+        secrets_list.extend(self._authorized_owner_lids)
         return tuple(secrets_list)
 
     def _ensure_listeners(self) -> None:
@@ -848,11 +868,12 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             return True
         if not question_id.startswith(OWNER_ONLY_QUESTION_PREFIXES):
             return True
-        if not self._owner_digits_set:
+        allowed_digits = self._owner_digits_set | self._owner_lid_digits_set
+        if not allowed_digits:
             return True
         sender_candidates = self._extract_sender_candidates(data)
         return any(
-            extract_phone_digits(cand) in self._owner_digits_set
+            extract_phone_digits(cand) in allowed_digits
             for cand in sender_candidates
         )
 

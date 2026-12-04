@@ -6,7 +6,7 @@ import importlib
 import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, runtime_checkable
@@ -15,6 +15,9 @@ from .models import BrandPolicy, Demand, Match, MatchLevel, Offer, Option, Order
 from .units import (
     PackSpec,
     ProductTokens,
+    extract_attributes,
+    extract_dimensions,
+    format_offer_price,
     normalize_offer,
     normalize_text,
     parse_pack_optional,
@@ -42,10 +45,30 @@ _INCOMPATIBLE_ATTR_PAIRS: Final[tuple[tuple[str, str], ...]] = (
     ("aaa", "jumbo"),
     ("aa", "tipo_a"),
     ("aa", "jumbo"),
+    ("con_sal", "sin_sal"),
+    ("uso_papelera", "uso_cocina"),
+    ("uso_papelera", "uso_apartamento"),
+    ("uso_papelera", "uso_residencia"),
+    ("uso_papelera", "uso_industrial"),
+    ("uso_papelera", "uso_mascota"),
+    ("uso_mascota", "uso_cocina"),
+    ("uso_mascota", "uso_apartamento"),
+    ("uso_mascota", "uso_residencia"),
+    ("uso_mascota", "uso_industrial"),
+    ("uso_industrial", "uso_apartamento"),
 )
 
 _BRAND_AGNOSTIC_CATEGORIES: Final[frozenset[str]] = frozenset({"aseo casa"})
 _REQ_ATTR_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"[,;\n]+")
+
+USO_SEARCH_WORDS: Final[dict[str, str]] = {
+    "uso_papelera": "papelera",
+    "uso_apartamento": "apartamento",
+    "uso_cocina": "cocina",
+    "uso_residencia": "residencia",
+    "uso_industrial": "industrial",
+    "uso_mascota": "mascota",
+}
 
 _GENERIC_HEAD_TOKENS: Final[frozenset[str]] = frozenset(
     {
@@ -553,7 +576,9 @@ def _has_incompatible_attributes(attrs_a: frozenset[str], attrs_b: frozenset[str
             right in attrs_a and left in attrs_b and right not in attrs_b
         ):
             return True
-    return False
+    dims_a = {a for a in attrs_a if a.startswith("dim:")}
+    dims_b = {a for a in attrs_b if a.startswith("dim:")}
+    return bool(dims_a and dims_b and dims_a.isdisjoint(dims_b))
 
 
 def _variant_compatibility(
@@ -613,6 +638,12 @@ def _matches_required_attributes(
     compact_offer_name = re.sub(r"\s+", "", norm_offer_name)
     offer_tokens_set = set(offer_toks.tokens)
     for req in required:
+        raw_req = req.strip().lower()
+        if raw_req in offer_toks.attributes:
+            continue
+        req_dims = extract_dimensions(req)
+        if req_dims and req_dims <= offer_toks.attributes:
+            continue
         clean_req = normalize_text(req)
         if not clean_req:
             continue
@@ -626,6 +657,130 @@ def _matches_required_attributes(
             continue
         return False
     return True
+
+
+def _size_diversity_bucket(
+    offer: Offer,
+) -> tuple[tuple[str, ...], tuple[str, ...], str | None]:
+    attrs = extract_attributes(offer.name)
+    dims = tuple(sorted(a for a in attrs if a.startswith("dim:")))
+    usages = tuple(sorted(a for a in attrs if a.startswith("uso_")))
+    pack = (
+        parse_pack_optional(f"{offer.pack_qty:g} {offer.pack_unit}")
+        if offer.pack_qty is not None and offer.pack_unit
+        else parse_pack_optional(offer.name)
+    )
+    pack_key = f"{pack.norm_unit}:{pack.base_amount:g}" if pack is not None else None
+    return (dims, usages, pack_key)
+
+
+def _offers_vary_greatly_in_size(
+    demand: Demand,
+    grocy_product: GrocyProduct | None,
+    viable_offers: Sequence[tuple[Offer, MatchScoreBreakdown]],
+    extra_req_attrs: Sequence[str] = (),
+) -> bool:
+    """Return True when offers span distinct dimensions, usage types, or >=2x pack sizes."""
+    if len(viable_offers) < 2:
+        return False
+    if _infer_target_pack(demand, grocy_product) is not None:
+        return False
+
+    target_reqs = (
+        *demand.required_attributes,
+        *(grocy_product.required_attributes if grocy_product is not None else ()),
+        *extra_req_attrs,
+    )
+    target_text = " ".join(
+        p
+        for p in (
+            grocy_product.name if grocy_product is not None else demand.raw_text,
+            grocy_product.variant if grocy_product is not None and grocy_product.variant else "",
+            grocy_product.size_text
+            if grocy_product is not None and grocy_product.size_text
+            else "",
+            *target_reqs,
+        )
+        if p
+    )
+    target_attrs = extract_attributes(target_text) | {
+        r.strip().lower() for r in target_reqs if r.strip()
+    }
+    if any(
+        attr.startswith(("dim:", "uso_", "tam_"))
+        for attr in target_attrs
+    ):
+        return False
+    if extract_dimensions(demand.raw_text):
+        return False
+
+    distinct_dims: set[str] = set()
+    distinct_usages: set[str] = set()
+    has_special_usage = False
+    has_no_special_usage = False
+    norm_bases_by_unit: dict[str, list[float]] = defaultdict(list)
+
+    for offer, _bd in viable_offers:
+        attrs = extract_attributes(offer.name)
+        dims = {a for a in attrs if a.startswith("dim:")}
+        usages = {a for a in attrs if a.startswith("uso_")}
+        distinct_dims.update(dims)
+        distinct_usages.update(usages)
+        if usages & {"uso_papelera", "uso_mascota"}:
+            has_special_usage = True
+        else:
+            has_no_special_usage = True
+        pack = (
+            parse_pack_optional(f"{offer.pack_qty:g} {offer.pack_unit}")
+            if offer.pack_qty is not None and offer.pack_unit
+            else parse_pack_optional(offer.name)
+        )
+        if pack is not None and pack.base_amount > 0:
+            norm_bases_by_unit[pack.norm_unit].append(pack.base_amount)
+
+    if len(distinct_dims) >= 2 or len(distinct_usages) >= 2:
+        return True
+    if has_special_usage and has_no_special_usage:
+        return True
+    return any(
+        len(amounts) >= 2 and (max(amounts) / min(amounts)) >= 2.0
+        for amounts in norm_bases_by_unit.values()
+    )
+
+
+def _select_diverse_size_candidates(
+    viable_offers: Sequence[tuple[Offer, MatchScoreBreakdown]],
+    max_count: int,
+) -> list[tuple[Offer, MatchScoreBreakdown]]:
+    ordered = sorted(
+        viable_offers,
+        key=lambda item: (
+            item[0].unit_price_norm if item[0].unit_price_norm is not None else item[0].price,
+            item[0].price,
+            -item[1].total,
+            item[0].sku,
+        ),
+    )
+    selected: list[tuple[Offer, MatchScoreBreakdown]] = []
+    seen_buckets: set[tuple[tuple[str, ...], tuple[str, ...], str | None]] = set()
+    used_skus: set[str] = set()
+
+    for offer, bd in ordered:
+        bucket = _size_diversity_bucket(offer)
+        if bucket not in seen_buckets:
+            seen_buckets.add(bucket)
+            selected.append((offer, bd))
+            used_skus.add(offer.sku)
+            if len(selected) >= max_count:
+                return selected
+
+    for offer, bd in ordered:
+        if offer.sku not in used_skus:
+            selected.append((offer, bd))
+            used_skus.add(offer.sku)
+            if len(selected) >= max_count:
+                break
+    return selected
 
 
 def _infer_target_pack(demand: Demand, grocy_product: GrocyProduct | None) -> PackSpec | None:
@@ -941,8 +1096,19 @@ async def match_demand(
 
     best_overall_offer: Offer | None = None
     best_overall_score = -1.0
+    propagated_req_attrs: list[str] = []
 
     for merchant_id in sorted(offers_by_merchant):
+        effective_demand = (
+            replace(
+                demand,
+                required_attributes=tuple(
+                    dict.fromkeys((*demand.required_attributes, *propagated_req_attrs))
+                ),
+            )
+            if propagated_req_attrs
+            else demand
+        )
         m_offers = sorted(offers_by_merchant[merchant_id], key=lambda o: (o.sku, o.name))
 
         # For brand-preferred/locked items, Stage 1 & 2 exact matches short-circuit.
@@ -988,7 +1154,9 @@ async def match_demand(
         # Stage 3: Attribute match (brand + token-set + variant + pack-size)
         scored: list[tuple[Offer, MatchScoreBreakdown]] = []
         for offer in m_offers:
-            bd = score_offer_match(demand, offer, grocy_product=grocy_product, config=cfg)
+            bd = score_offer_match(
+                effective_demand, offer, grocy_product=grocy_product, config=cfg
+            )
             if bd.total >= cfg.ask_owner and bd.total > best_overall_score:
                 best_overall_score = bd.total
                 best_overall_offer = offer
@@ -998,7 +1166,119 @@ async def match_demand(
                 continue
             scored.append((offer, bd))
 
-        if policy == "brand_agnostic":
+        viable_scored = [
+            (offer, bd)
+            for offer, bd in scored
+            if bd.total >= cfg.ask_owner and not bd.incompatible_attrs
+        ]
+        rejected_skus: set[str] = set()
+        size_rejected = False
+        if _offers_vary_greatly_in_size(
+            effective_demand, grocy_product, viable_scored, propagated_req_attrs
+        ):
+            top_size_candidates = _select_diverse_size_candidates(
+                viable_scored, cfg.max_candidates_to_ask
+            )
+            size_qid = f"size_disambig:{demand.request_item_id}:{merchant_id}"
+            if dialog is None:
+                needs_confirmation = True
+                pending_qids.append(size_qid)
+                top_offer, top_bd = top_size_candidates[0]
+                matches.append(
+                    Match(
+                        demand_id=demand.request_item_id,
+                        offer=top_offer,
+                        level=top_bd.level,
+                        score=top_bd.total,
+                        auto=False,
+                    )
+                )
+                continue
+            size_options = [
+                Option(
+                    id=offer.sku,
+                    label=f"{offer.name} ({format_offer_price(offer)})",
+                )
+                for offer, _bd in top_size_candidates
+            ]
+            size_options.append(Option(id="__none__", label="Ninguno / Buscar otro"))
+            target_label = grocy_product.name if grocy_product is not None else demand.raw_text
+            size_ans = await dialog.ask_choice(
+                size_qid,
+                f"'{target_label}' tiene varios tamaños/tipos en {merchant_id}. ¿Cuál prefieres?",
+                size_options,
+                cfg.ask_timeout_s,
+                None,
+            )
+            if size_ans.timed_out or size_ans.value is None:
+                needs_confirmation = True
+                pending_qids.append(size_qid)
+                top_offer, top_bd = top_size_candidates[0]
+                matches.append(
+                    Match(
+                        demand_id=demand.request_item_id,
+                        offer=top_offer,
+                        level=top_bd.level,
+                        score=top_bd.total,
+                        auto=False,
+                    )
+                )
+                continue
+            if size_ans.value == "__none__":
+                size_rejected = True
+                rejected_skus.update(o.sku for o, _ in top_size_candidates)
+            else:
+                chosen_size = next(
+                    ((o, bd) for o, bd in top_size_candidates if o.sku == size_ans.value),
+                    None,
+                )
+                if chosen_size is not None:
+                    chosen_offer, chosen_bd = chosen_size
+                    decisions.append(
+                        SkuMapDecision(
+                            demand_id=demand.request_item_id,
+                            grocy_product_id=grocy_id,
+                            merchant_id=merchant_id,
+                            sku=chosen_offer.sku,
+                            level=chosen_bd.level,
+                            score=chosen_bd.total,
+                            confirmed_by="owner",
+                            confirmed_at=ts,
+                            question_id=size_qid,
+                            offer=chosen_offer,
+                        )
+                    )
+                    if sku_map_store is not None and grocy_id is not None:
+                        sku_map_store.save_mapping(
+                            SkuMapping(
+                                grocy_product_id=grocy_id,
+                                merchant_id=merchant_id,
+                                sku=chosen_offer.sku,
+                                level=chosen_bd.level,
+                                confirmed_by="owner",
+                                confirmed_at=ts,
+                                active=True,
+                                score=chosen_bd.total,
+                            )
+                        )
+                    matches.append(
+                        Match(
+                            demand_id=demand.request_item_id,
+                            offer=chosen_offer,
+                            level=chosen_bd.level,
+                            score=chosen_bd.total,
+                            auto=True,
+                        )
+                    )
+                    chosen_attrs = extract_attributes(chosen_offer.name)
+                    for attr in sorted(chosen_attrs):
+                        if attr.startswith("dim:"):
+                            propagated_req_attrs.append(attr.removeprefix("dim:"))
+                        elif attr.startswith("uso_"):
+                            propagated_req_attrs.append(USO_SEARCH_WORDS.get(attr, attr))
+                    continue
+
+        if policy == "brand_agnostic" and not size_rejected:
             scored.sort(
                 key=lambda item: (
                     0 if item[1].in_band else 1,
@@ -1042,12 +1322,16 @@ async def match_demand(
             )
         )
 
-        auto_hits = [
-            (offer, bd)
-            for offer, bd in scored
-            if bd.total >= cfg.auto_accept
-            and (bd.level != "substitute" or (allow_subs and not effective_brand_lock))
-        ]
+        auto_hits = (
+            []
+            if size_rejected
+            else [
+                (offer, bd)
+                for offer, bd in scored
+                if bd.total >= cfg.auto_accept
+                and (bd.level != "substitute" or (allow_subs and not effective_brand_lock))
+            ]
+        )
         if auto_hits:
             for offer, bd in auto_hits:
                 matches.append(
@@ -1061,12 +1345,16 @@ async def match_demand(
                 )
             continue
 
-        ask_band = [
-            (offer, bd)
-            for offer, bd in scored
-            if cfg.ask_owner <= bd.total < cfg.auto_accept and bd.brand_matched
-        ]
-        owner_rejected = False
+        ask_band = (
+            []
+            if size_rejected
+            else [
+                (offer, bd)
+                for offer, bd in scored
+                if cfg.ask_owner <= bd.total < cfg.auto_accept and bd.brand_matched
+            ]
+        )
+        owner_rejected = size_rejected
         ask_unconfirmed_top: tuple[Offer, MatchScoreBreakdown] | None = None
         if ask_band:
             top_candidates = ask_band[: cfg.max_candidates_to_ask]
@@ -1083,10 +1371,9 @@ async def match_demand(
                 options = [
                     Option(
                         id=offer.sku,
-                        label=f"{offer.name} ({offer.price // 100} COP)",
-                        description=f"score={bd.total:.2f} level={bd.level}",
+                        label=f"{offer.name} ({format_offer_price(offer)})",
                     )
-                    for offer, bd in top_candidates
+                    for offer, _bd in top_candidates
                 ]
                 options.append(Option(id="__none__", label="Ninguno / Buscar sustituto"))
                 target_label = grocy_product.name if grocy_product is not None else demand.raw_text
@@ -1152,9 +1439,9 @@ async def match_demand(
         if allow_subs and not effective_brand_lock:
             subs: list[tuple[Offer, MatchScoreBreakdown]] = []
             for offer, bd in scored:
-                if owner_rejected and offer.sku in {o.sku for o, _ in ask_band}:
+                if owner_rejected and offer.sku in (rejected_skus | {o.sku for o, _ in ask_band}):
                     continue
-                if _is_substitution_eligible(demand, grocy_product, offer, bd, cfg):
+                if _is_substitution_eligible(effective_demand, grocy_product, offer, bd, cfg):
                     subs.append((offer, bd))
             if policy == "brand_agnostic":
                 in_band_subs = [(o, bd) for o, bd in subs if bd.in_band]

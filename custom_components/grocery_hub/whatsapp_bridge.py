@@ -11,6 +11,9 @@ from .core.whatsapp_groups import (
     WhatsAppGroup,
     WhatsAppGroupDiscoveryClient,
     extract_phone_digits,
+    is_group_jid,
+    normalize_whatsapp_jid,
+    parse_group_owner_lids,
     parse_whatsapp_groups_payload,
 )
 
@@ -139,6 +142,28 @@ async def _try_runtime_api_groups(entry: Any, account_label: str | None) -> list
     return []
 
 
+def _build_discovery_client(
+    hass: HomeAssistant,
+    client: WhatsAppGroupDiscoveryClient | None,
+) -> tuple[WhatsAppGroupDiscoveryClient, aiohttp.ClientSession | None]:
+    if client is not None:
+        return client, None
+    session: aiohttp.ClientSession | None = None
+    try:
+        from homeassistant.helpers.aiohttp_client import (  # type: ignore[import-not-found]
+            async_get_clientsession,
+        )
+
+        session = async_get_clientsession(hass)
+    except Exception:
+        session = None
+    temp_session: aiohttp.ClientSession | None = None
+    if session is None:
+        temp_session = aiohttp.ClientSession()
+        session = temp_session
+    return WhatsAppGroupDiscoveryClient(session=session, logger=_LOGGER), temp_session
+
+
 async def async_discover_whatsapp_groups(
     hass: HomeAssistant,
     *,
@@ -178,23 +203,7 @@ async def async_discover_whatsapp_groups(
         else []
     )
     target_entries = _match_entries_for_account(entries, account_number)
-
-    discovery_client = client
-    temp_session: aiohttp.ClientSession | None = None
-    if discovery_client is None:
-        session: aiohttp.ClientSession | None = None
-        try:
-            from homeassistant.helpers.aiohttp_client import (  # type: ignore[import-not-found]
-                async_get_clientsession,
-            )
-
-            session = async_get_clientsession(hass)
-        except Exception:
-            session = None
-        if session is None:
-            temp_session = aiohttp.ClientSession()
-            session = temp_session
-        discovery_client = WhatsAppGroupDiscoveryClient(session=session, logger=_LOGGER)
+    discovery_client, temp_session = _build_discovery_client(hass, client)
 
     try:
         for entry in target_entries:
@@ -218,6 +227,82 @@ async def async_discover_whatsapp_groups(
     return sorted(by_jid.values(), key=lambda g: (g.name.casefold(), g.jid))
 
 
+async def _try_runtime_group_owner_lids(entry: Any, group_jid: str) -> list[str]:  # noqa: ANN401
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None:
+        return []
+    candidates = [runtime]
+    for attr in ("api", "client", "_api"):
+        sub = getattr(runtime, attr, None)
+        if sub is not None:
+            candidates.append(sub)
+    for obj in candidates:
+        for method_name in ("get_group_info", "fetch_group_info"):
+            fn = getattr(obj, method_name, None)
+            if callable(fn):
+                try:
+                    raw = await fn(group_jid)
+                    parsed = parse_group_owner_lids(raw)
+                    if parsed:
+                        return parsed
+                except Exception as exc:  # pragma: no cover - defensive fallback
+                    _LOGGER.debug("Runtime %s failed: %s", method_name, type(exc).__name__)
+    return []
+
+
+async def async_resolve_group_owner_lids(
+    hass: HomeAssistant,
+    group_jid: str,
+    *,
+    account_number: str | None = None,
+    client: WhatsAppGroupDiscoveryClient | None = None,
+) -> list[str]:
+    """Resolve group owner/superadmin JIDs/LIDs via runtime API or FaserF `/groups/info`."""
+    norm_jid = normalize_whatsapp_jid(group_jid)
+    if not is_group_jid(norm_jid):
+        return []
+
+    config_entries = getattr(hass, "config_entries", None)
+    entries = (
+        list(config_entries.async_entries(WHATSAPP_DOMAIN))
+        if config_entries is not None and hasattr(config_entries, "async_entries")
+        else []
+    )
+    target_entries = _match_entries_for_account(entries, account_number)
+    if not target_entries:
+        return []
+
+    discovery_client, temp_session = _build_discovery_client(hass, client)
+    deduped: list[str] = []
+    seen: set[str] = set()
+
+    def _add(lids: list[str]) -> None:
+        for lid in lids:
+            digits = extract_phone_digits(lid)
+            if digits and digits not in seen:
+                seen.add(digits)
+                deduped.append(lid)
+
+    try:
+        for entry in target_entries:
+            _add(await _try_runtime_group_owner_lids(entry, norm_jid))
+            url = _entry_url(entry)
+            if url:
+                _add(
+                    await discovery_client.fetch_group_owner_lids(
+                        url,
+                        norm_jid,
+                        api_key=_entry_api_key(entry) or None,
+                        session_id=_entry_session_id(entry),
+                    )
+                )
+    finally:
+        if temp_session is not None:
+            await temp_session.close()
+
+    return deduped
+
+
 async def async_detect_whatsapp_send_schema(hass: HomeAssistant) -> WhatsAppSendSchema:
     """Detect whether registered `whatsapp` services use FaserF (`target`) or v1 (`to`)."""
     services = getattr(hass, "services", None)
@@ -236,4 +321,5 @@ __all__ = [
     "async_detect_whatsapp_send_schema",
     "async_discover_whatsapp_accounts",
     "async_discover_whatsapp_groups",
+    "async_resolve_group_owner_lids",
 ]

@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Final
 
-from .money import Money, ensure_money
+from .money import Money, ensure_money, format_cop
 
 if TYPE_CHECKING:
     from .models import NormUnit, Offer
@@ -125,6 +125,11 @@ _BULK_TOTAL_KEYWORDS_RE = re.compile(
     r"\b(?:paca|pacas|fardo|fardos|arroba|arrobas|total)\b",
     re.IGNORECASE,
 )
+_DIMENSION_RE = re.compile(
+    rf"\b(?P<w>\d{{2,3}})\s*[x\u00d7*]\s*(?P<h>\d{{2,3}})(?:\s*cm\b)?"
+    rf"(?!\s*(?:{_MEASURE_UNIT_ALT}|{_COUNT_UNIT_ALT})\b)",
+    re.IGNORECASE,
+)
 
 # Pre-compiled pack patterns ordered from most specific to least specific.
 _MULTI_COUNT_FIRST_RE = re.compile(
@@ -211,6 +216,7 @@ _PHRASE_ATTRIBUTES: Final[tuple[tuple[str, str], ...]] = (
     ("bajo en grasa", "baja_grasa"),
     ("50% menos grasa", "baja_grasa"),
     ("bajo en sodio", "bajo_sodio"),
+    ("con sal", "con_sal"),
     ("sin sal", "sin_sal"),
     ("sin gluten", "sin_gluten"),
     ("libre de gluten", "sin_gluten"),
@@ -219,6 +225,7 @@ _PHRASE_ATTRIBUTES: Final[tuple[tuple[str, str], ...]] = (
     ("tetra pak", "tetrapak"),
     ("prendas oscuras", "prendas_oscuras"),
     ("ropa delicada", "ropa_delicada"),
+    ("extra grande", "tam_extragrande"),
     ("a granel", "granel"),
 )
 
@@ -315,6 +322,26 @@ _WORD_ATTRIBUTES: Final[dict[str, str]] = {
     "criollos": "criollo",
     "campesino": "campesino",
     "campesinos": "campesino",
+    "papelera": "uso_papelera",
+    "bano": "uso_papelera",
+    "apartamento": "uso_apartamento",
+    "cocina": "uso_cocina",
+    "residencia": "uso_residencia",
+    "industrial": "uso_industrial",
+    "jardin": "uso_industrial",
+    "jardineria": "uso_industrial",
+    "mascota": "uso_mascota",
+    "mascotas": "uso_mascota",
+    "perro": "uso_mascota",
+    "perros": "uso_mascota",
+    "gato": "uso_mascota",
+    "gatos": "uso_mascota",
+    "pequeno": "tam_pequeno",
+    "pequena": "tam_pequeno",
+    "mediano": "tam_mediano",
+    "mediana": "tam_mediano",
+    "grande": "tam_grande",
+    "extragrande": "tam_extragrande",
 }
 
 _PACKAGING_WORDS: Final[dict[str, str]] = {
@@ -365,7 +392,9 @@ _TOKEN_TYPO_MAP: Final[dict[str, str]] = {
     "premiun": "premium",
     "extravir": "extravirgen",
     "bols": "bolsa",
+    "bolsas": "bolsa",
     "bsa": "bolsa",
+    "basuras": "basura",
     "tpak": "tetrapak",
     "slight": "light",
 }
@@ -860,6 +889,46 @@ def normalize_offer(
     )
 
 
+_UNIT_SUFFIX_LABELS: Final[dict[str, str]] = {
+    "unit": "/u",
+    "100g": "/100g",
+    "L": "/L",
+    "m": "/m",
+}
+
+
+def format_unit_price(unit_price_norm: Money | None, norm_unit: NormUnit | None) -> str:
+    """Format normalized unit price like '$727/u' or '$7.820/100g'."""
+    if unit_price_norm is None or norm_unit is None:
+        return ""
+    suffix = _UNIT_SUFFIX_LABELS.get(norm_unit, f"/{norm_unit}")
+    return f"{format_cop(unit_price_norm)}{suffix}"
+
+
+def format_offer_price(offer: Offer) -> str:
+    """Format an Offer's total COP price plus normalized unit price when available."""
+    enriched = (
+        offer
+        if offer.unit_price_norm is not None and offer.norm_unit is not None
+        else normalize_offer(offer)
+    )
+    unit_str = format_unit_price(enriched.unit_price_norm, enriched.norm_unit)
+    return f"{format_cop(enriched.price)} · {unit_str}" if unit_str else format_cop(enriched.price)
+
+
+def extract_dimensions(text: str) -> frozenset[str]:
+    """Extract canonical physical dimensions like 'dim:46x46' or 'dim:65x80'."""
+    norm = normalize_text(text)
+    dims: set[str] = set()
+    for match in _DIMENSION_RE.finditer(norm):
+        w = int(match.group("w"))
+        h = int(match.group("h"))
+        if 10 <= w <= 250 and 10 <= h <= 250:
+            lo, hi = sorted((w, h))
+            dims.add(f"dim:{lo}x{hi}")
+    return frozenset(dims)
+
+
 def extract_attributes(text: str) -> frozenset[str]:
     """Extract canonical Spanish grocery attributes (e.g. 'deslactosada', 'extra_virgen')."""
     norm = normalize_text(text)
@@ -878,6 +947,7 @@ def extract_attributes(text: str) -> frozenset[str]:
         if token in _WORD_ATTRIBUTES:
             found.add(_WORD_ATTRIBUTES[token])
 
+    found.update(extract_dimensions(text))
     return frozenset(found)
 
 
@@ -943,6 +1013,9 @@ __all__ = [
     "PackSpec",
     "ProductTokens",
     "extract_attributes",
+    "extract_dimensions",
+    "format_offer_price",
+    "format_unit_price",
     "is_total_pack_measure",
     "normalize_offer",
     "normalize_text",
