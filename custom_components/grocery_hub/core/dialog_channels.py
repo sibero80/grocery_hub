@@ -6,14 +6,20 @@ import asyncio
 import logging
 import re
 import unicodedata
+from collections import deque
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Protocol, runtime_checkable
+from typing import Any, Final, Literal, Protocol, runtime_checkable
 
 from .dialog import DialogLevel, UserDialogChannel
 from .models import Answer, Option
 from .secrets import REDACTED_PLACEHOLDER, RedactedSecret, RedactingLogFilter, redact_text
+from .whatsapp_groups import (
+    extract_phone_digits,
+    is_group_jid,
+    normalize_whatsapp_jid,
+)
 
 _LOGGER = logging.getLogger(__name__)
 if not any(isinstance(f, RedactingLogFilter) for f in _LOGGER.filters):
@@ -22,7 +28,30 @@ if not any(isinstance(f, RedactingLogFilter) for f in _LOGGER.filters):
 DEFAULT_ACTION_EVENT: Final[str] = "mobile_app_notification_action"
 DEFAULT_DIALOG_REPLY_EVENT: Final[str] = "grocery_hub_dialog_reply"
 WHATSAPP_MESSAGE_RECEIVED_EVENT: Final[str] = "whatsapp_message_received"
+NEW_WHATSAPP_MESSAGE_EVENT: Final[str] = "new_whatsapp_message"
 WHATSAPP_BUTTON_PRESSED_EVENT: Final[str] = "whatsapp_button_pressed"
+OWNER_ONLY_QUESTION_PREFIXES: Final[tuple[str, ...]] = (
+    "plan_approval:",
+    "cart_policy:",
+    "cart_replace_confirm:",
+    "grocy_ensure_userfields:",
+)
+
+type WhatsAppApprovalMode = Literal["owner_only", "any_group_member"]
+type WhatsAppSendSchema = Literal["faserf", "addon_v1"]
+
+
+@dataclass(frozen=True, slots=True)
+class IncomingWhatsAppMessage:
+    """Normalized incoming WhatsApp chat/group message ready for shopping ingest."""
+
+    message_id: str | None
+    chat_jid: str
+    sender_id: str
+    sender_name: str | None
+    text: str
+    is_group: bool
+    received_at: datetime
 
 _LEADING_NUM_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?:opc?i[oó]n\s+|#)?(\d{1,2})(?:[.)\-:\s]+(.*))?$",
@@ -117,20 +146,16 @@ def _normalize_text(text: str) -> str:
 
 
 def _extract_event_data(event: object) -> Mapping[str, Any]:
-    """Extract event payload dict from either a plain Mapping or HA Event-like object."""
+    """Extract event payload dict from a Mapping, envelope Mapping, or HA Event-like object."""
     if isinstance(event, Mapping):
+        inner = event.get("data")
+        if "event_type" in event and isinstance(inner, Mapping):
+            return inner
         return event
     data = getattr(event, "data", None)
     if isinstance(data, Mapping):
         return data
     return {}
-
-
-def _extract_phone_digits(identifier: str) -> str:
-    """Extract canonical phone/JID localpart digits for sender matching."""
-    local = identifier.split("@", 1)[0]
-    digits = "".join(ch for ch in local if ch.isdigit())
-    return digits or _normalize_text(local)
 
 
 def parse_choice_reply(raw_reply: str, options: Sequence[Option]) -> str | None:
@@ -497,7 +522,7 @@ class HaNotifyChannel(UserDialogChannel):
 
 
 class WhatsAppOwnerChannel(UserDialogChannel):
-    """Phase 1 primary UserDialogChannel backed by FaserF/ha-whatsapp (§12.2, WP-WA0)."""
+    """Primary UserDialogChannel supporting DM & group WhatsApp targets (§12.2)."""
 
     def __init__(
         self,
@@ -508,6 +533,11 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         account: str | RedactedSecret | None = None,
         buttons_as_polls: bool = True,
         accept_self_messages: bool = False,
+        authorized_owner_numbers: Sequence[str | RedactedSecret] = (),
+        approval_mode: WhatsAppApprovalMode = "owner_only",
+        send_schema: WhatsAppSendSchema = "faserf",
+        on_incoming_message: Callable[[IncomingWhatsAppMessage], Awaitable[None] | None]
+        | None = None,
         now_wall: Callable[[], datetime] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
@@ -520,12 +550,31 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         )
         if not self._owner_target.reveal().strip():
             raise ValueError("WhatsAppOwnerChannel requires non-empty owner_target")
-        self._owner_digits = _extract_phone_digits(self._owner_target.reveal())
+        self._target_jid = normalize_whatsapp_jid(self._owner_target.reveal())
+        self._is_group = is_group_jid(self._target_jid)
+        self._owner_digits = extract_phone_digits(self._owner_target.reveal())
         self._account: RedactedSecret | None = (
             account
             if isinstance(account, RedactedSecret) or account is None
             else RedactedSecret(account)
         )
+        self._authorized_owners: tuple[RedactedSecret, ...] = tuple(
+            o if isinstance(o, RedactedSecret) else RedactedSecret(o)
+            for o in authorized_owner_numbers
+            if (o.reveal() if isinstance(o, RedactedSecret) else o).strip()
+        )
+        if self._authorized_owners:
+            self._owner_digits_set: frozenset[str] = frozenset(
+                extract_phone_digits(o.reveal()) for o in self._authorized_owners
+            )
+        elif not self._is_group:
+            self._owner_digits_set = frozenset({self._owner_digits})
+        else:
+            self._owner_digits_set = frozenset()
+
+        self._approval_mode: WhatsAppApprovalMode = approval_mode
+        self._send_schema: WhatsAppSendSchema = send_schema
+        self._on_incoming_message = on_incoming_message
         self._buttons_as_polls = buttons_as_polls
         self._accept_self_messages = accept_self_messages
         self._now_wall = now_wall or _utc_now
@@ -535,21 +584,39 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         self._pending: dict[str, _PendingWhatsAppQuestion] = {}
         self._pending_order: list[str] = []
         self._unsubs: list[Callable[[], None]] = []
+        self._seen_message_ids: deque[str] = deque(maxlen=256)
+        self._bot_sent_message_ids: deque[str] = deque(maxlen=256)
+        self._ingest_tasks: set[asyncio.Task[Any]] = set()
+
+    @property
+    def is_group_target(self) -> bool:
+        """Return True when this channel targets a WhatsApp group (`@g.us`)."""
+        return self._is_group
+
+    def set_send_schema(self, schema: WhatsAppSendSchema) -> None:
+        """Select outgoing WhatsApp service payload schema (`faserf` or `addon_v1`)."""
+        self._send_schema = schema
+
+    def start_listening(self) -> None:
+        """Attach event listeners immediately (used for passive WhatsApp ingest)."""
+        self._ensure_listeners()
 
     def __repr__(self) -> str:
         return (
             f"WhatsAppOwnerChannel(owner_target={REDACTED_PLACEHOLDER!r}, "
-            f"buttons_as_polls={self._buttons_as_polls!r})"
+            f"is_group={self._is_group!r}, buttons_as_polls={self._buttons_as_polls!r})"
         )
 
     def _redact(self, message: str) -> str:
         return redact_text(message, extra_secrets=self.redaction_secrets())
 
     def redaction_secrets(self) -> tuple[RedactedSecret, ...]:
-        """Return opaque secret tokens (target, account) for downstream log scrubbing."""
+        """Return opaque secret tokens (target, account, owners) for log scrubbing."""
+        secrets_list: list[RedactedSecret] = [self._owner_target]
         if self._account is not None:
-            return (self._owner_target, self._account)
-        return (self._owner_target,)
+            secrets_list.append(self._account)
+        secrets_list.extend(self._authorized_owners)
+        return tuple(secrets_list)
 
     def _ensure_listeners(self) -> None:
         if self._unsubs:
@@ -566,12 +633,21 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                 self._on_message_received,
             )
         )
+        self._unsubs.append(
+            self._events.async_listen(
+                NEW_WHATSAPP_MESSAGE_EVENT,
+                self._on_message_received,
+            )
+        )
 
     def close(self) -> None:
-        """Unsubscribe from HA WhatsApp events."""
+        """Unsubscribe from HA WhatsApp events and cancel background ingest callbacks."""
         while self._unsubs:
             unsub = self._unsubs.pop()
             unsub()
+        for task in list(self._ingest_tasks):
+            task.cancel()
+        self._ingest_tasks.clear()
 
     def _base_payload(self) -> dict[str, Any]:
         payload: dict[str, Any] = {"target": self._owner_target.reveal()}
@@ -579,23 +655,126 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             payload["account"] = self._account.reveal()
         return payload
 
-    def _is_authorized_sender(self, data: Mapping[str, Any]) -> bool:
-        from_me = bool(data.get("from_me"))
-        sender = data.get("sender")
-        if (from_me or sender == "me") and not self._accept_self_messages:
+    def _addon_v1_payload(self, body: str) -> dict[str, Any]:
+        client_id = (
+            normalize_whatsapp_jid(self._account.reveal())
+            if self._account is not None and self._account.reveal().strip()
+            else "default"
+        )
+        return {
+            "clientId": client_id,
+            "to": self._target_jid,
+            "body": body,
+        }
+
+    @staticmethod
+    def _extract_event_key(data: Mapping[str, Any]) -> Mapping[str, Any]:
+        raw = data.get("raw")
+        if isinstance(raw, Mapping):
+            raw_key = raw.get("key")
+            if isinstance(raw_key, Mapping):
+                return raw_key
+        top_key = data.get("key")
+        if isinstance(top_key, Mapping):
+            return top_key
+        return {}
+
+    @classmethod
+    def _extract_message_id(cls, data: Mapping[str, Any]) -> str | None:
+        top_id = data.get("id")
+        if isinstance(top_id, str) and top_id.strip():
+            return top_id.strip()
+        key = cls._extract_event_key(data)
+        key_id = key.get("id")
+        if isinstance(key_id, str) and key_id.strip():
+            return key_id.strip()
+        return None
+
+    @classmethod
+    def _is_from_me(cls, data: Mapping[str, Any]) -> bool:
+        if bool(data.get("from_me")) or data.get("sender") == "me":
+            return True
+        key = cls._extract_event_key(data)
+        return bool(key.get("fromMe"))
+
+    @classmethod
+    def _extract_sender_candidates(cls, data: Mapping[str, Any]) -> list[str]:
+        key = cls._extract_event_key(data)
+        raw_candidates = (
+            data.get("sender_number"),
+            data.get("person_number"),
+            data.get("person_jid"),
+            data.get("raw_sender"),
+            data.get("sender"),
+            key.get("participantAlt"),
+            key.get("participant"),
+        )
+        out: list[str] = []
+        for item in raw_candidates:
+            if isinstance(item, str) and item.strip() and item.strip() != "me":
+                out.append(item.strip())
+        return out
+
+    @classmethod
+    def _extract_chat_jid(cls, data: Mapping[str, Any]) -> str | None:
+        key = cls._extract_event_key(data)
+        remote_jid = key.get("remoteJid")
+        if isinstance(remote_jid, str) and remote_jid.strip():
+            return normalize_whatsapp_jid(remote_jid)
+        for field_name in ("chat_jid", "group_jid", "chat_id", "from"):
+            val = data.get(field_name)
+            if isinstance(val, str) and val.strip() and val.strip() != "me":
+                return normalize_whatsapp_jid(val)
+        return None
+
+    def _matches_channel_scope(self, data: Mapping[str, Any]) -> bool:
+        if self._is_from_me(data) and not self._accept_self_messages:
             return False
 
-        raw_sender = (
-            data.get("sender_number")
-            or data.get("person_number")
-            or data.get("raw_sender")
-            or sender
-        )
-        if raw_sender is None:
+        msg_id = self._extract_message_id(data)
+        if msg_id is not None and msg_id in self._bot_sent_message_ids:
+            return False
+
+        chat_jid = self._extract_chat_jid(data)
+        if self._is_group:
+            if bool(data.get("is_group")) is False and chat_jid is None:
+                return False
+            return (
+                chat_jid is not None
+                and chat_jid.casefold() == self._target_jid.casefold()
+            )
+
+        # Direct message channel: reject unrelated group events and check DM sender
+        if bool(data.get("is_group")) or (chat_jid is not None and is_group_jid(chat_jid)):
+            return False
+        sender_candidates = self._extract_sender_candidates(data)
+        if not sender_candidates:
             return True
-        if raw_sender == "me":
-            return self._accept_self_messages
-        return _extract_phone_digits(str(raw_sender)) == self._owner_digits
+        return any(
+            extract_phone_digits(cand) in self._owner_digits_set
+            for cand in sender_candidates
+        )
+
+    def _is_authorized_for_question(
+        self,
+        data: Mapping[str, Any],
+        question_id: str,
+    ) -> bool:
+        if not self._matches_channel_scope(data):
+            return False
+        if not self._is_group:
+            return True
+        if self._approval_mode == "any_group_member":
+            return True
+        if not question_id.startswith(OWNER_ONLY_QUESTION_PREFIXES):
+            return True
+        if not self._owner_digits_set:
+            return True
+        sender_candidates = self._extract_sender_candidates(data)
+        return any(
+            extract_phone_digits(cand) in self._owner_digits_set
+            for cand in sender_candidates
+        )
 
     @staticmethod
     def _extract_quoted_message_id(data: Mapping[str, Any]) -> str | None:
@@ -605,29 +784,28 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                 return val
 
         raw = data.get("raw")
-        if isinstance(raw, Mapping):
-            msg = raw.get("message")
-            if isinstance(msg, Mapping):
-                poll_update = msg.get("pollUpdateMessage")
-                if isinstance(poll_update, Mapping):
-                    creation_key = poll_update.get("pollCreationMessageKey")
-                    if isinstance(creation_key, Mapping):
-                        pid = creation_key.get("id")
-                        if isinstance(pid, str) and pid:
-                            return pid
-                for msg_key in (
-                    "extendedTextMessage",
-                    "buttonsResponseMessage",
-                    "listResponseMessage",
-                    "templateButtonReplyMessage",
-                ):
-                    sub = msg.get(msg_key)
-                    if isinstance(sub, Mapping):
-                        ctx = sub.get("contextInfo")
-                        if isinstance(ctx, Mapping):
-                            stanza = ctx.get("stanzaId")
-                            if isinstance(stanza, str) and stanza:
-                                return stanza
+        msg = raw.get("message") if isinstance(raw, Mapping) else data.get("message")
+        if isinstance(msg, Mapping):
+            poll_update = msg.get("pollUpdateMessage")
+            if isinstance(poll_update, Mapping):
+                creation_key = poll_update.get("pollCreationMessageKey")
+                if isinstance(creation_key, Mapping):
+                    pid = creation_key.get("id")
+                    if isinstance(pid, str) and pid:
+                        return pid
+            for msg_key in (
+                "extendedTextMessage",
+                "buttonsResponseMessage",
+                "listResponseMessage",
+                "templateButtonReplyMessage",
+            ):
+                sub = msg.get(msg_key)
+                if isinstance(sub, Mapping):
+                    ctx = sub.get("contextInfo")
+                    if isinstance(ctx, Mapping):
+                        stanza = ctx.get("stanzaId")
+                        if isinstance(stanza, str) and stanza:
+                            return stanza
         return None
 
     @staticmethod
@@ -640,7 +818,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                 if isinstance(entry, str) and entry.strip():
                     candidates.append(entry.strip())
 
-        for key in ("text", "body", "caption"):
+        for key in ("content", "text", "body", "caption"):
             val = data.get(key)
             if isinstance(val, str) and val.strip():
                 candidates.append(val.strip())
@@ -650,17 +828,16 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             candidates.append(msg_val.strip())
 
         raw = data.get("raw")
-        if isinstance(raw, Mapping):
-            raw_msg = raw.get("message")
-            if isinstance(raw_msg, Mapping):
-                conv = raw_msg.get("conversation")
-                if isinstance(conv, str) and conv.strip():
-                    candidates.append(conv.strip())
-                ext = raw_msg.get("extendedTextMessage")
-                if isinstance(ext, Mapping):
-                    ext_text = ext.get("text")
-                    if isinstance(ext_text, str) and ext_text.strip():
-                        candidates.append(ext_text.strip())
+        raw_msg = raw.get("message") if isinstance(raw, Mapping) else msg_val
+        if isinstance(raw_msg, Mapping):
+            conv = raw_msg.get("conversation")
+            if isinstance(conv, str) and conv.strip():
+                candidates.append(conv.strip())
+            ext = raw_msg.get("extendedTextMessage")
+            if isinstance(ext, Mapping):
+                ext_text = ext.get("text")
+                if isinstance(ext_text, str) and ext_text.strip():
+                    candidates.append(ext_text.strip())
 
         return candidates
 
@@ -703,7 +880,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
 
     def _on_button_pressed(self, raw_event: object) -> None:
         data = _extract_event_data(raw_event)
-        if not self._is_authorized_sender(data):
+        if not self._matches_channel_scope(data):
             return
         raw_button_id = data.get("button_id")
         if not isinstance(raw_button_id, str) or not raw_button_id.strip():
@@ -712,6 +889,8 @@ class WhatsAppOwnerChannel(UserDialogChannel):
 
         pending = self._find_target_question(data, button_id=button_id)
         if pending is None or pending.future.done() or pending.kind != "choice":
+            return
+        if not self._is_authorized_for_question(data, pending.question_id):
             return
 
         matched = parse_choice_reply(button_id, pending.options)
@@ -733,13 +912,56 @@ class WhatsAppOwnerChannel(UserDialogChannel):
             )
         )
 
+    def _dispatch_incoming_message(
+        self,
+        data: Mapping[str, Any],
+        text: str,
+        msg_id: str | None,
+    ) -> None:
+        if self._on_incoming_message is None or not text.strip():
+            return
+        candidates = self._extract_sender_candidates(data)
+        sender_id = candidates[0] if candidates else self._target_jid
+        raw_name = data.get("sender_name") or data.get("pushName")
+        sender_name = (
+            str(raw_name).strip() if isinstance(raw_name, str) and raw_name.strip() else None
+        )
+        incoming = IncomingWhatsAppMessage(
+            message_id=msg_id,
+            chat_jid=self._extract_chat_jid(data) or self._target_jid,
+            sender_id=sender_id,
+            sender_name=sender_name,
+            text=text.strip(),
+            is_group=self._is_group,
+            received_at=self._now_wall(),
+        )
+        result = self._on_incoming_message(incoming)
+        if result is not None:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+
+            async def _run_awaitable(awaitable: Awaitable[None]) -> None:
+                await awaitable
+
+            task: asyncio.Task[None] = loop.create_task(_run_awaitable(result))
+            self._ingest_tasks.add(task)
+            task.add_done_callback(self._ingest_tasks.discard)
+
     def _on_message_received(self, raw_event: object) -> None:
         data = _extract_event_data(raw_event)
-        if not self._is_authorized_sender(data):
+        if not self._matches_channel_scope(data):
             return
         event_type = str(data.get("type", "message")).lower()
         if event_type in {"config", "state", "presence"}:
             return
+
+        msg_id = self._extract_message_id(data)
+        if msg_id is not None:
+            if msg_id in self._seen_message_ids:
+                return
+            self._seen_message_ids.append(msg_id)
 
         candidates = self._extract_reply_candidates(data)
         if not candidates:
@@ -756,67 +978,94 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                     target_pending = pending
                     break
 
-        if target_pending is None or target_pending.future.done():
+        if target_pending is not None and not target_pending.future.done():
+            if not self._is_authorized_for_question(data, target_pending.question_id):
+                return
+            if target_pending.kind == "choice":
+                for candidate in candidates:
+                    matched = parse_choice_reply(candidate, target_pending.options)
+                    if matched is not None:
+                        target_pending.future.set_result(
+                            Answer(
+                                question_id=target_pending.question_id,
+                                value=matched,
+                                timed_out=False,
+                                answered_at=self._now_wall(),
+                                channel="whatsapp",
+                            )
+                        )
+                        return
+            else:
+                target_pending.future.set_result(
+                    Answer(
+                        question_id=target_pending.question_id,
+                        value=candidates[0],
+                        timed_out=False,
+                        answered_at=self._now_wall(),
+                        channel="whatsapp",
+                    )
+                )
             return
 
-        if target_pending.kind == "choice":
-            for candidate in candidates:
-                matched = parse_choice_reply(candidate, target_pending.options)
-                if matched is not None:
-                    target_pending.future.set_result(
-                        Answer(
-                            question_id=target_pending.question_id,
-                            value=matched,
-                            timed_out=False,
-                            answered_at=self._now_wall(),
-                            channel="whatsapp",
-                        )
-                    )
-                    return
-        else:
-            reply_text = candidates[0]
-            target_pending.future.set_result(
-                Answer(
-                    question_id=target_pending.question_id,
-                    value=reply_text,
-                    timed_out=False,
-                    answered_at=self._now_wall(),
-                    channel="whatsapp",
-                )
-            )
+        if not data.get("vote"):
+            self._dispatch_incoming_message(data, candidates[0], msg_id)
 
-    @staticmethod
     def _record_sent_ids(
-        pending: _PendingWhatsAppQuestion,
+        self,
+        pending: _PendingWhatsAppQuestion | None,
         response: Mapping[str, Any] | None,
     ) -> None:
         if response is None:
             return
         msg_id = response.get("message_id")
         if isinstance(msg_id, str) and msg_id:
-            pending.sent_message_ids.add(msg_id)
+            self._bot_sent_message_ids.append(msg_id)
+            if pending is not None:
+                pending.sent_message_ids.add(msg_id)
         msg_ids = response.get("message_ids")
         if isinstance(msg_ids, Sequence) and not isinstance(msg_ids, str | bytes):
             for entry in msg_ids:
                 if isinstance(entry, str) and entry:
-                    pending.sent_message_ids.add(entry)
+                    self._bot_sent_message_ids.append(entry)
+                    if pending is not None:
+                        pending.sent_message_ids.add(entry)
 
-    async def notify(self, text: str, *, level: DialogLevel = "info") -> None:
-        """Send a plain text WhatsApp notification to the owner."""
-        prefix = {
-            "info": "[INFO]",
-            "warning": "[AVISO]",
-            "error": "[ALERTA]",
-        }[level]
+    async def _send_plain_message(
+        self,
+        body: str,
+        *,
+        pending: _PendingWhatsAppQuestion | None = None,
+    ) -> None:
+        if self._send_schema == "addon_v1":
+            resp = await self._services.async_call(
+                "whatsapp",
+                "send_message",
+                self._addon_v1_payload(body),
+                blocking=True,
+                return_response=False,
+            )
+            self._record_sent_ids(pending, resp)
+            return
+
         payload = self._base_payload()
-        payload["message"] = f"{prefix} {text}"
-        await self._services.async_call(
+        payload["message"] = body
+        resp = await self._services.async_call(
             "whatsapp",
             "send_message",
             payload,
             blocking=True,
             return_response=True,
         )
+        self._record_sent_ids(pending, resp)
+
+    async def notify(self, text: str, *, level: DialogLevel = "info") -> None:
+        """Send a plain text WhatsApp notification to the configured DM or group."""
+        prefix = {
+            "info": "[INFO]",
+            "warning": "[AVISO]",
+            "error": "[ALERTA]",
+        }[level]
+        await self._send_plain_message(f"{prefix} {text}")
 
     async def _send_choice_message(
         self,
@@ -825,6 +1074,13 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         options: Sequence[Option],
     ) -> None:
         prompt = _format_choice_prompt(text, options)
+
+        if self._send_schema == "addon_v1":
+            await self._send_plain_message(
+                f"{prompt}\n\nResponde con el número o palabra clave.",
+                pending=pending,
+            )
+            return
 
         # <=3 options: whatsapp.send_buttons when buttons_as_polls=True (or fallback to poll/text)
         if 1 <= len(options) <= 3 and self._buttons_as_polls:
@@ -874,18 +1130,10 @@ class WhatsAppOwnerChannel(UserDialogChannel):
                 )
 
         # Fallback: plain whatsapp.send_message with numbered options
-        text_payload = self._base_payload()
-        text_payload["message"] = (
-            f"{prompt}\n\nResponde con el número o palabra clave."
+        await self._send_plain_message(
+            f"{prompt}\n\nResponde con el número o palabra clave.",
+            pending=pending,
         )
-        resp = await self._services.async_call(
-            "whatsapp",
-            "send_message",
-            text_payload,
-            blocking=True,
-            return_response=True,
-        )
-        self._record_sent_ids(pending, resp)
 
     async def ask_choice(
         self,
@@ -981,16 +1229,7 @@ class WhatsAppOwnerChannel(UserDialogChannel):
         self._pending_order.append(question_id)
 
         try:
-            payload = self._base_payload()
-            payload["message"] = text
-            resp = await self._services.async_call(
-                "whatsapp",
-                "send_message",
-                payload,
-                blocking=True,
-                return_response=True,
-            )
-            self._record_sent_ids(pending, resp)
+            await self._send_plain_message(text, pending=pending)
 
             if timeout_s <= 0:
                 answer = Answer(

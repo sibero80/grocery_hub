@@ -16,6 +16,7 @@ from .const import (
     CONF_MOBILE_NOTIFY_SERVICE,
     CONF_STREET,
     CONF_WHATSAPP_ACCOUNT,
+    CONF_WHATSAPP_OWNER_NUMBERS,
     CONF_WHATSAPP_TARGET,
 )
 from .core.secrets import REDACTED_PLACEHOLDER, RedactedSecret, redact_text
@@ -29,6 +30,7 @@ TO_REDACT: Final[set[str]] = {
     CONF_GROCY_API_KEY,
     CONF_WHATSAPP_TARGET,
     CONF_WHATSAPP_ACCOUNT,
+    CONF_WHATSAPP_OWNER_NUMBERS,
     CONF_MOBILE_NOTIFY_SERVICE,
     CONF_STREET,
     CONF_LATITUDE,
@@ -52,6 +54,12 @@ TO_REDACT: Final[set[str]] = {
     "sender",
     "raw_sender",
     "target",
+    "chat_jid",
+    "group_jid",
+    "remoteJid",
+    "participant",
+    "participantAlt",
+    "clientId",
     "address",
     "address_line",
     "addressLine",

@@ -14,11 +14,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 from custom_components.grocery_hub.core.dialog import UserDialogChannel
 from custom_components.grocery_hub.core.dialog_channels import (
+    NEW_WHATSAPP_MESSAGE_EVENT,
     WHATSAPP_BUTTON_PRESSED_EVENT,
     WHATSAPP_MESSAGE_RECEIVED_EVENT,
     EventSubscriber,
     FallbackDialogChannel,
     HaNotifyChannel,
+    IncomingWhatsAppMessage,
     ServiceCaller,
     WhatsAppOwnerChannel,
     parse_choice_reply,
@@ -421,4 +423,159 @@ async def test_concurrent_inflight_callers_propagate_send_failure() -> None:
         timeout=1.0,
     )
     assert all(isinstance(r, RuntimeError) for r in res_ha)
+
+
+async def test_whatsapp_group_scoping_approval_rules_and_ingest() -> None:
+    bus = FakeEventBus()
+    services = FakeServiceCaller()
+    ingested: list[IncomingWhatsAppMessage] = []
+
+    async def _on_ingest(msg: IncomingWhatsAppMessage) -> None:
+        ingested.append(msg)
+
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target="120363999888@g.us",
+        account="573125206457",
+        authorized_owner_numbers=("573001112233",),
+        approval_mode="owner_only",
+        on_incoming_message=_on_ingest,
+    )
+    assert channel.is_group_target is True
+    channel.start_listening()
+
+    # 1. Messages from other groups or DMs must be ignored completely
+    bus.fire(
+        NEW_WHATSAPP_MESSAGE_EVENT,
+        {
+            "key": {
+                "remoteJid": "120363000000@g.us",
+                "fromMe": False,
+                "id": "OTHER-1",
+                "participantAlt": "573001112233@s.whatsapp.net",
+            },
+            "message": {"conversation": "1 leche"},
+        },
+    )
+    await asyncio.sleep(0)
+    assert ingested == []
+
+    # 2. Group shopping list message triggers ingest + dedupes identical message ID
+    payload = {
+        "key": {
+            "remoteJid": "120363999888@g.us",
+            "fromMe": False,
+            "id": "MSG-MERCADO-1",
+            "participant": "111222@lid",
+            "participantAlt": "573004445566@s.whatsapp.net",
+        },
+        "pushName": "Household Member",
+        "message": {"conversation": "Huevos, mango, tomate"},
+    }
+    bus.fire(NEW_WHATSAPP_MESSAGE_EVENT, payload)
+    bus.fire(
+        WHATSAPP_MESSAGE_RECEIVED_EVENT,
+        {
+            "id": "MSG-MERCADO-1",
+            "from": "120363999888@g.us",
+            "sender": "573004445566@s.whatsapp.net",
+            "content": "Huevos, mango, tomate",
+            "is_group": True,
+        },
+    )
+    await asyncio.sleep(0.02)
+    assert len(ingested) == 1
+    assert ingested[0].text == "Huevos, mango, tomate"
+    assert ingested[0].is_group is True
+
+    # 3. Non-owner member CAN confirm sku_map questions in group
+    sku_task = asyncio.create_task(
+        channel.ask_choice(
+            "sku_map:4:exito",
+            "Confirmar SKU?",
+            [Option(id="123", label="Huevos Kikes"), Option(id="__none__", label="Otro")],
+            timeout_s=5,
+            default="__none__",
+        )
+    )
+    await asyncio.sleep(0)
+    bus.fire(
+        NEW_WHATSAPP_MESSAGE_EVENT,
+        {
+            "key": {
+                "remoteJid": "120363999888@g.us",
+                "fromMe": False,
+                "id": "MSG-SKU-1",
+                "participantAlt": "573004445566@s.whatsapp.net",
+            },
+            "message": {"conversation": "1"},
+        },
+    )
+    sku_ans = await sku_task
+    assert sku_ans.value == "123"
+    # Answer reply was consumed and not fed back into ingest
+    await asyncio.sleep(0.01)
+    assert len(ingested) == 1
+
+    # 4. Plan approval requires authorized owner when approval_mode='owner_only'
+    approval_task = asyncio.create_task(
+        channel.ask_choice(
+            "plan_approval:q-1:deadbeef",
+            "Aprobar plan?",
+            [Option(id="approve", label="Aprobar"), Option(id="cancel", label="Cancelar")],
+            timeout_s=5,
+            default="cancel",
+        )
+    )
+    await asyncio.sleep(0)
+    bus.fire(
+        WHATSAPP_MESSAGE_RECEIVED_EVENT,
+        {
+            "id": "MSG-NONOWNER-APPROVE",
+            "from": "120363999888@g.us",
+            "sender_number": "573004445566",
+            "content": "aprobar",
+            "is_group": True,
+        },
+    )
+    await asyncio.sleep(0.01)
+    assert not approval_task.done()
+
+    bus.fire(
+        NEW_WHATSAPP_MESSAGE_EVENT,
+        {
+            "key": {
+                "remoteJid": "120363999888@g.us",
+                "fromMe": False,
+                "id": "MSG-OWNER-APPROVE",
+                "participantAlt": "573001112233@s.whatsapp.net",
+            },
+            "message": {"conversation": "aprobar"},
+        },
+    )
+    approval_ans = await approval_task
+    assert approval_ans.value == "approve"
+    channel.close()
+
+
+async def test_whatsapp_addon_v1_send_schema_payload() -> None:
+    bus = FakeEventBus()
+    services = FakeServiceCaller()
+    channel = WhatsAppOwnerChannel(
+        services,
+        bus,
+        owner_target="120363999888@g.us",
+        account="573125206457",
+        send_schema="addon_v1",
+    )
+    await channel.notify("Cotizando lista", level="info")
+    domain, service, payload = services.calls[-1]
+    assert (domain, service) == ("whatsapp", "send_message")
+    assert payload == {
+        "clientId": "573125206457@s.whatsapp.net",
+        "to": "120363999888@g.us",
+        "body": "[INFO] Cotizando lista",
+    }
+    channel.close()
 

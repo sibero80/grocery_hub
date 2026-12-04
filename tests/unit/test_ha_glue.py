@@ -374,6 +374,7 @@ def _install_ha_stubs(mp: pytest.MonkeyPatch) -> dict[str, Any]:
         options: list[Any]
         multiple: bool = False
         mode: SelectSelectorMode = SelectSelectorMode.DROPDOWN
+        custom_value: bool = False
 
     class SelectSelector:
         def __init__(self, config: SelectSelectorConfig) -> None:
@@ -621,7 +622,7 @@ def test_manifest_and_hacs_hassfest_rules() -> None:
     assert manifest["domain"] == "grocery_hub"
     assert manifest["name"] == "Grocery Hub"
     assert re.match(r"^\d+\.\d+\.\d+$", manifest["version"])
-    assert manifest["version"] == "0.2.1"
+    assert manifest["version"] == "0.3.0"
     assert manifest["iot_class"] == "cloud_polling"
     assert manifest["config_flow"] is True
     assert manifest["codeowners"] == ["@sibero80"]
@@ -1909,6 +1910,235 @@ async def test_grocy_pack_name_preserves_qty_and_question_updates_coordinator_da
     assert plan_items[0]["qty"] == 1
     assert plan_items[0]["grocy_product_id"] == 4
     assert quote_res["plan"]["total"] == 1_340_000
+    await coord.async_shutdown()
+
+
+async def test_config_and_options_flow_whatsapp_group_discovery_and_ingest(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    """ConfigFlow & OptionsFlow discover groups and coordinator ingests group lists."""
+    cfg_mod = importlib.import_module("custom_components.grocery_hub.config_flow")
+    coord_mod = importlib.import_module("custom_components.grocery_hub.coordinator")
+    const_mod = importlib.import_module("custom_components.grocery_hub.const")
+    diag_mod = importlib.import_module("custom_components.grocery_hub.diagnostics")
+
+    hass = ha_env["HomeAssistant"](tmp_path / "ha_wa_flow")
+    wa_entry = ha_env["ConfigEntry"](
+        entry_id="wa-1",
+        domain="whatsapp",
+        title="WhatsApp (573125206457)",
+        data={"url": "", "session_id": "default"},
+    )
+
+    async def _fake_get_groups() -> list[dict[str, Any]]:
+        return [
+            {"id": "120363555000@g.us", "subject": "Mercado", "participantsCount": 2},
+            {"id": "120363111000@g.us", "subject": "Velez", "participantsCount": 4},
+        ]
+
+    class _WaRuntime:
+        async def get_groups(self) -> list[dict[str, Any]]:
+            return await _fake_get_groups()
+
+    wa_entry.runtime_data = _WaRuntime()
+    hass.config_entries.add_entry(wa_entry)
+
+    # ConfigFlow discovers groups when account is given without target
+    orig_probe = cfg_mod.async_validate_grocy_connection
+
+    async def _ok_probe(*args: Any, **kwargs: Any) -> str | None:
+        return None
+
+    cfg_mod.async_validate_grocy_connection = _ok_probe
+    try:
+        flow2 = cfg_mod.GroceryHubConfigFlow()
+        flow2.hass = hass  # type: ignore[attr-defined]
+        ch_form = await flow2.async_step_user(
+            {
+                const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+                const_mod.CONF_GROCY_URL: "http://127.0.0.1:9192",
+                const_mod.CONF_GROCY_API_KEY: "grocy-secret",
+                const_mod.CONF_WHATSAPP_ACCOUNT: "573125206457",
+                const_mod.CONF_WHATSAPP_TARGET: "",
+            }
+        )
+        assert ch_form["step_id"] == "whatsapp_channel"
+        addr_form = await flow2.async_step_whatsapp_channel(
+            {
+                const_mod.CONF_WHATSAPP_TARGET: "120363555000@g.us",
+                const_mod.CONF_WHATSAPP_OWNER_NUMBERS: "573001112233",
+                const_mod.CONF_WHATSAPP_INGEST_ENABLED: True,
+                const_mod.CONF_WHATSAPP_APPROVAL_MODE: "owner_only",
+            }
+        )
+        assert addr_form["step_id"] == "address"
+        await flow2.async_step_address({const_mod.CONF_POSTAL_CODE: "050021"})
+        created = await flow2.async_step_settings({const_mod.CONF_MAX_MERCHANTS: 2})
+        assert created["type"] == "create_entry"
+        assert created["data"][const_mod.CONF_WHATSAPP_TARGET] == "120363555000@g.us"
+        assert created["data"][const_mod.CONF_WHATSAPP_GROUP_NAME] == "Mercado"
+
+        # OptionsFlow sets Mercado group + updates owner numbers
+        entry = ha_env["ConfigEntry"](data=created["data"])
+        opt_flow = cfg_mod.GroceryHubConfigFlow.async_get_options_flow(entry)
+        opt_flow._bound_config_entry = entry  # type: ignore[attr-defined]
+        opt_flow.hass = hass  # type: ignore[attr-defined]
+        opt_init = await opt_flow.async_step_init()
+        assert opt_init["step_id"] == "init"
+    finally:
+        cfg_mod.async_validate_grocy_connection = orig_probe
+
+    # Coordinator passive WhatsApp group ingest
+    class _HuevosGrocyTransport(_FakeGrocyTransport):
+        async def request(
+            self,
+            method: str,
+            url: str,
+            *,
+            headers: Mapping[str, str] | None = None,
+            json_body: Any = None,
+        ) -> Any:
+            resp = await super().request(method, url, headers=headers, json_body=json_body)
+            if url.endswith("/api/objects/products"):
+                resp._payload = [
+                    {"id": 10, "name": "huevos", "min_stock_amount": 1, "userfields": {}}
+                ]
+            elif url.endswith("/api/objects/product_barcodes"):
+                resp._payload = [{"id": 1, "product_id": 10, "barcode": "7701234567890"}]
+            return resp
+
+    hass.services.async_register("whatsapp", "send_message", lambda call: None)
+    adapter = _ControllableAdapter(
+        id="exito",
+        offers=[
+            Offer(
+                merchant_id="exito",
+                sku="HUE-1",
+                ean="7701234567890",
+                name="Huevos Kikes x15",
+                price=1_090_000,
+                observed_at=_NOW,
+            )
+        ],
+        shipping_fee=250_000,
+        min_order=0,
+    )
+    ingest_entry = ha_env["ConfigEntry"](
+        data={
+            const_mod.CONF_ENABLED_MERCHANTS: ["exito"],
+            const_mod.CONF_WHATSAPP_TARGET: "120363555000@g.us",
+            const_mod.CONF_WHATSAPP_ACCOUNT: "573125206457",
+            const_mod.CONF_WHATSAPP_OWNER_NUMBERS: "573001112233",
+            const_mod.CONF_WHATSAPP_INGEST_ENABLED: True,
+            const_mod.CONF_WHATSAPP_APPROVAL_MODE: "owner_only",
+        }
+    )
+    ingest_grocy = GrocyClient(
+        base_url="http://127.0.0.1:9192",
+        api_key=RedactedSecret("grocy-secret"),
+        transport=_HuevosGrocyTransport(),
+    )
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        ingest_entry,
+        adapters={"exito": adapter},
+        grocy_client=ingest_grocy,
+        now_wall=lambda: _NOW,
+    )
+    ingest_entry.runtime_data = coord
+    await coord.async_initialize()
+    assert coord._whatsapp_channel is not None
+    assert coord._whatsapp_channel._send_schema == "addon_v1"
+
+    # Casual chat -> ignored cleanly
+    hass.bus.async_fire(
+        "new_whatsapp_message",
+        {
+            "key": {
+                "remoteJid": "120363555000@g.us",
+                "fromMe": False,
+                "id": "WA-CASUAL-1",
+                "participantAlt": "573009998877@s.whatsapp.net",
+            },
+            "message": {"conversation": "hola"},
+        },
+    )
+    await asyncio.sleep(0.05)
+    assert not any(ev[0] == const_mod.EVENT_WHATSAPP_INGEST for ev in hass.bus.events)
+
+    # Shopping list message -> quotes read-only, then prompts owner for plan_approval
+    hass.bus.async_fire(
+        "new_whatsapp_message",
+        {
+            "key": {
+                "remoteJid": "120363555000@g.us",
+                "fromMe": False,
+                "id": "WA-LIST-1",
+                "participantAlt": "573009998877@s.whatsapp.net",
+            },
+            "message": {"conversation": "1 huevos"},
+        },
+    )
+    for _ in range(50):
+        if any(
+            ev[0] == const_mod.EVENT_QUESTION
+            and str(ev[1].get("question_id", "")).startswith("plan_approval:")
+            for ev in hass.bus.events
+        ):
+            break
+        await asyncio.sleep(0.02)
+
+    assert any(
+        ev[0] == const_mod.EVENT_QUESTION
+        and str(ev[1].get("question_id", "")).startswith("plan_approval:")
+        for ev in hass.bus.events
+    )
+
+    # Non-owner approval is ignored, then owner approves
+    hass.bus.async_fire(
+        "new_whatsapp_message",
+        {
+            "key": {
+                "remoteJid": "120363555000@g.us",
+                "fromMe": False,
+                "id": "WA-NONOWNER-1",
+                "participantAlt": "573009998877@s.whatsapp.net",
+            },
+            "message": {"conversation": "aprobar"},
+        },
+    )
+    await asyncio.sleep(0.02)
+    assert not any(ev[0] == const_mod.EVENT_WHATSAPP_INGEST for ev in hass.bus.events)
+
+    hass.bus.async_fire(
+        "new_whatsapp_message",
+        {
+            "key": {
+                "remoteJid": "120363555000@g.us",
+                "fromMe": False,
+                "id": "WA-OWNER-1",
+                "participantAlt": "573001112233@s.whatsapp.net",
+            },
+            "message": {"conversation": "aprobar"},
+        },
+    )
+    for _ in range(50):
+        if any(ev[0] == const_mod.EVENT_WHATSAPP_INGEST for ev in hass.bus.events):
+            break
+        await asyncio.sleep(0.02)
+
+    ingest_evs = [ev[1] for ev in hass.bus.events if ev[0] == const_mod.EVENT_WHATSAPP_INGEST]
+    assert len(ingest_evs) == 1
+    assert ingest_evs[0]["approved"] is True
+    assert ingest_evs[0]["total"] == 1_340_000
+    assert (await adapter.read_cart()).items == ()  # INV-2: ingest NEVER mutates carts
+
+    # Diagnostics redacts owner numbers and JIDs
+    diag = await diag_mod.async_get_config_entry_diagnostics(hass, ingest_entry)
+    diag_txt = json.dumps(diag)
+    assert "573001112233" not in diag_txt
+    assert "120363555000@g.us" not in diag_txt
     await coord.async_shutdown()
 
 

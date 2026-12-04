@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import os
 from dataclasses import dataclass
@@ -41,7 +43,10 @@ from .const import (
     CONF_STATE,
     CONF_STREET,
     CONF_WHATSAPP_ACCOUNT,
+    CONF_WHATSAPP_APPROVAL_MODE,
     CONF_WHATSAPP_BUTTONS_AS_POLLS,
+    CONF_WHATSAPP_INGEST_ENABLED,
+    CONF_WHATSAPP_OWNER_NUMBERS,
     CONF_WHATSAPP_TARGET,
     DAILY_CAP_KEYS,
     DEFAULT_COUNTRY,
@@ -56,12 +61,15 @@ from .const import (
     DEFAULT_POSTAL_CODE,
     DEFAULT_RATE_LIMIT_INTERVAL_S,
     DEFAULT_UPDATE_INTERVAL,
+    DEFAULT_WHATSAPP_APPROVAL_MODE,
     DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
+    DEFAULT_WHATSAPP_INGEST_ENABLED,
     DOMAIN,
     EVENT_CART_POPULATED,
     EVENT_ERROR,
     EVENT_QUESTION,
     EVENT_QUOTE_READY,
+    EVENT_WHATSAPP_INGEST,
     ISSUE_AUTH_FAILED_PREFIX,
     ISSUE_SCHEMA_DRIFT_PREFIX,
     MERCHANT_DISPLAY_NAMES,
@@ -79,6 +87,8 @@ from .core.dialog import DialogLevel, UserDialogChannel
 from .core.dialog_channels import (
     FallbackDialogChannel,
     HaNotifyChannel,
+    IncomingWhatsAppMessage,
+    WhatsAppApprovalMode,
     WhatsAppOwnerChannel,
 )
 from .core.email_code import ENV_LOGIN, N8nCodeProvider, provider_from_config, provider_from_env
@@ -118,9 +128,9 @@ from .core.models import (
     ShippingQuote,
     compute_basket_hash,
 )
-from .core.money import Money, ensure_money
+from .core.money import Money, ensure_money, format_cop
 from .core.optimizer import OptimizerConfig
-from .core.planner import PlannerConfig, QuotePlanner, QuoteResult
+from .core.planner import PlannerConfig, QuotePlanner, QuoteResult, parse_shopping_list
 from .core.ratelimit import (
     BOGOTA_TZ,
     MerchantBudgetStatus,
@@ -136,6 +146,8 @@ from .core.secrets import (
     redact_text,
 )
 from .core.store import GroceryStore
+from .core.whatsapp_groups import parse_owner_numbers
+from .whatsapp_bridge import async_detect_whatsapp_send_schema
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -391,6 +403,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 )
 
         self._whatsapp_channel: WhatsAppOwnerChannel | None = None
+        self._ingest_tasks: set[asyncio.Task[Any]] = set()
+        self._ingest_lock = asyncio.Lock()
         base_dialog = dialog_channel or self._build_dialog_channel()
         self._pending_questions: dict[str, dict[str, Any]] = {}
         self.dialog: UserDialogChannel = _TrackedDialogChannel(
@@ -568,6 +582,17 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             return ha_notify
 
         wa_account = str(self._config.get(CONF_WHATSAPP_ACCOUNT, "")).strip() or None
+        raw_owners = self._config.get(CONF_WHATSAPP_OWNER_NUMBERS, "")
+        owner_numbers = parse_owner_numbers(raw_owners)
+        raw_approval_mode = str(
+            self._config.get(CONF_WHATSAPP_APPROVAL_MODE, DEFAULT_WHATSAPP_APPROVAL_MODE)
+        ).strip()
+        approval_mode: WhatsAppApprovalMode = (
+            "any_group_member" if raw_approval_mode == "any_group_member" else "owner_only"
+        )
+        ingest_enabled = bool(
+            self._config.get(CONF_WHATSAPP_INGEST_ENABLED, DEFAULT_WHATSAPP_INGEST_ENABLED)
+        )
         wa_channel = WhatsAppOwnerChannel(
             self.hass.services,
             self.hass.bus,
@@ -579,6 +604,9 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                     DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
                 )
             ),
+            authorized_owner_numbers=owner_numbers,
+            approval_mode=approval_mode,
+            on_incoming_message=self._on_whatsapp_incoming if ingest_enabled else None,
             now_wall=self._now_wall,
             logger=_LOGGER,
         )
@@ -607,6 +635,8 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             val = str(self._config.get(key, "")).strip()
             if val:
                 secrets_list.append(RedactedSecret(val))
+        for owner_num in parse_owner_numbers(self._config.get(CONF_WHATSAPP_OWNER_NUMBERS, "")):
+            secrets_list.append(RedactedSecret(owner_num))
         return tuple(secrets_list)
 
     def get_canary_statuses(self) -> dict[str, dict[str, Any]]:
@@ -889,11 +919,92 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
 
         await self.async_restore_login_guard()
 
+        if self._whatsapp_channel is not None:
+            schema = await async_detect_whatsapp_send_schema(self.hass)
+            self._whatsapp_channel.set_send_schema(schema)
+            if bool(
+                self._config.get(CONF_WHATSAPP_INGEST_ENABLED, DEFAULT_WHATSAPP_INGEST_ENABLED)
+            ):
+                self._whatsapp_channel.start_listening()
+
         latest_quotes = init_res["latest_quotes"]
         if latest_quotes:
             self._last_quote_total = latest_quotes[0].plan.total
             self._last_quote_id = latest_quotes[0].id
         self._initialized = True
+
+    def _on_whatsapp_incoming(self, msg: IncomingWhatsAppMessage) -> None:
+        """Schedule passive shopping-list ingest when a WhatsApp channel message arrives."""
+        if not msg.text.strip():
+            return
+        task: asyncio.Task[None] = self.hass.async_create_task(
+            self._async_process_whatsapp_ingest(msg)
+        ) if hasattr(self.hass, "async_create_task") else asyncio.create_task(
+            self._async_process_whatsapp_ingest(msg)
+        )
+        self._ingest_tasks.add(task)
+        task.add_done_callback(self._ingest_tasks.discard)
+
+    async def _async_process_whatsapp_ingest(self, msg: IncomingWhatsAppMessage) -> None:
+        """Parse an incoming WhatsApp list, run read-only quote, and prompt owner approval."""
+        async with self._ingest_lock:
+            try:
+                await self.async_initialize()
+                await self._async_refresh_grocy_catalog()
+                matcher_products = [
+                    _to_matcher_grocy_product(p, self._grocy_barcodes.get(p.id, ()))
+                    for p in self._grocy_products
+                ]
+                demands, _unparsed = parse_shopping_list(
+                    msg.text,
+                    grocy_products=matcher_products,
+                )
+                if not demands:
+                    return
+
+                await self.dialog.notify(
+                    f"Recibí {len(demands)} artículo(s). Cotizando en comercios...",
+                    level="info",
+                )
+                quote_out = await self.async_quote_list(
+                    items_text_or_demands=msg.text,
+                    use_grocy_shopping_list=False,
+                    request_approval=True,
+                )
+                plan_dict = quote_out["plan"]
+                approval = quote_out.get("approval") or {}
+                approved = bool(approval.get("approved")) if isinstance(approval, dict) else False
+
+                self._fire_event(
+                    EVENT_WHATSAPP_INGEST,
+                    {
+                        "is_group": msg.is_group,
+                        "item_count": len(demands),
+                        "unparsed_count": len(quote_out.get("unparsed_lines", ())),
+                        "quote_id": plan_dict["quote_id"],
+                        "total": plan_dict["total"],
+                        "approved": approved,
+                    },
+                )
+                if approved:
+                    total_fmt = format_cop(plan_dict["total"])
+                    await self.dialog.notify(
+                        f"Plan {plan_dict['quote_id']} aprobado ({total_fmt}). "
+                        "Listo para agregar al carrito con grocery_hub.populate_carts.",
+                        level="info",
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                _LOGGER.warning(
+                    "WhatsApp ingest processing failed: %s",
+                    self._scrub(str(exc) or type(exc).__name__),
+                )
+                with contextlib.suppress(Exception):
+                    await self.dialog.notify(
+                        f"No pude completar la cotización del mensaje: {self._scrub(str(exc))}",
+                        level="warning",
+                    )
 
     async def async_shutdown(self) -> None:
         """Cleanly close HTTP sessions, Grocy client, dialog listeners, and SQLite store.
@@ -901,6 +1012,9 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         Each resource is closed independently so one failing close cannot keep the
         config entry loaded or leave the SQLite handle open.
         """
+        for task in list(self._ingest_tasks):
+            task.cancel()
+        self._ingest_tasks.clear()
         if self._whatsapp_channel is not None:
             try:
                 self._whatsapp_channel.close()

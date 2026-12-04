@@ -11,8 +11,11 @@
           "grocy_url": "Grocy base URL",
           "grocy_api_key": "Grocy API key",
           "grocy_verify_ssl": "Verify Grocy TLS certificate",
-          "whatsapp_target": "WhatsApp owner target (phone or JID)",
+          "whatsapp_target": "WhatsApp target (phone or group JID)",
           "whatsapp_account": "WhatsApp account (optional)",
+          "whatsapp_owner_numbers": "Authorized owner numbers (optional)",
+          "whatsapp_ingest_enabled": "Auto-quote incoming WhatsApp messages",
+          "whatsapp_approval_mode": "Group plan approval rule",
           "whatsapp_buttons_as_polls": "Emulate WhatsApp buttons as polls",
           "fallback_channel": "Fallback notification channel",
           "mobile_notify_service": "Mobile app notify service (optional)"
@@ -20,8 +23,26 @@
         "data_description": {
           "secrets_dir": "Directory containing merchant login/session files (defaults to config/grocery_hub/secrets).",
           "grocy_url": "Internal add-on URL such as http://a0d7b954-grocy.",
-          "whatsapp_target": "Phone number or WhatsApp JID used by WhatsAppOwnerChannel.",
+          "whatsapp_target": "Phone number or @g.us group JID. Leave blank with WhatsApp account set to pick from discovered groups.",
+          "whatsapp_account": "Number or clientId associated with the Home Assistant WhatsApp integration.",
+          "whatsapp_owner_numbers": "Comma-separated phone numbers allowed to approve plans/carts (e.g. 573001112233).",
+          "whatsapp_ingest_enabled": "Automatically parse shopping lists sent to the selected channel and reply with a read-only quote.",
+          "whatsapp_approval_mode": "Whether only owner numbers or any group member can confirm final purchase plans.",
           "mobile_notify_service": "Service name like notify.mobile_app_phone when using mobile_app fallback."
+        }
+      },
+      "whatsapp_channel": {
+        "title": "Select WhatsApp Channel",
+        "description": "Choose a discovered WhatsApp group (such as Mercado) or DM target associated with this number.",
+        "data": {
+          "whatsapp_target": "WhatsApp group or DM target",
+          "whatsapp_owner_numbers": "Authorized owner numbers (optional)",
+          "whatsapp_ingest_enabled": "Auto-quote incoming WhatsApp messages",
+          "whatsapp_approval_mode": "Group plan approval rule"
+        },
+        "data_description": {
+          "whatsapp_target": "Pick a discovered @g.us group or enter a custom phone/JID.",
+          "whatsapp_owner_numbers": "Comma-separated phone numbers allowed to confirm final plan/cart approvals."
         }
       },
       "address": {
@@ -90,8 +111,11 @@
           "grocy_url": "Grocy base URL",
           "grocy_api_key": "Grocy API key (leave blank to keep current)",
           "grocy_verify_ssl": "Verify Grocy TLS certificate",
-          "whatsapp_target": "WhatsApp owner target (phone or JID)",
+          "whatsapp_target": "WhatsApp group or DM target",
           "whatsapp_account": "WhatsApp account (optional)",
+          "whatsapp_owner_numbers": "Authorized owner numbers (optional)",
+          "whatsapp_ingest_enabled": "Auto-quote incoming WhatsApp messages",
+          "whatsapp_approval_mode": "Group plan approval rule",
           "whatsapp_buttons_as_polls": "Emulate WhatsApp buttons as polls",
           "fallback_channel": "Fallback notification channel",
           "mobile_notify_service": "Mobile app notify service (optional)",
@@ -120,9 +144,27 @@
         "data_description": {
           "secrets_dir": "Directory containing merchant login/session files.",
           "grocy_url": "Internal add-on URL such as http://a0d7b954-grocy.",
-          "whatsapp_target": "Phone number or WhatsApp JID used by WhatsAppOwnerChannel.",
+          "whatsapp_target": "Phone number or discovered @g.us group JID. Leave blank with a new WhatsApp account to discover groups.",
+          "whatsapp_account": "Number or clientId associated with the Home Assistant WhatsApp integration.",
+          "whatsapp_owner_numbers": "Comma-separated phone numbers allowed to confirm final plan/cart approvals.",
+          "whatsapp_ingest_enabled": "Automatically parse shopping lists sent to the selected channel and reply with a read-only quote.",
+          "whatsapp_approval_mode": "Whether only owner numbers or any group member can confirm final purchase plans.",
           "mobile_notify_service": "Service name like notify.mobile_app_phone when using mobile_app fallback.",
           "dane_code": "5-digit DANE code (e.g. 05001 for Medellín) used by Euro Supermercados."
+        }
+      },
+      "whatsapp_channel": {
+        "title": "Select WhatsApp Channel",
+        "description": "Choose a discovered WhatsApp group (such as Mercado) or DM target associated with this number.",
+        "data": {
+          "whatsapp_target": "WhatsApp group or DM target",
+          "whatsapp_owner_numbers": "Authorized owner numbers (optional)",
+          "whatsapp_ingest_enabled": "Auto-quote incoming WhatsApp messages",
+          "whatsapp_approval_mode": "Group plan approval rule"
+        },
+        "data_description": {
+          "whatsapp_target": "Pick a discovered @g.us group or enter a custom phone/JID.",
+          "whatsapp_owner_numbers": "Comma-separated phone numbers allowed to confirm final plan/cart approvals."
         }
       }
     },

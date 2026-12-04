@@ -14,7 +14,9 @@ from homeassistant.core import callback  # type: ignore[import-not-found]
 from homeassistant.helpers import selector  # type: ignore[import-not-found]
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
+
+    from .core.whatsapp_groups import WhatsAppGroup
 
 from .const import (
     CONF_CITY,
@@ -38,7 +40,11 @@ from .const import (
     CONF_STATE,
     CONF_STREET,
     CONF_WHATSAPP_ACCOUNT,
+    CONF_WHATSAPP_APPROVAL_MODE,
     CONF_WHATSAPP_BUTTONS_AS_POLLS,
+    CONF_WHATSAPP_GROUP_NAME,
+    CONF_WHATSAPP_INGEST_ENABLED,
+    CONF_WHATSAPP_OWNER_NUMBERS,
     CONF_WHATSAPP_TARGET,
     DAILY_CAP_KEYS,
     DEFAULT_CITY,
@@ -57,16 +63,21 @@ from .const import (
     DEFAULT_RATE_LIMIT_INTERVAL_S,
     DEFAULT_SECRETS_DIR,
     DEFAULT_STATE,
+    DEFAULT_WHATSAPP_APPROVAL_MODE,
     DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
+    DEFAULT_WHATSAPP_INGEST_ENABLED,
     DOMAIN,
     FALLBACK_CHANNELS,
     MERCHANT_DISPLAY_NAMES,
     RATE_LIMIT_INTERVAL_KEYS,
     SUPPORTED_MERCHANTS,
+    WHATSAPP_APPROVAL_MODES,
 )
 from .core.errors import AuthError, GroceryHubError
 from .core.grocy_client import GrocyClient, GrocyTransport
 from .core.secrets import RedactedSecret
+from .core.whatsapp_groups import extract_phone_digits
+from .whatsapp_bridge import async_discover_whatsapp_groups
 
 
 def default_config_values() -> dict[str, Any]:
@@ -79,6 +90,10 @@ def default_config_values() -> dict[str, Any]:
         CONF_GROCY_VERIFY_SSL: DEFAULT_GROCY_VERIFY_SSL,
         CONF_WHATSAPP_TARGET: "",
         CONF_WHATSAPP_ACCOUNT: "",
+        CONF_WHATSAPP_GROUP_NAME: "",
+        CONF_WHATSAPP_OWNER_NUMBERS: "",
+        CONF_WHATSAPP_INGEST_ENABLED: DEFAULT_WHATSAPP_INGEST_ENABLED,
+        CONF_WHATSAPP_APPROVAL_MODE: DEFAULT_WHATSAPP_APPROVAL_MODE,
         CONF_WHATSAPP_BUTTONS_AS_POLLS: DEFAULT_WHATSAPP_BUTTONS_AS_POLLS,
         CONF_FALLBACK_CHANNEL: DEFAULT_FALLBACK_CHANNEL,
         CONF_MOBILE_NOTIFY_SERVICE: "",
@@ -148,11 +163,129 @@ def _fallback_channel_selector() -> Any:  # noqa: ANN401
     )
 
 
-def _user_schema_dict(defaults: Mapping[str, Any], *, require_api_key: bool) -> dict[Any, Any]:
+def _approval_mode_selector() -> Any:  # noqa: ANN401
+    options = [
+        selector.SelectOptionDict(value=mode, label=mode)
+        for mode in WHATSAPP_APPROVAL_MODES
+    ]
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _whatsapp_target_selector(
+    groups: Sequence[WhatsAppGroup],
+    *,
+    account_number: str = "",
+    current_target: str = "",
+) -> Any:  # noqa: ANN401
+    options: list[Any] = [
+        selector.SelectOptionDict(value="", label="(Disabled / Configure later)"),
+    ]
+    seen_values: set[str] = {""}
+    for grp in groups:
+        count_part = (
+            f", {grp.participants_count} miembros" if grp.participants_count is not None else ""
+        )
+        options.append(
+            selector.SelectOptionDict(
+                value=grp.jid,
+                label=f"{grp.name} (Grupo{count_part})",
+            )
+        )
+        seen_values.add(grp.jid)
+
+    acct_digits = extract_phone_digits(account_number)
+    if acct_digits.isdigit() and acct_digits not in seen_values:
+        options.append(
+            selector.SelectOptionDict(
+                value=acct_digits,
+                label=f"Chat directo ({account_number.strip()})",
+            )
+        )
+        seen_values.add(acct_digits)
+
+    clean_current = current_target.strip()
+    if clean_current and clean_current not in seen_values:
+        options.append(
+            selector.SelectOptionDict(value=clean_current, label=clean_current)
+        )
+
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+            custom_value=True,
+        )
+    )
+
+
+def _resolve_group_name(target: str, groups: Sequence[WhatsAppGroup]) -> str:
+    clean = target.strip()
+    if not clean:
+        return ""
+    for grp in groups:
+        if grp.jid.casefold() == clean.casefold():
+            return grp.name
+    return ""
+
+
+def _whatsapp_channel_schema_dict(
+    defaults: Mapping[str, Any],
+    groups: Sequence[WhatsAppGroup],
+) -> dict[Any, Any]:
+    current_target = str(defaults.get(CONF_WHATSAPP_TARGET, ""))
+    account_number = str(defaults.get(CONF_WHATSAPP_ACCOUNT, ""))
+    default_target = current_target or (groups[0].jid if len(groups) == 1 else "")
+    return {
+        vol.Optional(CONF_WHATSAPP_TARGET, default=default_target): _whatsapp_target_selector(
+            groups,
+            account_number=account_number,
+            current_target=current_target,
+        ),
+        vol.Optional(
+            CONF_WHATSAPP_OWNER_NUMBERS,
+            default=str(defaults.get(CONF_WHATSAPP_OWNER_NUMBERS, "")),
+        ): str,
+        vol.Optional(
+            CONF_WHATSAPP_INGEST_ENABLED,
+            default=bool(
+                defaults.get(CONF_WHATSAPP_INGEST_ENABLED, DEFAULT_WHATSAPP_INGEST_ENABLED)
+            ),
+        ): bool,
+        vol.Required(
+            CONF_WHATSAPP_APPROVAL_MODE,
+            default=str(
+                defaults.get(CONF_WHATSAPP_APPROVAL_MODE, DEFAULT_WHATSAPP_APPROVAL_MODE)
+            ),
+        ): _approval_mode_selector(),
+    }
+
+
+def _user_schema_dict(
+    defaults: Mapping[str, Any],
+    *,
+    require_api_key: bool,
+    discovered_groups: Sequence[WhatsAppGroup] = (),
+) -> dict[Any, Any]:
     api_key_marker: Any = (
         vol.Required(CONF_GROCY_API_KEY, default=str(defaults.get(CONF_GROCY_API_KEY, "")))
         if require_api_key
         else vol.Optional(CONF_GROCY_API_KEY, default="")
+    )
+    current_target = str(defaults.get(CONF_WHATSAPP_TARGET, ""))
+    account_number = str(defaults.get(CONF_WHATSAPP_ACCOUNT, ""))
+    target_validator: Any = (
+        _whatsapp_target_selector(
+            discovered_groups,
+            account_number=account_number,
+            current_target=current_target,
+        )
+        if discovered_groups
+        else str
     )
     return {
         vol.Required(
@@ -176,12 +309,28 @@ def _user_schema_dict(defaults: Mapping[str, Any], *, require_api_key: bool) -> 
         ): bool,
         vol.Optional(
             CONF_WHATSAPP_TARGET,
-            default=str(defaults.get(CONF_WHATSAPP_TARGET, "")),
-        ): str,
+            default=current_target,
+        ): target_validator,
         vol.Optional(
             CONF_WHATSAPP_ACCOUNT,
-            default=str(defaults.get(CONF_WHATSAPP_ACCOUNT, "")),
+            default=account_number,
         ): str,
+        vol.Optional(
+            CONF_WHATSAPP_OWNER_NUMBERS,
+            default=str(defaults.get(CONF_WHATSAPP_OWNER_NUMBERS, "")),
+        ): str,
+        vol.Optional(
+            CONF_WHATSAPP_INGEST_ENABLED,
+            default=bool(
+                defaults.get(CONF_WHATSAPP_INGEST_ENABLED, DEFAULT_WHATSAPP_INGEST_ENABLED)
+            ),
+        ): bool,
+        vol.Required(
+            CONF_WHATSAPP_APPROVAL_MODE,
+            default=str(
+                defaults.get(CONF_WHATSAPP_APPROVAL_MODE, DEFAULT_WHATSAPP_APPROVAL_MODE)
+            ),
+        ): _approval_mode_selector(),
         vol.Optional(
             CONF_WHATSAPP_BUTTONS_AS_POLLS,
             default=bool(
@@ -385,6 +534,7 @@ class GroceryHubConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,
         """Initialize accumulated config flow state."""
         super().__init__()
         self._data: dict[str, Any] = default_config_values()
+        self._discovered_groups: list[WhatsAppGroup] = []
 
     async def async_step_user(
         self,
@@ -408,13 +558,57 @@ class GroceryHubConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,
                     errors[err_field] = grocy_error
             if not errors:
                 self._data.update(user_input)
+                account = str(user_input.get(CONF_WHATSAPP_ACCOUNT, "")).strip()
+                target = str(user_input.get(CONF_WHATSAPP_TARGET, "")).strip()
+                if account and not target and getattr(self, "hass", None) is not None:
+                    self._discovered_groups = await async_discover_whatsapp_groups(
+                        self.hass,
+                        account_number=account,
+                    )
+                    if self._discovered_groups:
+                        return await self.async_step_whatsapp_channel()
+                if target:
+                    self._data[CONF_WHATSAPP_GROUP_NAME] = _resolve_group_name(
+                        target,
+                        self._discovered_groups,
+                    )
+                else:
+                    self._data[CONF_WHATSAPP_GROUP_NAME] = ""
                 return await self.async_step_address()
 
         defaults = {**self._data, **(user_input or {})}
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(_user_schema_dict(defaults, require_api_key=True)),
+            data_schema=vol.Schema(
+                _user_schema_dict(
+                    defaults,
+                    require_api_key=True,
+                    discovered_groups=self._discovered_groups,
+                )
+            ),
             errors=errors,
+        )
+
+    async def async_step_whatsapp_channel(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Optional step: select a discovered WhatsApp group or DM channel."""
+        if user_input is not None:
+            self._data.update(user_input)
+            target = str(user_input.get(CONF_WHATSAPP_TARGET, "")).strip()
+            self._data[CONF_WHATSAPP_GROUP_NAME] = _resolve_group_name(
+                target,
+                self._discovered_groups,
+            )
+            return await self.async_step_address()
+
+        return self.async_show_form(
+            step_id="whatsapp_channel",
+            data_schema=vol.Schema(
+                _whatsapp_channel_schema_dict(self._data, self._discovered_groups)
+            ),
+            errors={},
         )
 
     async def async_step_address(
@@ -469,6 +663,12 @@ class GroceryHubConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,
 class GroceryHubOptionsFlow(OptionsFlow):  # type: ignore[misc]
     """Options flow allowing live tuning of Grocery Hub configuration."""
 
+    def __init__(self) -> None:
+        """Initialize ephemeral state for multi-step WhatsApp group discovery."""
+        super().__init__()
+        self._pending_options: dict[str, Any] = {}
+        self._discovered_groups: list[WhatsAppGroup] = []
+
     async def async_step_init(
         self,
         user_input: dict[str, Any] | None = None,
@@ -509,11 +709,44 @@ class GroceryHubOptionsFlow(OptionsFlow):  # type: ignore[misc]
                     merged_options[CONF_LATITUDE] = None
                 if CONF_LONGITUDE not in merged_options:
                     merged_options[CONF_LONGITUDE] = None
+
+                account = str(merged_options.get(CONF_WHATSAPP_ACCOUNT, "")).strip()
+                target = str(merged_options.get(CONF_WHATSAPP_TARGET, "")).strip()
+                if account and not target and getattr(self, "hass", None) is not None:
+                    self._discovered_groups = await async_discover_whatsapp_groups(
+                        self.hass,
+                        account_number=account,
+                    )
+                    if self._discovered_groups:
+                        self._pending_options = merged_options
+                        return await self.async_step_whatsapp_channel()
+
+                merged_options[CONF_WHATSAPP_GROUP_NAME] = (
+                    _resolve_group_name(target, self._discovered_groups)
+                    or (
+                        str(current.get(CONF_WHATSAPP_GROUP_NAME, ""))
+                        if target == str(current.get(CONF_WHATSAPP_TARGET, "")).strip()
+                        else ""
+                    )
+                )
                 return self.async_create_entry(title="", data=merged_options)
             current = {**current, **user_input}
 
+        if not self._discovered_groups and getattr(self, "hass", None) is not None:
+            account_filter = str(current.get(CONF_WHATSAPP_ACCOUNT, "")).strip() or None
+            self._discovered_groups = await async_discover_whatsapp_groups(
+                self.hass,
+                account_number=account_filter,
+            )
+
         schema_dict: dict[Any, Any] = {}
-        schema_dict.update(_user_schema_dict(current, require_api_key=False))
+        schema_dict.update(
+            _user_schema_dict(
+                current,
+                require_api_key=False,
+                discovered_groups=self._discovered_groups,
+            )
+        )
         schema_dict.update(_address_schema_dict(current))
         schema_dict.update(_settings_schema_dict(current))
 
@@ -521,4 +754,26 @@ class GroceryHubOptionsFlow(OptionsFlow):  # type: ignore[misc]
             step_id="init",
             data_schema=vol.Schema(schema_dict),
             errors=errors,
+        )
+
+    async def async_step_whatsapp_channel(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Select a discovered WhatsApp group or DM channel for the configured account."""
+        if user_input is not None:
+            self._pending_options.update(user_input)
+            target = str(user_input.get(CONF_WHATSAPP_TARGET, "")).strip()
+            self._pending_options[CONF_WHATSAPP_GROUP_NAME] = _resolve_group_name(
+                target,
+                self._discovered_groups,
+            )
+            return self.async_create_entry(title="", data=self._pending_options)
+
+        return self.async_show_form(
+            step_id="whatsapp_channel",
+            data_schema=vol.Schema(
+                _whatsapp_channel_schema_dict(self._pending_options, self._discovered_groups)
+            ),
+            errors={},
         )

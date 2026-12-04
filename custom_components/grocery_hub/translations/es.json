@@ -11,8 +11,11 @@
           "grocy_url": "URL base de Grocy",
           "grocy_api_key": "Clave API de Grocy",
           "grocy_verify_ssl": "Verificar certificado TLS de Grocy",
-          "whatsapp_target": "Destinatario de WhatsApp (teléfono o JID)",
+          "whatsapp_target": "Canal de WhatsApp (teléfono o JID de grupo)",
           "whatsapp_account": "Cuenta de WhatsApp (opcional)",
+          "whatsapp_owner_numbers": "Números autorizados de propietarios (opcional)",
+          "whatsapp_ingest_enabled": "Cotizar automáticamente mensajes entrantes de WhatsApp",
+          "whatsapp_approval_mode": "Regla de aprobación de planes en grupo",
           "whatsapp_buttons_as_polls": "Emular botones de WhatsApp como encuestas",
           "fallback_channel": "Canal de notificación de respaldo",
           "mobile_notify_service": "Servicio notify de app móvil (opcional)"
@@ -20,8 +23,26 @@
         "data_description": {
           "secrets_dir": "Directorio con archivos de sesión/login de comercios (por defecto config/grocery_hub/secrets).",
           "grocy_url": "URL interna del complemento, por ejemplo http://a0d7b954-grocy.",
-          "whatsapp_target": "Número o JID de WhatsApp usado por WhatsAppOwnerChannel.",
+          "whatsapp_target": "Número o JID @g.us de grupo. Déjalo vacío con la cuenta configurada para elegir entre los grupos descubiertos.",
+          "whatsapp_account": "Número o clientId asociado con la integración de WhatsApp en Home Assistant.",
+          "whatsapp_owner_numbers": "Números separados por coma autorizados para aprobar planes/carritos (ej. 573001112233).",
+          "whatsapp_ingest_enabled": "Analiza automáticamente listas enviadas al canal elegido y responde con una cotización de solo lectura.",
+          "whatsapp_approval_mode": "Define si solo los propietarios o cualquier miembro del grupo puede confirmar planes finales.",
           "mobile_notify_service": "Nombre del servicio, p. ej. notify.mobile_app_phone, para respaldo móvil."
+        }
+      },
+      "whatsapp_channel": {
+        "title": "Seleccionar Canal de WhatsApp",
+        "description": "Elige un grupo de WhatsApp descubierto (como Mercado) o chat directo asociado con este número.",
+        "data": {
+          "whatsapp_target": "Grupo o chat de WhatsApp",
+          "whatsapp_owner_numbers": "Números autorizados de propietarios (opcional)",
+          "whatsapp_ingest_enabled": "Cotizar automáticamente mensajes entrantes de WhatsApp",
+          "whatsapp_approval_mode": "Regla de aprobación de planes en grupo"
+        },
+        "data_description": {
+          "whatsapp_target": "Selecciona un grupo @g.us descubierto o ingresa un número/JID manual.",
+          "whatsapp_owner_numbers": "Números separados por coma autorizados para confirmar aprobaciones finales de compra/carrito."
         }
       },
       "address": {
@@ -90,8 +111,11 @@
           "grocy_url": "URL base de Grocy",
           "grocy_api_key": "Clave API de Grocy (dejar vacío para conservar la actual)",
           "grocy_verify_ssl": "Verificar certificado TLS de Grocy",
-          "whatsapp_target": "Destinatario de WhatsApp (teléfono o JID)",
+          "whatsapp_target": "Grupo o chat de WhatsApp",
           "whatsapp_account": "Cuenta de WhatsApp (opcional)",
+          "whatsapp_owner_numbers": "Números autorizados de propietarios (opcional)",
+          "whatsapp_ingest_enabled": "Cotizar automáticamente mensajes entrantes de WhatsApp",
+          "whatsapp_approval_mode": "Regla de aprobación de planes en grupo",
           "whatsapp_buttons_as_polls": "Emular botones de WhatsApp como encuestas",
           "fallback_channel": "Canal de notificación de respaldo",
           "mobile_notify_service": "Servicio notify de app móvil (opcional)",
@@ -120,9 +144,27 @@
         "data_description": {
           "secrets_dir": "Directorio con archivos de sesión/login de comercios.",
           "grocy_url": "URL interna del complemento, por ejemplo http://a0d7b954-grocy.",
-          "whatsapp_target": "Número o JID de WhatsApp usado por WhatsAppOwnerChannel.",
+          "whatsapp_target": "Número o JID @g.us de grupo descubierto. Déjalo vacío con una nueva cuenta para descubrir grupos.",
+          "whatsapp_account": "Número o clientId asociado con la integración de WhatsApp en Home Assistant.",
+          "whatsapp_owner_numbers": "Números separados por coma autorizados para confirmar aprobaciones finales.",
+          "whatsapp_ingest_enabled": "Analiza automáticamente listas enviadas al canal elegido y responde con una cotización de solo lectura.",
+          "whatsapp_approval_mode": "Define si solo los propietarios o cualquier miembro del grupo puede confirmar planes finales.",
           "mobile_notify_service": "Nombre del servicio, p. ej. notify.mobile_app_phone, para respaldo móvil.",
           "dane_code": "Código DANE de 5 dígitos (p. ej. 05001 para Medellín) usado por Euro Supermercados."
+        }
+      },
+      "whatsapp_channel": {
+        "title": "Seleccionar Canal de WhatsApp",
+        "description": "Elige un grupo de WhatsApp descubierto (como Mercado) o chat directo asociado con este número.",
+        "data": {
+          "whatsapp_target": "Grupo o chat de WhatsApp",
+          "whatsapp_owner_numbers": "Números autorizados de propietarios (opcional)",
+          "whatsapp_ingest_enabled": "Cotizar automáticamente mensajes entrantes de WhatsApp",
+          "whatsapp_approval_mode": "Regla de aprobación de planes en grupo"
+        },
+        "data_description": {
+          "whatsapp_target": "Selecciona un grupo @g.us descubierto o ingresa un número/JID manual.",
+          "whatsapp_owner_numbers": "Números separados por coma autorizados para confirmar aprobaciones finales de compra/carrito."
         }
       }
     },

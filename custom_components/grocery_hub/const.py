@@ -80,11 +80,16 @@ CONF_MAX_MERCHANTS: Final[str] = "max_merchants"
 # Dialog / notification settings (§12)
 CONF_WHATSAPP_TARGET: Final[str] = "whatsapp_target"
 CONF_WHATSAPP_ACCOUNT: Final[str] = "whatsapp_account"
+CONF_WHATSAPP_GROUP_NAME: Final[str] = "whatsapp_group_name"
+CONF_WHATSAPP_OWNER_NUMBERS: Final[str] = "whatsapp_owner_numbers"
+CONF_WHATSAPP_INGEST_ENABLED: Final[str] = "whatsapp_ingest_enabled"
+CONF_WHATSAPP_APPROVAL_MODE: Final[str] = "whatsapp_approval_mode"
 CONF_WHATSAPP_BUTTONS_AS_POLLS: Final[str] = "whatsapp_buttons_as_polls"
 CONF_FALLBACK_CHANNEL: Final[str] = "fallback_channel"
 CONF_MOBILE_NOTIFY_SERVICE: Final[str] = "mobile_notify_service"
 
 FALLBACK_CHANNELS: Final[tuple[str, ...]] = ("ha_notify", "mobile_app")
+WHATSAPP_APPROVAL_MODES: Final[tuple[str, ...]] = ("owner_only", "any_group_member")
 
 # Defaults
 DEFAULT_ENABLED_MERCHANTS: Final[list[str]] = list(SUPPORTED_MERCHANTS)
@@ -103,6 +108,8 @@ DEFAULT_MATCHER_ASK_OWNER: Final[float] = 0.60
 DEFAULT_MATCHER_BOOTSTRAP_THRESHOLD: Final[float] = 0.92
 DEFAULT_MAX_MERCHANTS: Final[int] = 3
 DEFAULT_WHATSAPP_BUTTONS_AS_POLLS: Final[bool] = True
+DEFAULT_WHATSAPP_INGEST_ENABLED: Final[bool] = True
+DEFAULT_WHATSAPP_APPROVAL_MODE: Final[str] = "owner_only"
 DEFAULT_FALLBACK_CHANNEL: Final[str] = "ha_notify"
 
 DEFAULT_UPDATE_INTERVAL: Final[timedelta] = timedelta(minutes=15)
@@ -111,6 +118,7 @@ DEFAULT_UPDATE_INTERVAL: Final[timedelta] = timedelta(minutes=15)
 EVENT_QUOTE_READY: Final[str] = "grocery_hub_quote_ready"
 EVENT_QUESTION: Final[str] = "grocery_hub_question"
 EVENT_CART_POPULATED: Final[str] = "grocery_hub_cart_populated"
+EVENT_WHATSAPP_INGEST: Final[str] = "grocery_hub_whatsapp_ingest"
 EVENT_ERROR: Final[str] = "grocery_hub_error"
 
 # HA Services (§14; INV-1: NEVER register place_order before Phase 3)
