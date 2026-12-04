@@ -2317,5 +2317,57 @@ async def test_whatsapp_callback_markers_auto_account_progress_and_thread_safety
     await coord.async_shutdown()
 
 
+@pytest.mark.asyncio
+async def test_first_refresh_inside_window_schedules_background_nightly_refresh(
+    ha_env: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    from zoneinfo import ZoneInfo
+
+    from custom_components.grocery_hub import const as const_mod
+    from custom_components.grocery_hub import coordinator as coord_mod
+    from custom_components.grocery_hub.core.grocy_client import GrocyClient
+
+    hass = ha_env["HomeAssistant"](tmp_path)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class _SlowCanaryAdapter(_ControllableAdapter):
+        async def health_canary(self) -> bool:
+            started.set()
+            await release.wait()
+            return True
+
+    entry = ha_env["ConfigEntry"](
+        data={const_mod.CONF_ENABLED_MERCHANTS: ["exito"]}
+    )
+    grocy = GrocyClient(
+        base_url="http://127.0.0.1:9192",
+        api_key=RedactedSecret("grocy-secret"),
+        transport=_FakeGrocyTransport(),
+    )
+    in_window_ts = datetime(2026, 12, 4, 1, 15, tzinfo=ZoneInfo("America/Bogota")).astimezone(UTC)
+    coord = coord_mod.GroceryHubCoordinator(
+        hass,
+        entry,
+        adapters={"exito": _SlowCanaryAdapter(id="exito")},
+        grocy_client=grocy,
+        now_wall=lambda: in_window_ts,
+    )
+
+    # First refresh must return immediately without awaiting slow nightly refresh
+    await asyncio.wait_for(coord.async_config_entry_first_refresh(), timeout=1.0)
+    assert coord.data is not None
+    assert coord.data.in_refresh_window is True
+    assert coord._nightly_refresh_task is not None
+
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+    assert not coord._nightly_refresh_task.done()
+
+    # Shutdown cancels the in-flight background nightly task cleanly
+    await coord.async_shutdown()
+    assert coord._nightly_refresh_task is None
+
+
 def test_nfr3_core_still_has_zero_homeassistant_imports() -> None:
     assert verify_no_homeassistant_imports() == []

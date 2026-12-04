@@ -499,6 +499,7 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         self._quote_policies: dict[str, dict[str, CartPolicyChoice]] = {}
         self._exito_code_provider: N8nCodeProvider | None = None
         self._last_nightly_refresh_date: str | None = None
+        self._nightly_refresh_task: asyncio.Task[Any] | None = None
         self._initialized: bool = False
 
     def _warn_if_secret_permissive(self, path: Path) -> None:
@@ -1164,6 +1165,9 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
         for task in list(self._ingest_tasks):
             task.cancel()
         self._ingest_tasks.clear()
+        if self._nightly_refresh_task is not None and not self._nightly_refresh_task.done():
+            self._nightly_refresh_task.cancel()
+        self._nightly_refresh_task = None
         if self._whatsapp_channel is not None:
             try:
                 self._whatsapp_channel.close()
@@ -1438,6 +1442,32 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
             "observations_recorded": observations_recorded,
         }
 
+    def _schedule_nightly_refresh(self) -> None:
+        """Schedule nightly price refresh without blocking initial integration startup."""
+        if self._nightly_refresh_task is not None and not self._nightly_refresh_task.done():
+            return
+
+        async def _run_bg() -> None:
+            try:
+                await self.async_refresh_prices(force=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                _LOGGER.warning(
+                    "Background nightly refresh failed: %s",
+                    self._scrub(str(exc) or type(exc).__name__),
+                )
+
+        if hasattr(self.hass, "async_create_background_task"):
+            task: asyncio.Task[Any] = self.hass.async_create_background_task(
+                _run_bg(), name="grocery_hub_nightly_refresh"
+            )
+        elif hasattr(self.hass, "async_create_task"):
+            task = self.hass.async_create_task(_run_bg())
+        else:
+            task = asyncio.create_task(_run_bg())
+        self._nightly_refresh_task = task
+
     async def _async_update_data(self) -> GroceryHubCoordinatorData:
         """Periodic coordinator poll: refresh Grocy cache and run nightly watchlist refresh."""
         try:
@@ -1451,7 +1481,10 @@ class GroceryHubCoordinator(DataUpdateCoordinator[GroceryHubCoordinatorData]):  
                 and self._last_nightly_refresh_date != bogota_date
             ):
                 self._last_nightly_refresh_date = bogota_date
-                await self.async_refresh_prices(force=True)
+                if self.data is None:
+                    self._schedule_nightly_refresh()
+                else:
+                    await self.async_refresh_prices(force=True)
 
             latest_quotes = await self.hass.async_add_executor_job(
                 partial(self.store.list_quotes, limit=1)
