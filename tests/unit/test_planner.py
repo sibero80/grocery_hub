@@ -1168,3 +1168,82 @@ async def test_planner_disambiguates_grocy_multi_size_bags_before_searching() ->
     assert res.runner_up_by_demand["item-001"].sku == "EU-65X80"
     assert res.runner_up_by_demand["item-001"].unit_price_norm == 35_600
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_cleaned_three_bag_taxonomy_search_query_routes_to_organic_pet_bags() -> None:
+    store = GroceryStore(":memory:")
+    catalog = [
+        GrocyProduct(
+            id=18,
+            name="Bolsa de Basura Grande Negra (65x80 cm)",
+            size_text="65x80 cm",
+            category="Aseo Casa",
+            brand_policy="brand_agnostic",
+            required_attributes=("65x80",),
+            search_query="bolsa basura 65x80",
+        ),
+        GrocyProduct(
+            id=41,
+            name="Bolsa de Basura Mediana Baño (46x46 cm)",
+            size_text="46x46 cm",
+            category="Aseo Casa",
+            brand_policy="brand_agnostic",
+            required_attributes=("46x46",),
+            search_query="bolsa papelera 46x46",
+        ),
+        GrocyProduct(
+            id=114,
+            name="Bolsa de Basura Pequeña Orgánicos",
+            variant="Mascota",
+            size_text="50 und",
+            category="Aseo Casa",
+            brand_policy="brand_agnostic",
+            required_attributes=("mascota",),
+            search_query="bolsas mascota",
+        ),
+        GrocyProduct(id=112, name="Bolsa de Hielo 3 kg", size_text="3000 g", category="Bebidas"),
+    ]
+    d_bag, _ = parse_shopping_list("bolsas basuras", grocy_products=catalog)
+    cands = find_ambiguous_grocy_candidates(d_bag[0], catalog)
+    assert [c.id for c in cands] == [18, 41, 114]
+
+    euro = MockMerchantAdapter(
+        id="euro",
+        offers=[
+            Offer(
+                merchant_id="euro",
+                sku="EU-PET-50",
+                name="Bolsas Mascota x50 und",
+                price=550_000,
+                observed_at=_NOW,
+            ),
+            Offer(
+                merchant_id="euro",
+                sku="EU-65X80",
+                name="Bolsa Basura 65x80 cm x10 und",
+                price=356_000,
+                observed_at=_NOW,
+            ),
+        ],
+        shipping_fee=0,
+        min_order=0,
+    )
+    dialog = MockDialogChannel(scripted_answers={"grocy_disambig:q-3bags:item-001": "114"})
+    planner = QuotePlanner(
+        adapters={"euro": euro},
+        store=store,
+        cache=ResponseCache(now_wall=lambda: _NOW),
+        dialog=dialog,
+        clock=lambda: _NOW,
+    )
+    res = await planner.quote_list(
+        "bolsas basuras",
+        address=_ADDR,
+        grocy_products=catalog,
+        quote_id="q-3bags",
+    )
+    assert res.demands[0].grocy_product_id == 114
+    assert res.demands[0].raw_text == "bolsas mascota"
+    assert res.plan.per_merchant[0].items[0].sku == "EU-PET-50"
+    store.close()

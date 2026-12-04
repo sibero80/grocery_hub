@@ -104,6 +104,7 @@ class GrocyProduct:
     brand_policy: BrandPolicy | None = None
     group_brand_policy: BrandPolicy | None = None
     required_attributes: tuple[str, ...] = ()
+    search_query: str | None = None
 
     def __post_init__(self) -> None:
         if self.id <= 0:
@@ -167,6 +168,11 @@ class GrocyProduct:
             brand_policy=parse_brand_policy(userfields.get("brand_policy")),
             group_brand_policy=group_brand_policy,
             required_attributes=parse_required_attributes(userfields.get("required_attributes")),
+            search_query=(
+                str(userfields["search_query"]).strip()
+                if userfields.get("search_query")
+                else None
+            ),
         )
 
 
@@ -644,6 +650,9 @@ def _matches_required_attributes(
         req_dims = extract_dimensions(req)
         if req_dims and req_dims <= offer_toks.attributes:
             continue
+        req_extracted = extract_attributes(req)
+        if req_extracted and req_extracted <= offer_toks.attributes:
+            continue
         clean_req = normalize_text(req)
         if not clean_req:
             continue
@@ -835,7 +844,7 @@ def score_offer_match(
     tok_target_brand = grocy_product.brand if grocy_product is not None else None
 
     if grocy_product is not None:
-        parts = [grocy_product.name]
+        parts = [grocy_product.search_query or grocy_product.name]
         if grocy_product.variant and not (policy == "brand_agnostic" and req_attrs):
             parts.append(grocy_product.variant)
         if req_attrs:
@@ -1019,7 +1028,11 @@ def _is_substitution_eligible(
     breakdown: MatchScoreBreakdown,
     config: MatcherConfig,
 ) -> bool:
-    target_text = grocy_product.name if grocy_product is not None else demand.raw_text
+    target_text = (
+        (grocy_product.search_query or grocy_product.name)
+        if grocy_product is not None
+        else demand.raw_text
+    )
     target_brand = grocy_product.brand if grocy_product is not None else None
     target_toks = tokenize_product(target_text, brand=target_brand)
     offer_toks = tokenize_product(offer.name, brand=offer.brand or target_brand)

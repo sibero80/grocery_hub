@@ -664,8 +664,8 @@ def _link_chosen_grocy_product(demand: Demand, chosen_gp: GrocyProduct) -> Deman
             if word not in req_list:
                 req_list.append(word)
 
-    search_raw = chosen_gp.name
-    if eff_policy == "brand_agnostic" and chosen_gp.brand:
+    search_raw = chosen_gp.search_query or chosen_gp.name
+    if chosen_gp.search_query is None and eff_policy == "brand_agnostic" and chosen_gp.brand:
         pattern = rf"\b{re.escape(chosen_gp.brand.strip())}\b"
         stripped = re.sub(pattern, "", search_raw, flags=re.IGNORECASE)
         stripped = re.sub(r"\s+", " ", stripped).strip()
@@ -1849,7 +1849,11 @@ class QuotePlanner:
                     # Brand-agnostic demands must search all competing brands first rather than
                     # filtering to one historical barcode/EAN.
                     ean = None if eff_policy == "brand_agnostic" else fallback_ean
-                    search_query = demand.raw_text.strip()
+                    search_query = (
+                        gp.search_query
+                        if gp is not None and gp.search_query
+                        else demand.raw_text
+                    ).strip()
                     if demand.required_attributes:
                         norm_q = normalize_text(search_query)
                         missing_attrs = [

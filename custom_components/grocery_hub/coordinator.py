@@ -341,6 +341,11 @@ def _to_matcher_grocy_product(
     req_attrs = parse_required_attributes(uf.get("required_attributes")) or (
         parse_required_attributes(parent_uf.get("required_attributes"))
     )
+    search_query = (
+        str(uf["search_query"]).strip()
+        if uf.get("search_query")
+        else (str(parent_uf["search_query"]).strip() if parent_uf.get("search_query") else None)
+    )
     return GrocyProduct(
         id=item.id,
         name=item.name,
@@ -357,6 +362,7 @@ def _to_matcher_grocy_product(
         brand_policy=brand_policy,
         group_brand_policy=group_brand_policy,
         required_attributes=req_attrs,
+        search_query=search_query,
     )
 
 

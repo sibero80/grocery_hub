@@ -967,3 +967,38 @@ async def test_size_variance_disambiguates_and_propagates_across_merchants() -> 
     ]
     assert len(size_qs) == 1
 
+
+@pytest.mark.asyncio
+async def test_grocy_search_query_scores_canonical_pet_organic_bags() -> None:
+    organic_bags = GrocyProduct(
+        id=114,
+        name="Bolsa de Basura Pequeña Orgánicos",
+        variant="Mascota",
+        size_text="50 und",
+        category="Aseo Casa",
+        brand_policy="brand_agnostic",
+        required_attributes=("mascota",),
+        search_query="bolsas mascota",
+    )
+    demand = Demand(
+        request_item_id="d-org",
+        raw_text="bolsas mascota",
+        grocy_product_id=114,
+        brand_policy="brand_agnostic",
+        required_attributes=("mascota",),
+        preferred_pack_size="50 und",
+    )
+    offer = _make_offer(
+        merchant_id="euro",
+        sku="EU-PET-50",
+        name="Bolsas Mascota x50 und",
+        brand=None,
+        price=600_000,
+    )
+    bd = score_offer_match(demand, offer, grocy_product=organic_bags)
+    assert bd.req_attrs_matched is True
+    assert bd.total >= 0.85
+    res = await match_demand(demand, [offer], grocy_product=organic_bags)
+    assert [m.offer.sku for m in res.matches] == ["EU-PET-50"]
+    assert res.matches[0].auto is True
+
