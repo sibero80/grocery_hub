@@ -71,10 +71,33 @@ In `.211` (unprivileged Proxmox LXC), `/dev/dri/renderD128` and `/dev/kfd` are o
 
 Any `.211` systemd unit or Docker container running `llama-server` with Vulkan **must** grant supplementary groups `kvm` (`993`) and `video` (`44`) (e.g. `SupplementaryGroups=kvm video` in systemd, `group_add: ["993", "44"]` in Docker Compose, or `sg kvm`), after which `Vulkan0: AMD Radeon Graphics (RADV RENOIR)` engages cleanly.
 
-## 4. Recommended Deployment Profiles (Ready for Approval)
+## 4. Round 3: `Qwen4-35B-A3B` (`UD-IQ4_XS`, NVMe Lazy Engram + MTP)
 
-1. **Overall Champion — Maximum Accuracy & 100% Reliability (`.210` `ik_llama.cpp` bare-metal CPU)**:
-   - **Stack (`P8`)**: `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` (`36/36 = 100.0%`, `13.00 s` warm median, `78.9%` KV reuse, `16.64 GB` host RAM, `0.19 GB` VRAM, leaves `.211` Docker/Frigate untouched).
+We also evaluated Alibaba's newly released **Qwen4-35B-A3B** (`unsloth/Qwen4-35B-A3B-GGUF` `UD-IQ4_XS`, `19.11 GB` main weights + `10.73 GB` PLE/engram shard staged on `.210` NVMe for lazy loading + optional `1.00 GB` `ggml-org` `Q4_0` MTP companion) after updating `.210` engines to mainline `llama.cpp` `8b8de44` (`b12946+`) and `ik_llama.cpp` `0ca5f15`:
+
+| Run | Stack | Combined (36) | Base (24) | Holdout (12) | JSON Valid | Base Warm Med / P95 | Hold Warm Med / P95 | KV Reuse (Base / Hold) | Cold Startup | Peak RSS / VRAM | Est. 3-Call Overhead |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Q1** | **`Qwen4-35B-A3B-UD-IQ4_XS`** (`.210` `llama.cpp 8b8de44` `--load-mode mmap --lazy-mode on`) | **36/36 (100.0%)** | **24/24 (100.0%)** | **12/12 (100.0%)** | **100.0%** | **16.47 s** / **35.30 s** | **15.81 s** / **38.14 s** | **75.8% / 74.5%** | 283.91 s | 23.90 GB / 0.19 GB | ~48 s |
+| **Q2** | `Qwen4-35B-A3B-UD-IQ4_XS` (`.210` `llama.cpp 8b8de44` `+ --spec-type draft-mtp` `Q4_0` `n_max=2`) | 35/36 (97.2%) | 23/24 (95.8%) | **12/12 (100.0%)** | 95.8%\* | 19.41 s / 50.93 s | 22.57 s / 47.71 s | **75.8% / 74.5%** | 147.74 s | 24.35 GB / 0.19 GB | ~58–68 s |
+| **Q3** | `Qwen4-35B-A3B-UD-IQ4_XS` (`.210` `ik_llama.cpp 0ca5f15` `-dple -rtr`) | **36/36 (100.0%)** | **24/24 (100.0%)** | **12/12 (100.0%)** | **100.0%** | 26.95 s / 39.58 s | 27.83 s / 45.34 s | 0.0% / 0.0% | **82.39 s** | **19.00 GB** / 0.19 GB | ~82 s |
+
+\* `Q2`'s lone miss was a `90.6 s` cold-start timeout on `A01`; all 35 completed calls passed INV-6 JSON validation.
+
+### Key Findings vs. Round 2 Winners (`P8` Gemma-4-26B-A4B & `P1` Gemma-4-E4B)
+
+1. **Major Improvement Over Qwen3.6 (`Q1` `75.8%` KV Reuse + `36/36` Accuracy)**:
+   - Unlike `Qwen3.6` on `.210` (`0%` KV reuse, `24.9–35.4 s` median), mainline `llama.cpp 8b8de44` with Qwen4's Sparse Attention + DeltaNet architecture cached all `504` system prompt tokens (`75.8%` reuse), cutting median latency to **`16.47 s` (`15.81 s` holdout)** while passing **36/36 (100.0%)**.
+2. **External `Q4_0` MTP Companion Hurt Latency on DDR4-2667 (`Q2`)**:
+   - Although MTP accepted `38.9%–66.7%` of drafts (`mean len = 1.78–2.33`), loading and forwarding the extra `1.00 GB` `Q4_0` companion on CPU memory bandwidth slowed warm median latency by **+17.9% to +42.8%** (`16.47 s → 19.41 s` base; `15.81 s → 22.57 s` holdout).
+3. **`ik_llama.cpp` `-dple` Saved RAM (`19.0 GB`) But Lost KV Caching (`Q3`)**:
+   - `Q3` kept Peak RSS `4.9 GB` lower (`19.00 GB` vs. `23.90 GB`) and booted faster (`82.39 s`), but dropped context checkpoints below ~`641` tokens (`0%` KV reuse), making it ~`10.5–12.0 s` slower per call than `Q1`.
+4. **Precision Nuance vs. `Gemma-4-26B-A4B` (`P8`)**:
+   - Even with lazy NVMe engram loading, `Q1` consumed **`23.90 GB` RAM** (vs. `P8` **`16.64 GB`**, `+7.26 GB` higher), ran **~21% slower** (`16.47 s` vs. `P8` `13.00 s` warm median), and raised two extra cautious SKU warnings (`1232624` in `D02`, `EU-PET-50` in `D03`) where **`P8` (`Gemma-4-26B-A4B`)** flagged **only** true mismatched SKUs with zero false positives.
+
+## 5. Recommended Deployment Profiles (Ready for Approval)
+
+1. **Overall Champion — Fastest High-Accuracy Stack & 100% Precision (`.210` `ik_llama.cpp` bare-metal CPU)**:
+   - **Stack (`P8`)**: `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` (**36/36 = 100.0%**, zero false audit flags, **`13.00 s`** warm median, `78.9%` KV reuse, **`16.64 GB` host RAM**, `0.19 GB` VRAM, leaves `.211` Docker/Frigate untouched).
    - **HA Config**: `llm_timeout_s: 45` (safe up to `~35 s` multi-item `D_audit`), `max_tokens: 512`, `strict_plan_audit: true`.
    - **Command**:
      ```bash
@@ -83,8 +106,10 @@ Any `.211` systemd unit or Docker container running `llama-server` with Vulkan *
        --host 0.0.0.0 --port 18089 -t 6 -tb 12 -ngl 0 -c 4096 -np 1 \
        --jinja --flash-attn on -ctk q8_0 -ctv q8_0 --reasoning-budget 0 -rtr
      ```
-2. **Fast / Lightweight Alternative — Lowest Latency & VRAM-Resident (`.211` Vulkan)**:
-   - **Stack (`P1`)**: `gemma-4-E4B-it-Q4_K_M.gguf` (`6.93 s` warm median, `31/36 = 86.1%`, `100%` JSON, `3.21 GB` VRAM + `0.33 GB` RAM, `79.3%` KV reuse).
+2. **Runner-Up High-Accuracy Alternative (`.210` mainline `llama.cpp 8b8de44` + Lazy NVMe Engram)**:
+   - **Stack (`Q1`)**: `Qwen4-35B-A3B-UD-IQ4_XS` (**36/36 = 100.0%**, `16.47 s` warm median, `75.8%` KV reuse, `23.90 GB` host RAM; requires keeping `-00002-of-00002.gguf` engram shard on NVMe for snappy demand reads).
+3. **Fast / Lightweight Alternative — Lowest Latency & VRAM-Resident (`.211` Vulkan)**:
+   - **Stack (`P1`)**: `gemma-4-E4B-it-Q4_K_M.gguf` (**`6.93 s`** warm median, `31/36 = 86.1%`, `100%` JSON, **`3.21 GB` VRAM + `0.33 GB` RAM**, `79.3%` KV reuse).
    - **HA Config**: `llm_timeout_s: 30`, `strict_plan_audit: true`.
    - **Command** *(run with `SupplementaryGroups=kvm video` / `sg kvm` and `GGML_VK_VISIBLE_DEVICES=0`)*:
      ```bash
@@ -95,4 +120,4 @@ Any `.211` systemd unit or Docker container running `llama-server` with Vulkan *
        --reasoning-budget 0 --no-webui
      ```
 
-*(Both `.210` and `.211` remain completely clean with zero running `llama-server` processes awaiting your selection.)*
+*(Both `.210` and `.211` remain completely clean with zero running `llama-server` processes and `35 GB` free on `.210` `/` NVMe awaiting your selection.)*
