@@ -94,6 +94,32 @@ We also evaluated Alibaba's newly released **Qwen4-35B-A3B** (`unsloth/Qwen4-35B
 4. **Precision Nuance vs. `Gemma-4-26B-A4B` (`P8`)**:
    - Even with lazy NVMe engram loading, `Q1` consumed **`23.90 GB` RAM** (vs. `P8` **`16.64 GB`**, `+7.26 GB` higher), ran **~21% slower** (`16.47 s` vs. `P8` `13.00 s` warm median), and raised two extra cautious SKU warnings (`1232624` in `D02`, `EU-PET-50` in `D03`) where **`P8` (`Gemma-4-26B-A4B`)** flagged **only** true mismatched SKUs with zero false positives.
 
+## 4b. Round 4: Creative Quantization × Vulkan × MTP Mega-Sweep (`M01`–`M17`)
+
+Tested across `.211` (`llama.cpp-vulkan` updated to `fb8774a`) and `.210` (`ik_llama.cpp 0ca5f15` / `llama.cpp 8b8de44`) on the full **36-scenario battery** (`24` baseline + `12` held-out, `--timeout 90`), ranked by combined accuracy and warm median latency:
+
+| Run | Stack | Combined (36) | Base (24) | Holdout (12) | JSON Valid | Base Warm Med / P95 | Hold Warm Med / P95 | KV Reuse | Startup | RSS / VRAM (GTT) | Extra Audit Flags |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **M07** | M07 Gemma-4-26B-A4B-UD-Q2_K_XL (.211 Vulkan -ngl 99) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 9.15 s / 17.24 s | 9.35 s / 22.60 s | 74.7% | 196.2 s | 0.49G / 7.97G (3.1G GTT) | 0 |
+| **M06** | M06 Gemma-4-26B-A4B-UD-IQ3_S (.211 Vulkan -ngl 99) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 10.23 s / 24.54 s | 10.66 s / 24.04 s | 74.7% | 172.7 s | 0.49G / 7.96G (4.0G GTT) | 1 |
+| **M09** | M09 Gemma-4-26B-A4B-UD-IQ3_S (.210 ik -t 4 -tb 12 -rtr) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 10.44 s / 26.07 s | 10.73 s / 27.78 s | 78.9% | 190.1 s | 11.37G / 0.19G | 1 |
+| **M05** | M05 Gemma-4-26B-A4B-UD-IQ4_XS (.211 Vulkan + MTP n=2) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.14 s / 20.68 s | 11.40 s / 25.79 s | 74.7% | 245.6 s | 0.60G / 7.99G (7.0G GTT) | 0 |
+| **M02** | M02 Gemma-4-26B-A4B-UD-Q4_K_M (.211 Vulkan -ub 1024 q4_0 KV) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.25 s / 22.27 s | 11.89 s / 29.15 s | 74.7% | 301.6 s | 0.35G / 7.99G (9.4G GTT) | 0 |
+| **M04** | M04 Gemma-4-26B-A4B-UD-IQ4_XS (.211 Vulkan -ngl 99) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.56 s / 20.03 s | 11.28 s / 26.95 s | 74.7% | 254.0 s | 0.49G / 7.99G (6.2G GTT) | 0 |
+| **M03** | M03 Gemma-4-26B-A4B-UD-Q4_K_M (.211 Vulkan + MTP n=2) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.83 s / 22.51 s | 11.57 s / 27.99 s | 74.7% | 374.2 s | 0.61G / 7.99G (10.1G GTT) | 0 |
+| **M08** | M08 Gemma-4-26B-A4B-UD-IQ4_XS (.210 ik -t 4 -tb 12 -rtr) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.85 s / 21.88 s | 11.95 s / 31.16 s | 78.9% | 195.1 s | 13.52G / 0.19G | 0 |
+| **M01** | M01 Gemma-4-26B-A4B-UD-Q4_K_M (.211 Vulkan -ngl 99 q8_0) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.19 s / 19.65 s | 11.71 s / 28.14 s | 74.7% | 288.4 s | 0.49G / 7.99G (9.4G GTT) | 0 |
+| **M15** | M15 Qwen4-35B-A3B-UD-IQ3_S (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.52 s / 25.45 s | 12.01 s / 28.05 s | 75.8% | 91.8 s | 17.21G / 7.97G (9.1G GTT) | 0 |
+| **M14** | M14 Qwen4-35B-A3B-UD-IQ3_S (.210 llama NVMe-lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.92 s / 26.24 s | 12.51 s / 31.47 s | 75.8% | 230.2 s | 20.04G / 0.19G | 0 |
+| **M17** | M17 Qwen4-35B-A3B-UD-IQ2_M (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 13.21 s / 27.48 s | 12.27 s / 25.18 s | 75.8% | 8.7 s | 14.23G / 7.82G (6.3G GTT) | 1 |
+| **M16** | M16 Qwen4-35B-A3B-UD-IQ2_M (.210 llama NVMe-lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 14.26 s / 34.52 s | 15.19 s / 32.66 s | 75.8% | 213.0 s | 15.42G / 0.19G | 1 |
+| **M12** | M12 Gemma-4-E4B-UD-Q6_K_XL (.211 Vulkan -ngl 99) | **34/36 (94.4%)** | 22/24 | 12/12 | 100.0% | 8.89 s / 19.65 s | 9.79 s / 34.78 s | 79.3% | 100.3 s | 0.32G / 4.54G (3.7G GTT) | 0 |
+| **M11** | M11 Gemma-4-E4B-Q4_K_M (.211 Vulkan + MTP n=2) | **31/36 (86.1%)** | 20/24 | 11/12 | 100.0% | 6.51 s / 11.72 s | 6.61 s / 18.45 s | 79.3% | 66.1 s | 0.49G / 3.32G (2.5G GTT) | 0 |
+
+### Skipped / Failed Permutations
+- **`M10_g26b_q4km_ik210_thp_t4`** (M10 Gemma-4-26B-A4B-UD-Q4_K_M (.210 ik THP=always -t 4 -tb 12 -ub 1024 -rtr)): `  -o,    --output FNAME           output file (default: 'ggml-lora-merged-f16.gguf')`
+- **`M13_qwen4_iq4xs_vk211`** (M13 Qwen4-35B-A3B-UD-IQ4_XS (.211 Vulkan + CPU PLE lazy)): `Timed out waiting for 192.168.1.211:18098/health`
+
 ## 5. Recommended Deployment Profiles (Ready for Approval)
 
 1. **Overall Champion — Fastest High-Accuracy Stack & 100% Precision (`.210` `ik_llama.cpp` bare-metal CPU)**:
