@@ -108,42 +108,59 @@ Tested across `.211` (`llama.cpp-vulkan` updated to `fb8774a`) and `.210` (`ik_l
 | **M04** | M04 Gemma-4-26B-A4B-UD-IQ4_XS (.211 Vulkan -ngl 99) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.56 s / 20.03 s | 11.28 s / 26.95 s | 74.7% | 254.0 s | 0.49G / 7.99G (6.2G GTT) | 0 |
 | **M03** | M03 Gemma-4-26B-A4B-UD-Q4_K_M (.211 Vulkan + MTP n=2) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.83 s / 22.51 s | 11.57 s / 27.99 s | 74.7% | 374.2 s | 0.61G / 7.99G (10.1G GTT) | 0 |
 | **M08** | M08 Gemma-4-26B-A4B-UD-IQ4_XS (.210 ik -t 4 -tb 12 -rtr) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 11.85 s / 21.88 s | 11.95 s / 31.16 s | 78.9% | 195.1 s | 13.52G / 0.19G | 0 |
+| **M13** | M13 Qwen4-35B-A3B-UD-IQ4_XS (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.15 s / 26.73 s | 11.91 s / 27.96 s | 75.8% | 322.1 s | 11.80G / 7.86G (11.1G GTT) | 2 |
 | **M01** | M01 Gemma-4-26B-A4B-UD-Q4_K_M (.211 Vulkan -ngl 99 q8_0) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.19 s / 19.65 s | 11.71 s / 28.14 s | 74.7% | 288.4 s | 0.49G / 7.99G (9.4G GTT) | 0 |
 | **M15** | M15 Qwen4-35B-A3B-UD-IQ3_S (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.52 s / 25.45 s | 12.01 s / 28.05 s | 75.8% | 91.8 s | 17.21G / 7.97G (9.1G GTT) | 0 |
 | **M14** | M14 Qwen4-35B-A3B-UD-IQ3_S (.210 llama NVMe-lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.92 s / 26.24 s | 12.51 s / 31.47 s | 75.8% | 230.2 s | 20.04G / 0.19G | 0 |
 | **M17** | M17 Qwen4-35B-A3B-UD-IQ2_M (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 13.21 s / 27.48 s | 12.27 s / 25.18 s | 75.8% | 8.7 s | 14.23G / 7.82G (6.3G GTT) | 1 |
 | **M16** | M16 Qwen4-35B-A3B-UD-IQ2_M (.210 llama NVMe-lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 14.26 s / 34.52 s | 15.19 s / 32.66 s | 75.8% | 213.0 s | 15.42G / 0.19G | 1 |
+| **M10** | M10 Gemma-4-26B-A4B-UD-Q4_K_M (.210 ik THP=always -t 4 -tb 12 -ub 1024 -rtr) | **35/36 (97.2%)** | 23/24 | 12/12 | 100.0% | 9.79 s / 17.91 s | 10.45 s / 27.22 s | 78.9% | 164.3 s | 16.65G / 0.17G | 0 |
 | **M12** | M12 Gemma-4-E4B-UD-Q6_K_XL (.211 Vulkan -ngl 99) | **34/36 (94.4%)** | 22/24 | 12/12 | 100.0% | 8.89 s / 19.65 s | 9.79 s / 34.78 s | 79.3% | 100.3 s | 0.32G / 4.54G (3.7G GTT) | 0 |
 | **M11** | M11 Gemma-4-E4B-Q4_K_M (.211 Vulkan + MTP n=2) | **31/36 (86.1%)** | 20/24 | 11/12 | 100.0% | 6.51 s / 11.72 s | 6.61 s / 18.45 s | 79.3% | 66.1 s | 0.49G / 3.32G (2.5G GTT) | 0 |
 
-### Skipped / Failed Permutations
-- **`M10_g26b_q4km_ik210_thp_t4`** (M10 Gemma-4-26B-A4B-UD-Q4_K_M (.210 ik THP=always -t 4 -tb 12 -ub 1024 -rtr)): `  -o,    --output FNAME           output file (default: 'ggml-lora-merged-f16.gguf')`
-- **`M13_qwen4_iq4xs_vk211`** (M13 Qwen4-35B-A3B-UD-IQ4_XS (.211 Vulkan + CPU PLE lazy)): `Timed out waiting for 192.168.1.211:18098/health`
+## 4c. Round 5: Community APEX (`mudler`) & Latest `llama.cpp-vulkan` (`2ed8d09`) Shootout (`F01`–`F06`)
 
-## 5. Recommended Deployment Profiles (Ready for Approval)
+Updated `.211` `llama.cpp-vulkan` to `2ed8d09` (incorporating `4066b9d` Gemma-4 assistant KV placement and `3bf4119` gated-attention speedups) and tested `mudler`'s newly published **APEX** GGUFs for both `Gemma-4-26B-A4B` (`I-Nano` / `I-Mini`) and `Qwen4-35B-A3B` (`I-Nano` / `I-Mini`), plus `M07` with MTP (`F04`):
 
-1. **Overall Champion — Fastest High-Accuracy Stack & 100% Precision (`.210` `ik_llama.cpp` bare-metal CPU)**:
-   - **Stack (`P8`)**: `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` (**36/36 = 100.0%**, zero false audit flags, **`13.00 s`** warm median, `78.9%` KV reuse, **`16.64 GB` host RAM**, `0.19 GB` VRAM, leaves `.211` Docker/Frigate untouched).
-   - **HA Config**: `llm_timeout_s: 45` (safe up to `~35 s` multi-item `D_audit`), `max_tokens: 512`, `strict_plan_audit: true`.
-   - **Command**:
-     ```bash
-     /opt/localllm/engines/ik_llama.cpp/build/bin/llama-server \
-       -m /mnt/pve/dostb/localllm-models/unsloth__gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf \
-       --host 0.0.0.0 --port 18089 -t 6 -tb 12 -ngl 0 -c 4096 -np 1 \
-       --jinja --flash-attn on -ctk q8_0 -ctv q8_0 --reasoning-budget 0 -rtr
-     ```
-2. **Runner-Up High-Accuracy Alternative (`.210` mainline `llama.cpp 8b8de44` + Lazy NVMe Engram)**:
-   - **Stack (`Q1`)**: `Qwen4-35B-A3B-UD-IQ4_XS` (**36/36 = 100.0%**, `16.47 s` warm median, `75.8%` KV reuse, `23.90 GB` host RAM; requires keeping `-00002-of-00002.gguf` engram shard on NVMe for snappy demand reads).
-3. **Fast / Lightweight Alternative — Lowest Latency & VRAM-Resident (`.211` Vulkan)**:
-   - **Stack (`P1`)**: `gemma-4-E4B-it-Q4_K_M.gguf` (**`6.93 s`** warm median, `31/36 = 86.1%`, `100%` JSON, **`3.21 GB` VRAM + `0.33 GB` RAM**, `79.3%` KV reuse).
-   - **HA Config**: `llm_timeout_s: 30`, `strict_plan_audit: true`.
-   - **Command** *(run with `SupplementaryGroups=kvm video` / `sg kvm` and `GGML_VK_VISIBLE_DEVICES=0`)*:
+| Run | Stack | Combined (36) | Base (24) | Holdout (12) | JSON Valid | Base Warm Med / P95 | Hold Warm Med / P95 | KV Reuse | Startup | RSS / VRAM (GTT) | Extra Audit Flags |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **F04** | F04 Gemma-4-26B-A4B-UD-Q2_K_XL (.211 Vulkan + MTP n=2) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | **9.33 s / 15.72 s** | **9.21 s / 22.14 s** | 74.7% | 115.3 s | **0.56G / 7.97G (3.9G GTT)** | **0** |
+| **F05** | F05 Qwen4-35B-A3B-APEX-I-Nano (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.07 s / 19.57 s | 10.98 s / 23.12 s | 75.8% | 117.5 s | 8.04G / 7.92G (3.6G GTT) | 1 |
+| **F06** | F06 Qwen4-35B-A3B-APEX-I-Mini (.211 Vulkan + CPU PLE lazy) | **36/36 (100.0%)** | 24/24 | 12/12 | 100.0% | 12.42 s / 25.77 s | 11.24 s / 23.15 s | 75.8% | 136.6 s | 9.82G / 7.85G (5.5G GTT) | 1 |
+| **F03** | F03 Gemma-4-26B-A4B-APEX-I-Mini (.211 Vulkan -ngl 99) | **33/36 (91.7%)** | 22/24 | 11/12 | 100.0% | 10.08 s / 16.94 s | 10.06 s / 24.87 s | 74.7% | 125.9 s | 0.49G / 7.97G (4.8G GTT) | 1 |
+| **F01** | F01 Gemma-4-26B-A4B-APEX-I-Nano (.211 Vulkan -ngl 99) | **31/36 (86.1%)** | 20/24 | 11/12 | 100.0% | 8.98 s / 24.11 s | 8.84 s / 33.50 s | 74.7% | 121.6 s | 0.80G / 7.94G (2.1G GTT) | 1 |
+| **F02** | F02 Gemma-4-26B-A4B-APEX-I-Nano (.211 Vulkan + MTP n=2) | **31/36 (86.1%)** | 20/24 | 11/12 | 100.0% | 10.01 s / 27.72 s | 10.57 s / 25.67 s | 74.7% | 87.6 s | 0.91G / 7.96G (2.9G GTT) | 1 |
+
+### Ecosystem & Optimization Takeaways (Rounds 4–5)
+1. **Unsloth Dynamic (`UD-*`) Beats APEX on Gemma-4-26B-A4B, While APEX Shines on Qwen4-35B-A3B**:
+   - On `Gemma-4-26B-A4B`, `mudler` APEX dropped accuracy to `31/36` (`I-Nano` `8.82 GB`) and `33/36` (`I-Mini` `11.43 GB`), whereas **all** Unsloth `UD-Q2_K_XL` (`M07`/`F04`), `UD-IQ3_S` (`M06`/`M09`), `UD-IQ4_XS` (`M04`/`M05`/`M08`), and `UD-Q4_K_M` (`P8`/`M01`–`M03`) hit **36/36 (100.0%)**.
+   - On `Qwen4-35B-A3B` (`.211` Vulkan), **`APEX-I-Nano` (`F05`, `22.01 GB`)** achieved **36/36 (100.0%)** while slashing memory vs. `M13` (`UD-IQ4_XS`): **`8.04 GB` vs. `11.80 GB` RSS**, **`3.6 GB` vs. `11.1 GB` GTT**, and **`117.5 s` vs. `322.1 s` load**, with fast `12.07 s / 10.98 s` median latency.
+2. **Gemma-4 MTP (`4066b9d`) Cuts P95 Latency Without Hurting Accuracy**:
+   - `F04` (`UD-Q2_K_XL` + MTP) matched `M07` (`UD-Q2_K_XL`) at **36/36 (100%)** and `0` extra flags while lowering holdout warm median (`9.35 s → 9.21 s`) and achieving the best base P95 of any 36/36 run (`15.72 s`). Similarly, `M05` (`UD-IQ4_XS` + MTP, `11.14 s`) beat non-MTP `M04` (`11.56 s`).
+3. **Host Tuning Impact on `.210`**:
+   - Switching `.210` `ik_llama.cpp` to `-t 4 -tb 12 -rtr` (`M08` `11.85 s`, `M09` `10.44 s`) and adding `THP=always` + `-ub 1024` (`M10` `9.79 s`, `35/36`) shaved `~1.1–3.2 s` per call off our initial `P8` (`13.00 s`).
+
+## 5. Final Recommended Deployment Profiles (Ready for Approval)
+
+1. **#1 Overall Winner — Fastest 36/36 + Zero False Flags (`.211` Vulkan)**:
+   - **`M07` (`Gemma-4-26B-A4B-it-UD-Q2_K_XL`, `.211` Vulkan)**: **36/36 (100.0%)**, `0` extra flags, **`9.15 s` base / `9.35 s` holdout** warm median (`17.24 s` P95), **`0.49 GB` LXC RAM**, `7.97 GB` VRAM + `3.1 GB` GTT (`74.7%` KV reuse).
+   - Or **`F04` (`M07 + MTP n=2`)** for lowest P95 tail (`9.33 s / 9.21 s` median, **`15.72 s` base P95**, `0.56 GB` RAM + `3.9 GB` GTT).
+   - **HA Config**: `llm_timeout_s: 35`, `max_tokens: 512`, `strict_plan_audit: true`.
+   - **Command** *(requires `SupplementaryGroups=kvm video` / `group_add: ["993", "44"]` and `GGML_VK_VISIBLE_DEVICES=0`)*:
      ```bash
      /opt/localllm/engines/llama.cpp-vulkan/build/bin/llama-server \
-       -m /mnt/2tb/localllm-models/unsloth__gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf \
+       -m /mnt/2tb/localllm-models/unsloth__gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-Q2_K_XL.gguf \
        --host 0.0.0.0 --port 18089 -t 6 -ngl 99 -c 4096 -np 1 \
        --jinja --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 \
        --reasoning-budget 0 --no-webui
      ```
+2. **#1 Conservative 4-Bit Accuracy Champion (`.211` Vulkan or `.210` CPU)**:
+   - **`.211` Vulkan (`M05`)**: `Gemma-4-26B-A4B-UD-IQ4_XS` + MTP `n=2` (**36/36 = 100.0%**, `0` extra flags, **`11.14 s` / `11.40 s`** warm median, `0.60 GB` RAM + `7.99 GB` VRAM + `7.0 GB` GTT).
+   - **`.210` CPU (`M08`, leaves `.211` iGPU untouched)**: `Gemma-4-26B-A4B-UD-IQ4_XS` with `ik_llama.cpp -t 4 -tb 12 -rtr` (**36/36 = 100.0%**, `0` extra flags, **`11.85 s` / `11.95 s`** warm median, **`13.52 GB` RAM**).
+3. **#1 Best Qwen4 Profiles (`.211` Vulkan)**:
+   - **`M15` (`Qwen4-35B-A3B-UD-IQ3_S`, CPU PLE lazy)**: **36/36 (100.0%)**, `0` extra flags, `12.52 s` / `12.01 s` warm median, `17.21 GB` RSS + `7.97 GB` VRAM (`9.1 GB` GTT).
+   - **`F05` (`Qwen4-35B-A3B-APEX-I-Nano`, CPU PLE lazy, lowest Qwen4 memory)**: **36/36 (100.0%)**, `1` extra flag, **`12.07 s` / `10.98 s`** warm median, only **`8.04 GB` RSS** + `7.92 GB` VRAM (`3.6 GB` GTT).
+4. **#1 Compact / Low-VRAM Profile (Fits Inside 8 GiB VRAM, Minimal GTT)**:
+   - **`M12` (`Gemma-4-E4B-UD-Q6_K_XL`, `.211` Vulkan)**: **34/36 (94.4%)**, `0` extra flags, **`8.89 s`** warm median, `0.32 GB` RAM + `4.54 GB` VRAM (`M11` `E4B-Q4_K_M + MTP` runs at **`6.51 s`** warm median with `31/36`).
 
-*(Both `.210` and `.211` remain completely clean with zero running `llama-server` processes and `35 GB` free on `.210` `/` NVMe awaiting your selection.)*
+*(Both `.210` and `.211` remain completely clean with zero running `llama-server` processes, `THP=[madvise]`, and `35 GB` free on `.210` `/` NVMe awaiting your selection.)*
