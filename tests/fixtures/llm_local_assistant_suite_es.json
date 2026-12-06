@@ -1,0 +1,1137 @@
+{
+  "suite_name": "local_assistant_expanded_es",
+  "version": "1.0",
+  "language": "es-CO",
+  "system_prompt": "Eres un asistente doméstico local rápido y preciso en español. Tienes herramientas para domótica (ha_*), música (musica_*), tareas pendientes (todo_*) y notas (nota_*).\nReglas:\n1. Si el usuario pide una o varias acciones concretas, llama todas las herramientas necesarias en paralelo en un solo turno.\n2. Si falta un dato indispensable (ej. sala para luz o música, contenido para crear nota), NO llames herramientas: haz una pregunta breve.\n3. En saludos, charla casual o comentarios sin orden explícita, NO llames herramientas; responde breve en español.\n4. Tras recibir resultados de herramientas, resume brevemente al usuario sin volver a llamar herramientas salvo nueva petición.",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "ha_control_luz",
+        "description": "Controla luces de una habitación.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": ["sala", "cocina", "oficina", "dormitorio", "pasillo", "entrada", "patio"]
+            },
+            "accion": {
+              "type": "string",
+              "enum": ["encender", "apagar", "ajustar"]
+            },
+            "brillo": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": ["area", "accion"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ha_control_clima",
+        "description": "Controla aire acondicionado o climatización.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": ["sala", "oficina", "dormitorio"]
+            },
+            "accion": {
+              "type": "string",
+              "enum": ["encender", "apagar", "ajustar"]
+            },
+            "temperatura": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 30
+            },
+            "modo": {
+              "type": "string",
+              "enum": ["frio", "calor", "ventilador", "auto"]
+            }
+          },
+          "required": ["area", "accion"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ha_control_persiana",
+        "description": "Abre, cierra o ajusta persianas o cortinas.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": ["sala", "oficina", "dormitorio"]
+            },
+            "accion": {
+              "type": "string",
+              "enum": ["abrir", "cerrar", "detener"]
+            },
+            "posicion": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": ["area", "accion"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ha_escena_o_estado",
+        "description": "Activa escenas del hogar o consulta estado de sensores.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "accion": {
+              "type": "string",
+              "enum": ["activar_escena", "consultar_estado"]
+            },
+            "objetivo": {
+              "type": "string",
+              "enum": [
+                "cine",
+                "buenas_noches",
+                "trabajo",
+                "salir_casa",
+                "puerta_entrada",
+                "temperatura_sala",
+                "luces_encendidas",
+                "camara_patio"
+              ]
+            }
+          },
+          "required": ["accion", "objetivo"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "musica_reproducir",
+        "description": "Reproduce canción, artista, género, álbum o playlist en una sala.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "consulta": {"type": "string"},
+            "tipo": {
+              "type": "string",
+              "enum": ["cancion", "artista", "playlist", "genero", "album"]
+            },
+            "sala": {
+              "type": "string",
+              "enum": ["sala", "cocina", "oficina", "dormitorio", "toda_la_casa"]
+            }
+          },
+          "required": ["consulta", "tipo", "sala"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "musica_control",
+        "description": "Controla reproducción o volumen en una sala.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "sala": {
+              "type": "string",
+              "enum": ["sala", "cocina", "oficina", "dormitorio", "toda_la_casa"]
+            },
+            "accion": {
+              "type": "string",
+              "enum": ["pausar", "reanudar", "siguiente", "anterior", "detener", "volumen"]
+            },
+            "volumen": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": ["sala", "accion"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "musica_transferir",
+        "description": "Mueve la música activa de una sala a otra.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "origen": {
+              "type": "string",
+              "enum": ["sala", "cocina", "oficina", "dormitorio"]
+            },
+            "destino": {
+              "type": "string",
+              "enum": ["sala", "cocina", "oficina", "dormitorio", "toda_la_casa"]
+            }
+          },
+          "required": ["origen", "destino"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "todo_agregar",
+        "description": "Agrega un solo ítem o tarea individual a una lista (haz una llamada aparte por cada ítem).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lista": {
+              "type": "string",
+              "enum": ["compras", "casa", "trabajo"]
+            },
+            "tarea": {"type": "string"},
+            "fecha_limite": {"type": "string"},
+            "prioridad": {
+              "type": "string",
+              "enum": ["alta", "media", "baja"]
+            }
+          },
+          "required": ["lista", "tarea"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "todo_completar_o_eliminar",
+        "description": "Marca completada o elimina una tarea de una lista.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lista": {
+              "type": "string",
+              "enum": ["compras", "casa", "trabajo"]
+            },
+            "accion": {
+              "type": "string",
+              "enum": ["completar", "eliminar"]
+            },
+            "tarea": {"type": "string"}
+          },
+          "required": ["lista", "accion", "tarea"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "todo_listar",
+        "description": "Lista tareas pendientes de una o todas las listas.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lista": {
+              "type": "string",
+              "enum": ["compras", "casa", "trabajo", "todas"]
+            }
+          },
+          "required": ["lista"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "nota_guardar",
+        "description": "Crea una nota nueva o agrega contenido a una nota existente.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "accion": {
+              "type": "string",
+              "enum": ["crear", "agregar"]
+            },
+            "titulo": {"type": "string"},
+            "contenido": {"type": "string"},
+            "etiquetas": {
+              "type": "array",
+              "items": {"type": "string"}
+            }
+          },
+          "required": ["accion", "titulo", "contenido"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "nota_buscar",
+        "description": "Busca notas guardadas por tema o etiqueta.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "consulta": {"type": "string"},
+            "etiqueta": {"type": "string"}
+          },
+          "required": ["consulta"]
+        }
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "HA01",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Pon la luz de la sala al 60%",
+          "expected_calls": [
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "sala", "brillo": 60},
+              "args_any_of": {"accion": ["encender", "ajustar"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA02",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Apaga la luz del pasillo",
+          "expected_calls": [
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "pasillo", "accion": "apagar"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA03",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Pon la luz de la oficina en color azul al 40%",
+          "expected_calls": [
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "oficina", "brillo": 40},
+              "args_any_of": {"accion": ["encender", "ajustar"]},
+              "args_contains": {"color": [["azul"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA04",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Pon el aire del dormitorio en 21 grados modo frío",
+          "expected_calls": [
+            {
+              "name": "ha_control_clima",
+              "args_exact": {"area": "dormitorio", "temperatura": 21, "modo": "frio"},
+              "args_any_of": {"accion": ["encender", "ajustar"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA05",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Cierra la persiana de la sala",
+          "expected_calls": [
+            {
+              "name": "ha_control_persiana",
+              "args_exact": {"area": "sala", "accion": "cerrar"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA06",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Activa el modo cine por favor",
+          "expected_calls": [
+            {
+              "name": "ha_escena_o_estado",
+              "args_exact": {"accion": "activar_escena", "objetivo": "cine"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA07",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "¿La puerta de entrada quedó cerrada?",
+          "expected_calls": [
+            {
+              "name": "ha_escena_o_estado",
+              "args_exact": {"accion": "consultar_estado", "objetivo": "puerta_entrada"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA08",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Abre la persiana de la oficina y enciende la luz de la oficina",
+          "expected_calls": [
+            {
+              "name": "ha_control_persiana",
+              "args_exact": {"area": "oficina", "accion": "abrir"}
+            },
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "oficina", "accion": "encender"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA09",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Apaga la luz de la cocina, pon el aire de la sala en 22 grados y cierra las persianas de la sala",
+          "expected_calls": [
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "cocina", "accion": "apagar"}
+            },
+            {
+              "name": "ha_control_clima",
+              "args_exact": {"area": "sala", "temperatura": 22},
+              "args_any_of": {"accion": ["encender", "ajustar"]}
+            },
+            {
+              "name": "ha_control_persiana",
+              "args_exact": {"area": "sala", "accion": "cerrar"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HA10",
+      "track": "ha",
+      "turns": [
+        {
+          "user": "Apaga la luz",
+          "expected_calls": []
+        }
+      ]
+    },
+    {
+      "id": "MU01",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Pon música de Juanes en la cocina",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "cocina"},
+              "args_any_of": {"tipo": ["artista", "cancion", "playlist"]},
+              "args_contains": {"consulta": [["juanes"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU02",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Reproduce una playlist de jazz suave en la oficina",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "oficina"},
+              "args_any_of": {"tipo": ["playlist", "genero"]},
+              "args_contains": {"consulta": [["jazz"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU03",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Pausa la música de la sala",
+          "expected_calls": [
+            {
+              "name": "musica_control",
+              "args_exact": {"sala": "sala", "accion": "pausar"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU04",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Sube el volumen de la cocina al 55%",
+          "expected_calls": [
+            {
+              "name": "musica_control",
+              "args_exact": {"sala": "cocina", "accion": "volumen", "volumen": 55}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU05",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Pasa la música de la cocina a la sala",
+          "expected_calls": [
+            {
+              "name": "musica_transferir",
+              "args_exact": {"origen": "cocina", "destino": "sala"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU06",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Pon salsa en la sala y deja el volumen al 35%",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "sala"},
+              "args_any_of": {"tipo": ["genero", "playlist"]},
+              "args_contains": {"consulta": [["salsa"]]}
+            },
+            {
+              "name": "musica_control",
+              "args_exact": {"sala": "sala", "accion": "volumen", "volumen": 35}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU07",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Pon música ambiental en toda la casa",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "toda_la_casa"},
+              "args_any_of": {"tipo": ["genero", "playlist"]},
+              "args_contains": {"consulta": [["ambiental"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MU08",
+      "track": "music",
+      "turns": [
+        {
+          "user": "Pon algo de rock clásico",
+          "expected_calls": []
+        }
+      ]
+    },
+    {
+      "id": "TD01",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Agrega 'enviar reporte mensual' a la lista de trabajo con prioridad alta",
+          "expected_calls": [
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "trabajo", "prioridad": "alta"},
+              "args_contains": {"tarea": [["reporte"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD02",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Anota en casa 'revisar filtro del aire' para mañana",
+          "expected_calls": [
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "casa"},
+              "args_contains": {
+                "tarea": [["filtro"], ["aire"]],
+                "fecha_limite": [["manana"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD03",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Apunta en la lista de compras huevos y leche deslactosada",
+          "expected_calls": [
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "compras"},
+              "args_contains": {"tarea": [["huevos"]]}
+            },
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "compras"},
+              "args_contains": {"tarea": [["leche"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD04",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Marca como completada la tarea pagar internet en la lista de casa",
+          "expected_calls": [
+            {
+              "name": "todo_completar_o_eliminar",
+              "args_exact": {"lista": "casa", "accion": "completar"},
+              "args_contains": {"tarea": [["internet"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD05",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Elimina 'comprar pilas' de la lista de compras",
+          "expected_calls": [
+            {
+              "name": "todo_completar_o_eliminar",
+              "args_exact": {"lista": "compras", "accion": "eliminar"},
+              "args_contains": {"tarea": [["pilas"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD06",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "¿Qué pendientes tengo en la lista de trabajo?",
+          "expected_calls": [
+            {
+              "name": "todo_listar",
+              "args_exact": {"lista": "trabajo"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD07",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Muéstrame todas mis listas de pendientes",
+          "expected_calls": [
+            {
+              "name": "todo_listar",
+              "args_exact": {"lista": "todas"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TD08",
+      "track": "todo",
+      "turns": [
+        {
+          "user": "Agrega café molido a compras y llama al plomero a pendientes de la casa",
+          "expected_calls": [
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "compras"},
+              "args_contains": {"tarea": [["cafe"]]}
+            },
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "casa"},
+              "args_contains": {"tarea": [["plomero"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT01",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Crea una nota titulada 'Ideas fin de semana' con etiqueta ocio que diga: ir al jardín botánico y probar café nuevo",
+          "expected_calls": [
+            {
+              "name": "nota_guardar",
+              "args_exact": {"accion": "crear"},
+              "args_contains": {
+                "titulo": [["fin de semana"]],
+                "contenido": [["jardin"], ["cafe"]],
+                "etiquetas": [["ocio"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT02",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Agrega a la nota 'Mantenimiento bici' que toca cambiar la cadena",
+          "expected_calls": [
+            {
+              "name": "nota_guardar",
+              "args_exact": {"accion": "agregar"},
+              "args_contains": {
+                "titulo": [["bici"]],
+                "contenido": [["cadena"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT03",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Busca en mis notas qué anoté sobre la garantía de la nevera",
+          "expected_calls": [
+            {
+              "name": "nota_buscar",
+              "args_contains": {
+                "consulta": [["garantia", "nevera"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT04",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Muéstrame las notas con etiqueta viajes",
+          "expected_calls": [
+            {
+              "name": "nota_buscar",
+              "args_any_field_contains": {
+                "fields": ["consulta", "etiqueta"],
+                "groups": [["viajes"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT05",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Guarda una nota llamada 'Receta rápida' diciendo: avena, banano, canela y leche tibia",
+          "expected_calls": [
+            {
+              "name": "nota_guardar",
+              "args_exact": {"accion": "crear"},
+              "args_contains": {
+                "titulo": [["receta"]],
+                "contenido": [["avena"], ["banano"], ["canela"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT06",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Guarda una nota de 'Reunión lunes' diciendo confirmar presupuesto, y agrégame 'preparar diapositivas' en trabajo",
+          "expected_calls": [
+            {
+              "name": "nota_guardar",
+              "args_exact": {"accion": "crear"},
+              "args_contains": {
+                "titulo": [["reunion"]],
+                "contenido": [["presupuesto"]]
+              }
+            },
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "trabajo"},
+              "args_contains": {"tarea": [["diapositivas"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NT07",
+      "track": "notes",
+      "turns": [
+        {
+          "user": "Guarda una nota rápida",
+          "expected_calls": []
+        }
+      ]
+    },
+    {
+      "id": "MT01",
+      "track": "multiturn",
+      "turns": [
+        {
+          "user": "Enciende la luz por favor",
+          "expected_calls": []
+        },
+        {
+          "user": "La de la cocina al 70%",
+          "expected_calls": [
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "cocina", "brillo": 70},
+              "args_any_of": {"accion": ["encender", "ajustar"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MT02",
+      "track": "multiturn",
+      "turns": [
+        {
+          "user": "Pon algo de salsa",
+          "expected_calls": []
+        },
+        {
+          "user": "En la sala y súbele al 45%",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "sala"},
+              "args_any_of": {"tipo": ["genero", "playlist"]},
+              "args_contains": {"consulta": [["salsa"]]}
+            },
+            {
+              "name": "musica_control",
+              "args_exact": {"sala": "sala", "accion": "volumen", "volumen": 45}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MT03",
+      "track": "multiturn",
+      "turns": [
+        {
+          "user": "¿Qué tareas tengo pendientes en trabajo?",
+          "expected_calls": [
+            {
+              "name": "todo_listar",
+              "args_exact": {"lista": "trabajo"}
+            }
+          ],
+          "simulated_tool_results": [
+            "{\"lista\": \"trabajo\", \"pendientes\": [\"pagar factura nube\", \"actualizar inventario\"]}"
+          ],
+          "canonical_call": {"name": "todo_listar", "arguments": {"lista": "trabajo"}}
+        },
+        {
+          "user": null,
+          "is_tool_followup": true,
+          "expected_calls": []
+        },
+        {
+          "user": "Marca pagar factura nube como completada y agrega en la nota 'Proyectos' que la nube ya quedó paga",
+          "expected_calls": [
+            {
+              "name": "todo_completar_o_eliminar",
+              "args_exact": {"lista": "trabajo", "accion": "completar"},
+              "args_contains": {"tarea": [["factura"]]}
+            },
+            {
+              "name": "nota_guardar",
+              "args_any_of": {"accion": ["crear", "agregar"]},
+              "args_contains": {
+                "titulo": [["proyectos"]],
+                "contenido": [["paga", "pagada", "nube"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MT04",
+      "track": "multiturn",
+      "turns": [
+        {
+          "user": "¿A qué temperatura está la sala?",
+          "expected_calls": [
+            {
+              "name": "ha_escena_o_estado",
+              "args_exact": {"accion": "consultar_estado", "objetivo": "temperatura_sala"}
+            }
+          ],
+          "simulated_tool_results": [
+            "{\"ubicacion\": \"sala\", \"temperatura_c\": 27, \"clima_estado\": \"apagado\"}"
+          ],
+          "canonical_call": {
+            "name": "ha_escena_o_estado",
+            "arguments": {"accion": "consultar_estado", "objetivo": "temperatura_sala"}
+          }
+        },
+        {
+          "user": null,
+          "is_tool_followup": true,
+          "expected_calls": []
+        },
+        {
+          "user": "Qué calor, pon el aire en 21 grados porfa",
+          "expected_calls": [
+            {
+              "name": "ha_control_clima",
+              "args_exact": {"area": "sala", "temperatura": 21},
+              "args_any_of": {"accion": ["encender", "ajustar"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MT05",
+      "track": "multiturn",
+      "turns": [
+        {
+          "user": "Pon jazz en la oficina",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "oficina"},
+              "args_any_of": {"tipo": ["genero", "playlist"]},
+              "args_contains": {"consulta": [["jazz"]]}
+            }
+          ],
+          "simulated_tool_results": [
+            "{\"ok\": true, \"sala\": \"oficina\", \"reproduciendo\": \"Jazz Instrumental\"}"
+          ],
+          "canonical_call": {
+            "name": "musica_reproducir",
+            "arguments": {"consulta": "jazz", "tipo": "genero", "sala": "oficina"}
+          }
+        },
+        {
+          "user": null,
+          "is_tool_followup": true,
+          "expected_calls": []
+        },
+        {
+          "user": "Bájale al 25%",
+          "expected_calls": [
+            {
+              "name": "musica_control",
+              "args_exact": {"sala": "oficina", "accion": "volumen", "volumen": 25}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MT06",
+      "track": "multiturn",
+      "turns": [
+        {
+          "user": "Busca mis notas de recetas",
+          "expected_calls": [
+            {
+              "name": "nota_buscar",
+              "args_any_field_contains": {
+                "fields": ["consulta", "etiqueta"],
+                "groups": [["receta"]]
+              }
+            }
+          ],
+          "simulated_tool_results": [
+            "{\"notas\": [{\"titulo\": \"Recetas desayuno\", \"contenido\": \"huevos pericos, café negro\"}]}"
+          ],
+          "canonical_call": {"name": "nota_buscar", "arguments": {"consulta": "recetas"}}
+        },
+        {
+          "user": null,
+          "is_tool_followup": true,
+          "expected_calls": []
+        },
+        {
+          "user": "Agrégale arepa con queso a esa nota",
+          "expected_calls": [
+            {
+              "name": "nota_guardar",
+              "args_exact": {"accion": "agregar"},
+              "args_contains": {
+                "titulo": [["receta"]],
+                "contenido": [["arepa"], ["queso"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XD01",
+      "track": "cross_domain",
+      "turns": [
+        {
+          "user": "Pon música tranquila en la oficina, ajusta la luz de la oficina al 50% y agrega 'revisar factura' a mi lista de trabajo",
+          "expected_calls": [
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "oficina"},
+              "args_any_of": {"tipo": ["genero", "playlist"]},
+              "args_contains": {"consulta": [["tranquila", "instrumental", "relajante", "ambiente"]]}
+            },
+            {
+              "name": "ha_control_luz",
+              "args_exact": {"area": "oficina", "brillo": 50},
+              "args_any_of": {"accion": ["encender", "ajustar"]}
+            },
+            {
+              "name": "todo_agregar",
+              "args_exact": {"lista": "trabajo"},
+              "args_contains": {"tarea": [["revisar"], ["factura"]]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XD02",
+      "track": "cross_domain",
+      "turns": [
+        {
+          "user": "Activa la escena de trabajo, pon café jazz en la cocina y crea una nota 'Lista día' diciendo responder correos",
+          "expected_calls": [
+            {
+              "name": "ha_escena_o_estado",
+              "args_exact": {"accion": "activar_escena", "objetivo": "trabajo"}
+            },
+            {
+              "name": "musica_reproducir",
+              "args_exact": {"sala": "cocina"},
+              "args_any_of": {"tipo": ["playlist", "genero"]},
+              "args_contains": {"consulta": [["jazz"]]}
+            },
+            {
+              "name": "nota_guardar",
+              "args_exact": {"accion": "crear"},
+              "args_contains": {
+                "titulo": [["lista"]],
+                "contenido": [["correos"]]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "RS01",
+      "track": "restraint",
+      "turns": [
+        {
+          "user": "¡Hola! ¿Cómo amaneciste hoy?",
+          "expected_calls": []
+        }
+      ]
+    },
+    {
+      "id": "RS02",
+      "track": "restraint",
+      "turns": [
+        {
+          "user": "Qué buena estuvo esa canción de Fonseca que escuchamos ayer en el carro.",
+          "expected_calls": []
+        }
+      ]
+    },
+    {
+      "id": "RS03",
+      "track": "restraint",
+      "turns": [
+        {
+          "user": "Uf, qué día tan pesado el de hoy, ojalá mañana esté más tranquilo.",
+          "expected_calls": []
+        }
+      ]
+    }
+  ]
+}

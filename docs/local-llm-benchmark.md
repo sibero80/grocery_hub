@@ -163,4 +163,8 @@ Updated `.211` `llama.cpp-vulkan` to `2ed8d09` (incorporating `4066b9d` Gemma-4 
 4. **#1 Compact / Low-VRAM Profile (Fits Inside 8 GiB VRAM, Minimal GTT)**:
    - **`M12` (`Gemma-4-E4B-UD-Q6_K_XL`, `.211` Vulkan)**: **34/36 (94.4%)**, `0` extra flags, **`8.89 s`** warm median, `0.32 GB` RAM + `4.54 GB` VRAM (`M11` `E4B-Q4_K_M + MTP` runs at **`6.51 s`** warm median with `31/36`).
 
+## 6. Expanded Multi-Domain Local Assistant Benchmark (HA, Music, To-Do, Notes)
+
+For short 1–3 turn OpenAI `tools` evaluation across Home Assistant control, music playback, to-do lists, note taking, multi-turn follow-ups, parallel cross-domain calls, and conversational restraint (**44 additional scenarios + 36 Grocery Hub scenarios = 80 total**), see [docs/local-llm-expanded-benchmark.md](file:///root/groceryv2/grocery_hub/docs/local-llm-expanded-benchmark.md).
+
 *(Both `.210` and `.211` remain completely clean with zero running `llama-server` processes, `THP=[madvise]`, and `35 GB` free on `.210` `/` NVMe awaiting your selection.)*
