@@ -2,6 +2,9 @@
 
 This study expands our local LLM evaluation beyond structured Grocery Hub JSON tasks ([docs/local-llm-benchmark.md](file:///root/groceryv2/grocery_hub/docs/local-llm-benchmark.md)) to cover **everyday short 1–3 turn local assistant control** prioritizing **low latency + accuracy** using native OpenAI `tools` function calling.
 
+> [!TIP]
+> For the follow-up **104-run 8-hour deep optimization pass** (engine updates, `GGML_VK_DISABLE_FA_FLIP=1`, `-t 4 -ub 256`, `MTP p-min=0.7`, `.210` Google `QAT-Q4_0` & `UD-IQ2_M`, plus multi-app KV slot switching UX), see [docs/local-llm-8h-optimization.md](file:///root/groceryv2/grocery_hub/docs/local-llm-8h-optimization.md).
+
 ## 1. Suite Architecture (80 Total Scenarios = 44 Local Control + 36 Grocery Hub)
 
 - **Fixture**: [tests/fixtures/llm_local_assistant_suite_es.json](file:///root/groceryv2/grocery_hub/tests/fixtures/llm_local_assistant_suite_es.json) (`44` Spanish scenarios, `54` assistant inference turns, `12` OpenAI function-calling tools, compact static prefix `~1,522–1,526` tokens on Gemma-4 / `~1,833` tokens on Qwen4, zero PII).
